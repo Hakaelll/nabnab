@@ -20,6 +20,29 @@ const RESUME: &str = ".direct-source.resume.json";
 const COMPLETED: &str = ".direct-source.completed.json";
 const PREFIX_LIMIT: usize = 4096;
 
+struct TransferRate {
+    bytes: u64,
+    elapsed: Duration,
+    current: Option<f64>,
+}
+
+impl TransferRate {
+    fn new(offset: u64) -> Self {
+        Self { bytes: offset, elapsed: Duration::ZERO, current: None }
+    }
+
+    fn sample(&mut self, downloaded: u64, elapsed: Duration) -> Option<f64> {
+        let interval = elapsed.saturating_sub(self.elapsed);
+        if interval >= Duration::from_secs(1) {
+            self.current = downloaded.checked_sub(self.bytes)
+                .map(|bytes| bytes as f64 / interval.as_secs_f64());
+            self.bytes = downloaded;
+            self.elapsed = elapsed;
+        }
+        self.current
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Network {
     Public,
@@ -886,15 +909,15 @@ async fn download_named_with_network(
     let start = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
     let mut downloaded = offset;
-    let report = |downloaded: u64| {
+    let mut rate = TransferRate::new(offset);
+    let mut report = |downloaded: u64| {
         emit(Progress {
             request_id: run_id,
             phase: "downloading".into(),
             percent: total
                 .filter(|total| *total > 0)
                 .map(|total| 100.0 * downloaded as f64 / total as f64),
-            speed: (start.elapsed().as_secs_f64() > 0.001)
-                .then(|| (downloaded - offset) as f64 / start.elapsed().as_secs_f64()),
+            speed: rate.sample(downloaded, start.elapsed()),
             downloaded: Some(downloaded as f64),
             total: total.map(|total| total as f64),
         })
@@ -978,6 +1001,18 @@ async fn download_named_with_network(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transfer_rate_tracks_recent_bytes_and_excludes_resumed_data() {
+        let mut rate = TransferRate::new(1_000_000);
+        assert_eq!(rate.sample(1_000_000, Duration::ZERO), None);
+        assert_eq!(rate.sample(1_000_100, Duration::from_secs(1)), Some(100.0));
+        assert_eq!(rate.sample(1_001_100, Duration::from_secs(2)), Some(1_000.0));
+        assert_eq!(rate.sample(1_001_200, Duration::from_millis(2_500)), Some(1_000.0));
+        assert_eq!(rate.sample(1_001_200, Duration::from_secs(3)), Some(100.0));
+        assert_eq!(rate.sample(1_001_200, Duration::from_secs(4)), Some(0.0));
+        assert_eq!(rate.sample(1_001_200, Duration::from_secs(4)), Some(0.0));
+    }
+
     #[test]
     fn selected_filename_rejects_paths_devices_and_collisions_with_receipts() {
         for name in ["", "../secret", "a\\b", "CON.zip", "LPT1", "a:token", "trailing.", "bad\nname"] {

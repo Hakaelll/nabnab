@@ -22,6 +22,10 @@ Response bytes are still untrusted. The transfer checks a bounded initial prefix
 
 ## Transfer and recovery
 
+The displayed transfer speed samples bytes received over the most recent reporting interval of at least one second. It updates when another body chunk arrives. Bytes already present in a resumed partial are excluded. This replaces the average since the transfer began, so an early burst no longer inflates the reported speed after a slowdown. Inspection and conversion keep their own states.
+
+Ghost Downloader's interval-based speed meter informed this change. nabnab retains its existing HTTP client, staging files and verified resume rules. [Reviewed source](https://github.com/XiaoYouChR/Ghost-Downloader-3/blob/e7d942143b7261830c27ae0c81159971e7ed146d/app/services/speed_meter.py)
+
 The caller supplies an existing, job-owned staging directory. The provider uses fixed filenames inside it and rejects symlinks/reparse points. It streams chunks without collecting the full body. The response and actual byte counter are limited to 128 GiB. Contradictory Content-Length/Content-Range values and compressed transfer encodings are rejected.
 
 Progress contains observed bytes and elapsed transfer speed. Total and percentage remain absent when the server supplies no usable total. No ETA is invented. Events are limited to roughly four per second, with explicit initial and phase events.
