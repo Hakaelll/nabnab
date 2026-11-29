@@ -140,6 +140,12 @@ const fixture = `
     }
     if (cmd === "personal_servers_status") return fixture.server ?? {servers: [], references: []};
     if (cmd === "personal_server_browse") {
+      if (fixture.serverMode === "tree") {
+        const folder = name => ({path: [...args.path, name], directory: true, stamp: {size: null, modified: null, etag: null}});
+        if (!args.path.length) return [folder("Research & audio")];
+        if (args.path.length === 1) return [folder("Capítulos-" + "extensos".repeat(24))];
+        return [{path: [...args.path, "Ensayo.pdf"], directory: false, stamp: {size: 4096, modified: null, etag: '"one"'}}];
+      }
       if (fixture.serverMode === "offline") throw "Folder unavailable in fixture";
       if (fixture.serverMode === "missing") return [];
       const {path, stamp} = fixture.server.references[0].selection;
@@ -652,6 +658,33 @@ try {
   await returnToReferences.click();
   await copyReference.click();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy").map(call => call.args.referenceId)), ["reference"]);
+  await page.evaluate(() => { fixture.serverMode = "tree"; });
+  await page.getByRole("button", {name: "Abrir servidores", exact: true}).click();
+  await page.locator('[data-action="personal-browse"][data-id="webdav-fixture"]').click();
+  const remotePath = page.getByRole("navigation", {name: "Ruta remota"});
+  const parentFolder = page.getByRole("button", {name: "Research & audio", exact: true});
+  const currentFolder = remotePath.locator('[aria-current="location"]');
+  await currentFolder.filter({hasText: "Raíz autorizada"}).waitFor();
+  await parentFolder.click();
+  const subfolder = page.locator('[data-action="personal-folder"]').filter({hasText: /Capítulos-/});
+  await subfolder.press("Enter");
+  await currentFolder.filter({hasText: /Capítulos-/}).waitFor();
+  assert.equal(await currentFolder.evaluate(node => node === document.activeElement), true);
+  assert.ok(await remotePath.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await page.getByRole("checkbox", {name: /Ensayo\.pdf/}).check();
+  const locations = page.locator(".personal-review .personal-transfer-locations");
+  await locations.getByText(/^WebDAV fixture \/ Research & audio \/ Capítulos-/).waitFor();
+  await locations.getByText("C:/Downloads", {exact: true}).waitFor();
+  assert.ok(await locations.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await remotePath.getByRole("button", {name: "Research & audio", exact: true}).press("Enter");
+  await subfolder.waitFor();
+  assert.equal(await subfolder.evaluate(node => node === document.activeElement), true);
+  await remotePath.getByRole("button", {name: "Raíz autorizada", exact: true}).press("Enter");
+  await parentFolder.waitFor();
+  assert.equal(await parentFolder.evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.getByRole("button", {name: "Copiar a mi biblioteca"}).count(), 0);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_browse").slice(-5).map(call => call.args.path)),
+    [[], ["Research & audio"], ["Research & audio", "Capítulos-" + "extensos".repeat(24)], ["Research & audio"], []]);
 
   await page.goto(base + "?audiobook");
   await page.locator('button[data-page="library"]').click();

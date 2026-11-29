@@ -214,7 +214,15 @@ export function createPersonalServers(hooks: Hooks) {
     return `<div class="file-source-destination"><span>${t("Destino local", "Local destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>${action("personal-destination", t("Cambiar", "Change"), "folder", "quiet", disabled())}</div>`;
   }
 
-  function review() {
+  function transferLocations(server: string, folder: string[]) {
+    const origin = [server, ...folder].join(" / ");
+    return `<div class="personal-transfer-locations">
+      <div class="file-source-destination"><span>${t("Carpeta remota", "Remote folder")}</span><strong title="${h(origin)}">${h(origin)}</strong></div>
+      ${destination()}
+    </div>`;
+  }
+
+  function review(server: Server) {
     if (!selected.size || !entries) return "";
     const sizes = [...selected].map(index => entries?.[index]?.stamp.size ?? null);
     const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0);
@@ -222,7 +230,7 @@ export function createPersonalServers(hooks: Hooks) {
     const updating = reviewing?.kind === "reference" && reviewed;
     return `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${selected.size} ${selected.size === 1 ? t("archivo seleccionado", "file selected") : t("archivos seleccionados", "files selected")}</strong>
       <span>${bytesLabel(total)}${sizes.includes(null) ? ` + ${t("tamaño desconocido", "unknown size")}` : ""}</span></div>
-      ${destination()}<div class="button-group">${action("personal-index", updating ? t("Actualizar referencia", "Update reference") : t("Indexar referencia", "Index reference"), "link", "secondary", disabled())}${action("personal-copy", t("Copiar a mi biblioteca", "Copy to my library"), "downloads", "primary", disabled())}</div>
+      ${transferLocations(server.name, path)}<div class="button-group">${action("personal-index", updating ? t("Actualizar referencia", "Update reference") : t("Indexar referencia", "Index reference"), "link", "secondary", disabled())}${action("personal-copy", t("Copiar a mi biblioteca", "Copy to my library"), "downloads", "primary", disabled())}</div>
       <p class="field-note">${updating
         ? t("Copiar guarda el archivo actual. Actualizar guarda sus metadatos en la referencia.", "Copy saves the current file. Update saves its metadata to the reference.")
         : t("Las referencias ocupan solo espacio de índice y requieren conexión al servidor.", "References only occupy index space and require a server connection.")}</p></div>`;
@@ -323,6 +331,23 @@ export function createPersonalServers(hooks: Hooks) {
     </section>`;
   }
 
+  function folderTrail() {
+    const segments = [t("Raíz autorizada", "Authorized root"), ...path];
+    return `<nav class="personal-folder-trail" aria-label="${t("Ruta remota", "Remote path")}">
+      <ol role="list">${segments.map((segment, depth) => `<li>
+        ${depth ? icon("arrow") : ""}
+        ${depth === path.length ? `<span id="personal-folder-current" aria-current="location" tabindex="-1">${h(segment)}</span>`
+          : action("personal-folder-path", segment, undefined, "quiet", `data-index="${depth}" ${disabled()}`)}
+      </li>`).join("")}</ol></nav>`;
+  }
+
+  function focusFolder(previous?: string[]) {
+    if (folderError()) return;
+    const index = previous && entries ? entries.findIndex(entry => entry.directory && label(entry.path) === label(previous)) : -1;
+    const row = index >= 0 ? document.querySelector<HTMLElement>(`[data-action="personal-folder"][data-index="${index}"]`) : null;
+    (row ?? document.getElementById("personal-folder-current"))?.focus();
+  }
+
   function renderBrowser() {
     const server = activeServer();
     const failure = server ? folderError() : null;
@@ -330,11 +355,12 @@ export function createPersonalServers(hooks: Hooks) {
       <p>${t("Explora una raíz autorizada. Guarda referencias remotas o copia archivos a Biblioteca.", "Browse an authorized root. Save remote references or copy files to Library.")}</p></div>
       ${action("personal-references", t("Referencias guardadas", "Saved references"), "link", "quiet", disabled())}</div>
       ${setup()}${serverList(false)}`}${feedback(Boolean(failure))}
-      ${server ? `<div class="file-source-results"><div class="file-source-result-heading"><div><span class="file-source-eyebrow">${t("Origen remoto", "Remote source")}</span><h2>${h(server.name)}</h2><p class="path">${h(server.location)}</p>${path.length ? `<p class="field-note">${t("Carpeta", "Folder")} · ${h(label(path))}</p>` : ""}</div>
-        <div class="button-group">${path.length && reviewing?.kind !== "copy" ? action("personal-parent", t("Subir carpeta", "Parent folder"), undefined, "quiet", disabled()) : ""}${failure || copyQueued && reviewing?.kind === "copy" ? "" : action("personal-reload", t("Actualizar", "Refresh"), "retry", "quiet", `id="personal-reload" ${disabled()}`)}</div></div>
+      ${server ? `<div class="file-source-results"><div class="file-source-result-heading"><div><span class="file-source-eyebrow">${t("Origen remoto", "Remote source")}</span><h2>${h(server.name)}</h2><p class="path">${h(server.location)}</p></div>
+        <div class="button-group">${failure || copyQueued && reviewing?.kind === "copy" ? "" : action("personal-reload", t("Actualizar", "Refresh"), "retry", "quiet", `id="personal-reload" ${disabled()}`)}</div></div>
+        ${reviewing?.kind === "copy" ? path.length ? `<p class="field-note">${t("Carpeta", "Folder")} · ${h(label(path))}</p>` : "" : folderTrail()}
         ${referenceReview(server)}${selectionReview()}
         ${failure ? unavailableFolder(failure) : reviewing?.kind === "copy" ? "" : folderContents()}
-        ${reviewing?.kind === "copy" ? "" : review()}</div>` : referenceReview()}</section>`;
+        ${reviewing?.kind === "copy" ? "" : review(server)}</div>` : referenceReview()}</section>`;
   }
 
   function renderConnections() {
@@ -384,7 +410,7 @@ export function createPersonalServers(hooks: Hooks) {
         : !busy ? `<p class="file-source-empty">${references.length ? t("Ninguna referencia coincide con la búsqueda.", "No references match your search.")
           : t("Aún no hay referencias guardadas.", "There are no saved references yet.")}</p>` : ""}
       ${chosen ? `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${h(chosen.selection.path.at(-1) ?? "")}</strong><span>${chosen.selection.stamp.size === null ? t("Tamaño desconocido", "Unknown size") : bytesLabel(chosen.selection.stamp.size)}</span></div>
-        ${destination()}<div class="button-group">
+        ${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
           ${action("personal-review-reference", t("Revisar en servidor", "Review on server"), "folder", "secondary", busy || !connected(chosen) ? "disabled" : "")}
           ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
           ${localCopy ? action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", "primary", `data-id="${h(localCopy.id)}"`) : ""}
@@ -504,16 +530,27 @@ export function createPersonalServers(hooks: Hooks) {
         if (status?.servers.some(server => server.id === id)) {
           hooks.openBrowser();
           await browse(id, []);
+          focusFolder();
         }
         break;
-      case "personal-parent": if (serverId) await browse(serverId, path.slice(0, -1)); break;
+      case "personal-folder-path": {
+        const depth = Number(element.dataset.index);
+        if (!serverId || !Number.isInteger(depth) || depth < 0 || depth >= path.length) break;
+        const previous = path.slice(0, depth + 1);
+        await browse(serverId, previous.slice(0, -1));
+        focusFolder(previous);
+        break;
+      }
       case "personal-reload": if (serverId) {
         await browse(serverId, path, reviewing, true);
         document.getElementById("personal-reload")?.focus({ preventScroll: true });
       } break;
       case "personal-folder": {
         const entry = entries?.[Number(element.dataset.index)];
-        if (serverId && entry?.directory) await browse(serverId, entry.path);
+        if (serverId && entry?.directory) {
+          await browse(serverId, entry.path);
+          focusFolder();
+        }
       } break;
       case "personal-key": await run("save", async () => {
         const key = await hooks.command<string | null>("personal_server_choose_key");

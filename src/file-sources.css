@@ -260,6 +260,51 @@ label.file-source-row { cursor: pointer; }
   grid-column: 1 / -1;
   margin: 0;
 }
+.personal-transfer-locations {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px 20px;
+  align-items: start;
+}
+.personal-transfer-locations > .file-source-destination { grid-column: auto; align-self: start; }
+.personal-transfer-locations > .file-source-destination > strong { white-space: normal; overflow-wrap: anywhere; }
+.personal-folder-trail {
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge-quiet);
+}
+.personal-folder-trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.personal-folder-trail li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.personal-folder-trail li > svg {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.personal-folder-trail .button {
+  min-width: 0;
+  white-space: normal;
+  text-align: start;
+}
+.personal-folder-trail [aria-current] { font-weight: 600; }
+.personal-folder-trail [aria-current]:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+.personal-servers [data-action="personal-folder"] > span { overflow-wrap: anywhere; }
 .personal-folder-filter > [role="status"] { flex-basis: 100%; }
 .personal-folder-filter > label > svg { top: 50%; transform: translateY(-50%); }
 .personal-folder-error {

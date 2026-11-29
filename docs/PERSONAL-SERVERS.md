@@ -8,13 +8,15 @@ Abre **Plataformas → Archivos y documentos → Servidores personales**. Las co
 
 Abre la conexión, navega por carpetas y marca archivos. **Indexar referencia** guarda los metadatos en **Biblioteca → Referencias**. Una referencia depende del servidor y no contiene una copia. **Copiar a mi biblioteca** muestra el destino y envía la selección a Descargas. Las referencias guardadas también ofrecen **Obtener copia local**.
 
+En **Ruta remota**, elige una carpeta anterior o **Raíz autorizada** para volver directamente. Al volver, el foco queda en la subcarpeta de la que venías si sigue disponible. La selección y las referencias guardadas muestran la carpeta remota y el destino local junto a la acción de copiar.
+
 En **Referencias**, busca por nombre de archivo, carpeta o servidor. **Copia local disponible** indica que Biblioteca tiene una copia de la versión guardada. Selecciona la referencia y pulsa **Mostrar carpeta de la copia** para localizarla, incluso si desconectaste el servidor. Otra versión del mismo archivo no cuenta como copia de esa referencia.
 
 ![Búsqueda y acceso a la copia local de una referencia de prueba](personal-server-local-copy.png)
 
 **Buscar en esta carpeta** filtra por nombre, también si escribes sin tildes. El filtro usa el listado que ya está cargado y conserva las marcas de los archivos que oculta. Pulsa **Solo seleccionados** para revisar esas marcas, el tamaño total y el destino antes de copiar. Pulsa el botón otra vez para recuperar la búsqueda.
 
-![Revisión de dos archivos marcados en un servidor de prueba a 900 píxeles](personal-server-selected.png)
+![Ruta navegable, carpeta remota y destino local en una selección de prueba a 900 píxeles](personal-server-selected.png)
 
 Si pulsas **Actualizar** en la carpeta, se conservan las marcas cuyos metadatos visibles coinciden con el listado anterior, aunque cambie el orden. Los archivos modificados o ausentes quedan fuera de la selección. Vuelve a marcar un archivo modificado para elegir la versión actual. Si falla la consulta, **Carpeta no disponible** aparece junto a la ruta y muestra cuántas marcas quedan pendientes de verificar. Pulsa **Volver a intentar** para consultar esa carpeta de nuevo. Al copiar o indexar, nabnab comprueba que los metadatos seleccionados corresponden al último listado.
 
