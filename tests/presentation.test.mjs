@@ -25,6 +25,7 @@ test("duration and throughput handle missing values and hour boundaries", () => 
   assert.equal(durationLabel(65.9), "1:05");
   assert.equal(durationLabel(3661), "1:01:01");
   assert.equal(bytesLabel(1048576), "1.0 MB");
+  assert.equal(bytesLabel(0.8), "1 B");
   assert.equal(bytesLabel(Number.NaN), "0 B");
 });
 test("only complete HTTP URLs without credentials reach the native boundary", () => {

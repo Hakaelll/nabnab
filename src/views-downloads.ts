@@ -100,8 +100,25 @@ export function filteredJobs(snapshot: Snapshot, view: DownloadView): Job[] {
     return b.createdAt-a.createdAt;
   });
 }
+
+function receivingDownload(job: Job): boolean {
+  return job.state === "downloading" && job.source.kind !== "live" && job.progress?.phase !== "seeding";
+}
+
+function reportedDownloadSpeed(progress: Job["progress"]): number | null {
+  const speed = progress?.speed;
+  return typeof speed === "number" && Number.isFinite(speed) && speed >= 0 ? speed : null;
+}
+
 export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): string {
   const jobs = filteredJobs(snapshot, view);
+  const receiving = jobs.filter(receivingDownload);
+  const measured = receiving.map(job => reportedDownloadSpeed(job.progress)).filter(speed => speed !== null);
+  const rate = measured.reduce((sum, speed) => sum + speed, 0);
+  const rateLabel = measured.length === receiving.length
+    ? t("Velocidad total", "Total speed") : t("Velocidad medida", "Measured speed");
+  const speedSummary = measured.length && Number.isFinite(rate)
+    ? `<span class="queue-download-speed">${rateLabel} <strong>${bytesLabel(rate)}/s</strong></span>` : "";
   const section = (job: Job) => activeStates.includes(job.state) ? 0 : ["pending", "paused"].includes(job.state) ? 1 : 2;
   const labels = [t("En curso", "In progress"), t("En espera", "Waiting"), t("Finalizadas", "Finished")];
   const ordered = labels.flatMap((_, index) => {
@@ -139,7 +156,8 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
       const received = job.progress?.downloaded;
       const saved = savedPersonalBytes(job);
       const directSaved = savedDirectBytes(job);
-      const metric = transferring && job.progress?.speed ? bytesLabel(job.progress.speed) + "/s"
+      const speed = receivingDownload(job) ? reportedDownloadSpeed(job.progress) : null;
+      const metric = speed !== null ? bytesLabel(speed) + "/s"
         : transferring && job.source.kind === "personalFile" && typeof received === "number" && typeof size === "number"
           ? `${bytesLabel(received)} / ${bytesLabel(size)}`
         : size ? bytesLabel(size)
@@ -148,7 +166,8 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
         : `${job.outputs.length} ${t("archivo(s)", "file(s)")}`;
       const preview = job.outputs.map(output => previewItems.get(output)).find(Boolean);
       const startsSection = index === 0 || section(job) !== section(ordered[index - 1]);
-      const sectionHeading = view.filter === "all" && startsSection ? `<li class="job-section-heading"><h2>${labels[section(job)]}</h2></li>` : "";
+      const sectionHeading = startsSection && (view.filter === "all" || view.filter === "activity")
+        ? `<li class="job-section-heading"><h2>${labels[section(job)]}</h2>${section(job) === 0 ? speedSummary : ""}</li>` : "";
       const members=job.groupId?snapshot.jobs.filter(item=>item.groupId===job.groupId):[];
       const finished=members.filter(item=>item.state==='completed').length;const errors=members.filter(item=>item.state==='error'||item.state==='cancelled').length;
       const source=snapshot.sources?.find(source=>source.id===job.sourceId);

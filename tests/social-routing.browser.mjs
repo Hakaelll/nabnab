@@ -558,6 +558,30 @@ try {
   assert.equal(reviewed.at(-1).args.url, record);
   assert.equal(await page.locator("[data-file-source-select]:checked").count(), 0);
 
+  await page.goto(base + "?thumbnail");
+  await page.locator('button[data-page="downloads"]').click();
+  const transferRate = page.locator(".queue-download-speed");
+  const updateTransfer = (id, state, speed, phase = "downloading", updatedAt = 1) => page.evaluate(async update => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {...fixture.state.jobs[0], ...update,
+      source: {kind: "download", format: "mp4", url: "https://example.org/sample.mp4"}});
+  }, {id, title: id, state, updatedAt, progress: {speed, phase}});
+  await updateTransfer("Primary transfer", "downloading", 8 * 1024 ** 2);
+  await updateTransfer("Secondary transfer", "downloading", null);
+  await updateTransfer("Upload only", "downloading", 100 * 1024 ** 2, "seeding");
+  await updateTransfer("Paused transfer", "paused", 100 * 1024 ** 2);
+  await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
+  assert.match(await transferRate.innerText(), /Velocidad medida/);
+  await updateTransfer("Secondary transfer", "downloading", 4 * 1024 ** 2, "downloading", 2);
+  await transferRate.getByText("12.0 MB/s", {exact: true}).waitFor();
+  assert.match(await transferRate.innerText(), /Velocidad total/);
+  await page.locator('#job-search').fill("Primary");
+  await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
+  await page.locator('[data-action="job-filter"][data-filter="activity"]').click();
+  await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
+  await updateTransfer("Primary transfer", "paused", 8 * 1024 ** 2, "downloading", 3);
+  await transferRate.waitFor({state: "hidden"});
+
   await load();
   await page.setViewportSize({ width: 900, height: 620 });
   await inspect("https://zenodo.org/records/123");

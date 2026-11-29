@@ -101,9 +101,11 @@ body[data-page="downloads"] .queue-view-toolbar { padding: 5px; border: 1px soli
 body[data-page="downloads"] #page-content .queue-view-toolbar .filter-tabs { background: transparent; }
 body[data-page="downloads"] #page-content .queue-view-toolbar .search-control { border: 0; background: transparent; flex: 1 1 140px; min-width: 130px; }
 body[data-page="downloads"] .job-list { display: grid; gap: 5px; margin-top: 22px; border: 0; }
-body[data-page="downloads"] .job-section-heading { padding: 13px 12px 3px; }
+body[data-page="downloads"] .job-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 13px 12px 3px; }
 body[data-page="downloads"] .job-section-heading:first-child { padding-top: 0; }
 body[data-page="downloads"] .job-section-heading h2 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.queue-download-speed { color: var(--muted); font-size: 12px; }
+.queue-download-speed strong { margin-inline-start: 5px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 body[data-page="downloads"] .job-row { min-height: 76px; padding: 10px 12px; border: 1px solid transparent; border-radius: 16px; }
 body[data-page="downloads"] .job-row.is-transferring { background: var(--surface); border-color: var(--edge-quiet); row-gap: 8px; }
 body[data-page="downloads"] .job-row.is-selected { background: var(--hover); border-color: #ffffff16; }
