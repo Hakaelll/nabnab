@@ -290,48 +290,118 @@ fn local_course(root: &Path, items: &[library::LibraryItem]) -> Result<Course, S
 }
 
 fn merge_study(previous: &Course, current: &mut Course) {
+    let old_lessons = previous.sections.iter().flat_map(|section| &section.lessons)
+        .map(|lesson| (lesson.id.as_str(), lesson)).collect::<BTreeMap<_, _>>();
+    let old_assets = old_lessons.values().flat_map(|lesson| &lesson.assets)
+        .map(|asset| (asset.id.as_str(), asset)).collect::<BTreeMap<_, _>>();
+    let mut lesson_ids = HashSet::new();
+    let mut asset_ids = current.sections.iter().flat_map(|section| &section.lessons)
+        .flat_map(|lesson| &lesson.assets).map(|asset| asset.id.clone()).collect::<HashSet<_>>();
     for lesson in current
         .sections
         .iter_mut()
         .flat_map(|section| &mut section.lessons)
     {
-        if let Some(old) = previous
-            .sections
-            .iter()
-            .flat_map(|section| &section.lessons)
-            .find(|old| old.id == lesson.id)
-        {
+        lesson_ids.insert(lesson.id.clone());
+        for asset in &mut lesson.assets {
+            if let Some(prior) = old_assets.get(asset.id.as_str()) {
+                if asset.library_id.is_none() {
+                    asset.library_id = prior.library_id.clone();
+                }
+                for id in &prior.job_ids {
+                    if !asset.job_ids.contains(id) {
+                        asset.job_ids.push(id.clone());
+                    }
+                }
+            }
+        }
+        if let Some(old) = old_lessons.get(lesson.id.as_str()) {
             lesson.learned = old.learned;
             lesson.notes = old.notes.clone();
-            for asset in &mut lesson.assets {
-                if let Some(prior) = old.assets.iter().find(|prior| prior.id == asset.id) {
-                    asset.library_id = asset
-                        .library_id
-                        .clone()
-                        .or_else(|| prior.library_id.clone());
-                    asset.job_ids = prior.job_ids.clone();
+            for asset in &old.assets {
+                if (asset.library_id.is_some() || !asset.job_ids.is_empty()) && asset_ids.insert(asset.id.clone()) {
+                    let mut retained = asset.clone();
+                    retained.status = if retained.library_id.is_some() { "local" } else { "unavailable" }.into();
+                    retained.url_ref = None;
+                    lesson.assets.push(retained);
                 }
             }
         }
     }
     for old_section in &previous.sections {
+        let mut retained = old_section.clone();
+        retained.lessons.retain(|lesson| !lesson_ids.contains(&lesson.id));
+        for lesson in &mut retained.lessons {
+            lesson.assets.retain(|asset| asset_ids.insert(asset.id.clone()));
+        }
         if let Some(section) = current
             .sections
             .iter_mut()
             .find(|section| section.id == old_section.id)
         {
-            for old_lesson in &old_section.lessons {
-                if !section
-                    .lessons
-                    .iter()
-                    .any(|lesson| lesson.id == old_lesson.id)
-                {
-                    section.lessons.push(old_lesson.clone());
-                }
-            }
-        } else {
-            current.sections.push(old_section.clone());
+            section.lessons.extend(retained.lessons);
+        } else if !retained.lessons.is_empty() {
+            current.sections.push(retained);
         }
+    }
+}
+
+#[cfg(test)]
+mod study_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn refreshing_a_moved_lesson_keeps_its_study_history_and_local_recording() {
+        let previous: Course = serde_json::from_value(json!({
+            "id": "course-1", "title": "Course", "provider": "udemy", "createdAt": 1,
+            "sections": [
+                {"id": "unit-1", "title": "Original unit", "lessons": [
+                    {"id": "lesson-1", "title": "Original title", "learned": true,
+                     "notes": [{"id": "note-1", "text": "Review this", "time": 8, "bookmarkId": "course-note-1"}],
+                     "assets": [
+                        {"id": "recording-1", "title": "Recording", "kind": "video", "status": "downloadable",
+                         "libraryId": "library-recording", "jobIds": ["job-1"]},
+                        {"id": "handout-1", "title": "Handout", "kind": "attachment", "status": "local",
+                         "libraryId": "library-handout", "jobIds": []},
+                        {"id": "remote-1", "title": "Remote only", "kind": "attachment", "status": "downloadable",
+                         "jobIds": []}
+                     ]}
+                ]},
+                {"id": "unit-3", "title": "Unchanged unit", "lessons": [
+                    {"id": "lesson-3", "title": "Unchanged lesson", "learned": false, "assets": []}
+                ]}
+            ]
+        })).unwrap();
+        let refreshed: Course = serde_json::from_value(json!({
+            "id": "course-1", "title": "Course", "provider": "udemy", "createdAt": 2,
+            "sections": [{"id": "unit-2", "title": "New unit", "lessons": [
+                {"id": "lesson-1", "title": "Updated title", "learned": false, "assets": []},
+                {"id": "lesson-2", "title": "New lesson", "learned": false, "assets": [
+                    {"id": "handout-1", "title": "Handout", "kind": "attachment", "status": "unavailable", "jobIds": []}
+                ]}
+            ]}]
+        })).unwrap();
+        let mut merged = refreshed.clone();
+        merge_study(&previous, &mut merged);
+        merged.validate().unwrap();
+        assert_eq!(merged.sections.iter().map(|section| section.id.as_str()).collect::<Vec<_>>(), ["unit-2", "unit-3"]);
+        let lesson = &merged.sections[0].lessons[0];
+        assert_eq!(lesson.title, "Updated title");
+        assert!(lesson.learned);
+        assert_eq!(lesson.notes[0].bookmark_id.as_deref(), Some("course-note-1"));
+        assert_eq!(lesson.notes[0].time, Some(8.0));
+        assert_eq!(lesson.assets.len(), 1);
+        let recording = &lesson.assets[0];
+        assert_eq!(recording.library_id.as_deref(), Some("library-recording"));
+        assert_eq!(recording.job_ids, ["job-1"]);
+        assert_eq!(recording.status, "local");
+        assert!(recording.url_ref.is_none());
+        assert_eq!(merged.sections[0].lessons[1].assets[0].library_id.as_deref(), Some("library-handout"));
+
+        let mut repeated = refreshed;
+        merge_study(&merged, &mut repeated);
+        assert_eq!(serde_json::to_value(repeated).unwrap(), serde_json::to_value(merged).unwrap());
     }
 }
 

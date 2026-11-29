@@ -24,6 +24,8 @@ Cada plataforma conserva una conexión de alumno predeterminada. Los tokens de H
 
 Seleccionar una sección añade sus materiales disponibles a la selección. Añadir a la cola crea trabajos reales en Descargas y deposita los resultados en Biblioteca y en la colección del curso. Se omiten los materiales locales o con un trabajo activo o completado existente. Se puede volver a seleccionar lo que falló. Las carpetas de destino usan identificadores estables de curso y sección; actualizar parte del currículo no renombra archivos guardados.
 
+Si el proveedor mueve una lección a otra unidad, nabnab conserva sus notas y el estado aprendido en la nueva ubicación. Una copia ya guardada sigue vinculada aunque el material deje de figurar en la ficha de esa lección.
+
 Los adjuntos PDF/EPUB dependen de la lectura y clasificación documental de la biblioteca. El módulo de cursos no ejecuta adjuntos ni contenido HTML de lecciones. No muestra compras ni catálogos externos, y conectar una sesión no descarga todo el curso.
 
 ## Materiales de Rocketseat, Coursera, Domestika y Skillshare
