@@ -968,7 +968,7 @@ export function createPersonalArchives(hooks: Hooks) {
       await run(async () => {
         requestId = Date.now() * 1000 + 401;
         hooks.render();
-        const { archive, skippedFiles } = await hooks.command<{ archive: Archive; skippedFiles: number }>("personal_archive_import", {
+        const { archive, skippedFiles, reusedMedia = 0 } = await hooks.command<{ archive: Archive; skippedFiles: number; reusedMedia?: number }>("personal_archive_import", {
           requestId, selection: { ...draft, fingerprint, categories: publicSelection(),
             sensitive: [...included].filter(privateCategory) },
         });
@@ -977,8 +977,12 @@ export function createPersonalArchives(hooks: Hooks) {
         preview = null; rangeReview = null; adding = false; included.clear();
         draft = { account: "", destination: "", from: "", to: "" };
         await open(archive.id);
-        if (skippedFiles) hooks.notify(t(`Exportación importada. Archivos incompatibles omitidos: ${number(skippedFiles)}.`, `Export imported. Unsupported files skipped: ${number(skippedFiles)}.`), "info");
-        else hooks.notify(t("Exportación importada.", "Export imported."), "success");
+        const imported = skippedFiles
+          ? t(`Exportación importada. Se omitieron ${number(skippedFiles)} archivos incompatibles.`, `Export imported. Skipped ${number(skippedFiles)} unsupported files.`)
+          : t("Exportación importada.", "Export imported.");
+        const reuse = reusedMedia === 1 ? t("Se reutilizó un archivo guardado.", "Reused one saved file.")
+          : reusedMedia > 1 ? t(`Se reutilizaron ${number(reusedMedia)} archivos guardados.`, `Reused ${number(reusedMedia)} saved files.`) : "";
+        hooks.notify([imported, reuse].filter(Boolean).join(" "), skippedFiles ? "info" : "success");
         if (visible) hooks.returnToHeading();
       });
     } else return false;

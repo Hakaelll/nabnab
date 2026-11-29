@@ -53,7 +53,7 @@ In **Listening**, switch between **History**, **Artists and shows**, and **Track
 
 Contacts and messages require explicit selection at import and explicit reveal when browsing. Private CSV export asks for confirmation and writes readable text to the chosen destination. The archive index uses Windows DPAPI. Managed media resides in a user-restricted local directory and can be copied out with **Save copy**. Personal archives live outside the ordinary Library index used by global search, portable collections, CLI, and MCP.
 
-Reimporting the same SHA-256 package under the same provider and account adds missing records and categories. If a selected managed copy is missing, nabnab restores it from the export and counts its size once. Open **Provenance → Remove import** to delete the indexed records and managed media copies while preserving the source export.
+Reimporting the same SHA-256 package under the same provider and account adds missing records and categories. Nabnab extracts missing media and reports how many selected files it reused. It counts each managed copy once. Open **Provenance → Remove import** to delete the indexed records and managed media copies while preserving the source export.
 
 ZIP processing uses the Windows ZIP reader and validates paths before extraction. The source limit is 1 GiB, with up to 10,000 entries, 24 path components, and 2 GiB of declared expanded data. A selection can extract up to 256 MiB, including up to 32 MiB of metadata. Media storage is limited to 2 GiB across imports. Archives with unknown filenames or schemas may have missing or unsupported categories. Exporting a narrower set of data can help with size limits.
 

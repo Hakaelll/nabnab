@@ -74,6 +74,7 @@ pub struct Summary {
 pub struct ImportResult {
     archive: Summary,
     skipped_files: usize,
+    reused_media: usize,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -664,7 +665,10 @@ async fn prepare_selection<'a>(
     {
         return Err("Choose fewer categories or a smaller export. One import can extract up to 256 MiB, including up to 32 MiB of metadata.".into());
     }
-    extract(root, plan, scratch, &entries, cancel.clone()).await?;
+    let text_entries = entries.iter().copied()
+        .filter(|entry| entry.classification.format != Format::Media)
+        .collect::<Vec<_>>();
+    extract(root, plan, scratch, &text_entries, cancel.clone()).await?;
     let mut incoming = Records::new();
     let mut imported_formats = BTreeMap::<Category, Vec<Format>>::new();
     let mut media_entries = Vec::new();
@@ -851,18 +855,36 @@ async fn import(
         first_error,
         skipped_files,
     } = prepare_selection(root, &plan, &scratch, &selected, from, to, cancel.clone()).await?;
-    if from.is_some() || to.is_some() {
-        extract(root, &plan, &scratch, &media_entries, cancel.clone()).await?;
-    }
+    let id = format!(
+        "{:x}",
+        Sha256::digest(format!(
+            "{:?}\n{}\n{}",
+            plan.provider,
+            account.to_lowercase(),
+            plan.fingerprint
+        ))
+    );
+    let media = media_dir(root, &id)?;
+    let existing_media = match fs::symlink_metadata(&media) {
+        Ok(_) => Some(library::authorized_path(&media)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.to_string()),
+    };
+    let mut missing_media = Vec::new();
     let mut copies = Vec::new();
     for entry in media_entries {
         cancelled(&cancel)?;
         let category = entry.classification.category;
-        copies.push((
-            entry_path(&plan, &scratch, entry),
-            media_name(&entry.name)?,
-            entry.size,
-        ));
+        let name = media_name(&entry.name)?;
+        let already_stored = match &existing_media {
+            Some(directory) => directory.join(&name).try_exists().map_err(|error| error.to_string())?,
+            None => false,
+        };
+        let input = (!already_stored).then(|| {
+            missing_media.push(entry);
+            entry_path(&plan, &scratch, entry)
+        });
+        copies.push((input, name, entry.size));
         incoming
             .entry(category)
             .or_default()
@@ -877,19 +899,12 @@ async fn import(
             "The selected categories contain no records in this date range.".into()
         }));
     }
+    let reused_media = copies.len() - missing_media.len();
+    extract(root, &plan, &scratch, &missing_media, cancel.clone()).await?;
     if queue::digest(plan.path.clone(), cancel.clone()).await? != plan.fingerprint {
         return Err("The export changed during import. Choose it again.".into());
     }
     cancelled(&cancel)?;
-    let id = format!(
-        "{:x}",
-        Sha256::digest(format!(
-            "{:?}\n{}\n{}",
-            plan.provider,
-            account.to_lowercase(),
-            plan.fingerprint
-        ))
-    );
     let _lock = archive.storage.lock().unwrap();
     let mut index = load_index(root)?;
     let previous = index.iter().find(|item| item.id == id).cloned();
@@ -919,10 +934,12 @@ async fn import(
             }
         }
     }
-    let media = media_dir(root, &id)?;
     let mut media_bytes = stored_media_bytes(&media)?;
-    for (_, name, size) in &copies {
+    for (input, name, size) in &copies {
         if !media.join(name).try_exists().map_err(|error| error.to_string())? {
+            if input.is_none() {
+                return Err("Managed media changed during import. Import the selection again.".into());
+            }
             media_bytes = media_bytes.saturating_add(*size);
         }
     }
@@ -967,6 +984,7 @@ async fn import(
                 if output.try_exists().map_err(|e| e.to_string())? {
                     continue;
                 }
+                let input = input.ok_or("Managed media changed during import. Import the selection again.")?;
                 let input = library::authorized_path(&input)?;
                 if fs::metadata(&input).map_err(|e| e.to_string())?.len() != size {
                     return Err("An extracted media file changed.".into());
@@ -998,6 +1016,7 @@ async fn import(
     Ok(ImportResult {
         archive: summary,
         skipped_files,
+        reused_media,
     })
 }
 
@@ -1898,8 +1917,9 @@ mod tests {
             cancel,
         )
         .await
-        .unwrap()
-        .archive;
+        .unwrap();
+        assert_eq!(retried.reused_media, 1);
+        let retried = retried.archive;
         assert_eq!(retried.categories, repeated.categories);
         assert_eq!(retried.media_bytes, repeated.media_bytes);
         assert_eq!(fs::read(restored_photo).unwrap(), files[4].1.as_bytes());
