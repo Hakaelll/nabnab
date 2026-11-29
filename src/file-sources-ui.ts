@@ -5,6 +5,9 @@ import type { AudiobookChapter } from "./library-types";
 import { librivoxLanguageLabel } from "./librivox-language";
 import { action, icon, option } from "./views-common";
 
+let requestCounter = Date.now();
+export function nextFileSourceRequest(): number { return ++requestCounter; }
+
 type CloudProvider = "drive" | "onedrive" | "dropbox";
 type SourceTab = "public" | "personal" | CloudProvider;
 type CatalogSearch = "arxiv" | "librivox";
@@ -147,7 +150,6 @@ export function createFileSources(hooks: FileSourceHooks) {
   let arxivDetails: { id: string; page: PublicPage } | null = null;
   let error = "";
   let activeRequest = 0;
-  let requestCounter = Date.now();
   let folder: string | null = null;
   let sharedUrl: string | null = null;
   let trail: { id: string | null; name: string }[] = [];
@@ -176,7 +178,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   }
   async function perform(kind: NonNullable<typeof busy>, operation: (requestId: number) => Promise<void>) {
     if (busy) return false;
-    const requestId = ++requestCounter;
+    const requestId = nextFileSourceRequest();
     activeRequest = requestId; busy = kind; error = ""; hooks.render();
     try { await operation(requestId); }
     catch (failure) { if (activeRequest === requestId) error = errorMessage(failure); }

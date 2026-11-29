@@ -48,9 +48,10 @@ const fixture = `
   }
   if (location.search === "?zenodo-copy") {
     state.library.push({id: "zenodo-local", path: "C:/Downloads/large.csv", kind: "file", name: "large.csv",
-      duration: null, size: 1610612736, collections: [], tags: [],
+      duration: null, size: 1610612736, collections: [], tags: [], contentHash: "a".repeat(64),
       details: {contentId: "large", sourceVersion: "v1", sourceChecksum: "md5:d41d8cd98f00b204e9800998ecf8427e"}});
     fixture.copyChecks = [];
+    fixture.libraryChecks = [];
   }
   if (location.search === "?arxiv") {
     const paper = "2506.08399";
@@ -299,6 +300,7 @@ const fixture = `
         }))};
     }
     if (cmd === "verify_zenodo_copy") return new Promise(resolve => fixture.copyChecks.push({resolve, requestId: args.requestId}));
+    if (cmd === "verify_library_copy") return new Promise(resolve => fixture.libraryChecks.push({resolve, ...args}));
     if (cmd === "queue_public_files") {
       if (fixture.staleZenodo) throw "ZENODO_REVIEW_CHANGED";
       return [];
@@ -1268,6 +1270,30 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "open_media")), false);
 
   await page.goto(base + "?zenodo-copy");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="inspect-media"][data-id="zenodo-local"]').click();
+  const verifyLibrary = page.getByRole("button", {name: "Verificar archivo", exact: true});
+  const cancelVerification = page.getByRole("button", {name: "Cancelar verificación", exact: true});
+  const libraryVerification = page.locator("[data-library-verification]");
+  await verifyLibrary.press("Enter");
+  await page.waitForFunction(() => fixture.libraryChecks.length === 1);
+  assert.equal(await cancelVerification.evaluate(button => button === document.activeElement), true);
+  await cancelVerification.press("Enter");
+  await libraryVerification.filter({hasText: "Verificación cancelada."}).waitFor();
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "cancel_file_source_inspection" &&
+    call.args.requestId === fixture.libraryChecks[0].requestId));
+  assert.equal(await verifyLibrary.evaluate(button => button === document.activeElement), true);
+  await verifyLibrary.press("Enter");
+  await page.waitForFunction(() => fixture.libraryChecks.length === 2);
+  await page.evaluate(() => fixture.libraryChecks[0].resolve(true));
+  await libraryVerification.filter({hasText: "Comprobando el archivo local…"}).waitFor();
+  await page.evaluate(() => fixture.libraryChecks[1].resolve(false));
+  await libraryVerification.filter({hasText: "El archivo cambió desde que se guardó."}).waitFor();
+  await verifyLibrary.press("Enter");
+  await page.waitForFunction(() => fixture.libraryChecks.length === 3);
+  await page.evaluate(() => fixture.libraryChecks[2].resolve(true));
+  await libraryVerification.filter({hasText: "Coincide con el archivo guardado."}).waitFor();
+  await page.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
   const openDataset = async () => {
     await page.locator('button[data-page="platforms"]').click();
     await page.locator('[data-action="open-fileSources"][data-id="zenodo"]').click();

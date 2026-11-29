@@ -94,27 +94,59 @@ pub async fn verify_zenodo_copy(
     library_id: String,
     request_id: u64,
 ) -> Result<bool, String> {
-    let item = {
-        let guard = state.repository.lock().unwrap();
-        let repo = guard.as_ref().ok_or("Open nabnab first.")?;
-        repo.data.library.iter().find(|item| item.id == library_id).cloned().ok_or("The copy is no longer in Library.")?
-    };
-    let cancel = begin(&state, request_id)?;
+    verify_copy(&state, library_id, request_id, ChecksumSource::Zenodo).await
+}
+
+#[tauri::command]
+pub async fn verify_library_copy(
+    state: State<'_, Arc<AppState>>,
+    library_id: String,
+    request_id: u64,
+) -> Result<bool, String> {
+    verify_copy(&state, library_id, request_id, ChecksumSource::Library).await
+}
+
+enum ChecksumSource { Zenodo, Library }
+
+async fn verify_copy(
+    state: &AppState,
+    library_id: String,
+    request_id: u64,
+    source: ChecksumSource,
+) -> Result<bool, String> {
+    let cancel = begin(state, request_id)?;
     let result = async {
-        let _permit = queue::processing_permit(&state, cancel.clone()).await?;
-        tokio::task::spawn_blocking(move || check_zenodo_copy(item, &cancel)).await.map_err(|error| error.to_string())?
+        let item = {
+            let guard = state.repository.lock().unwrap();
+            let repo = guard.as_ref().ok_or("Open nabnab first.")?;
+            repo.data.library.iter().find(|item| item.id == library_id).cloned().ok_or("The copy is no longer in Library.")?
+        };
+        let _permit = queue::processing_permit(state, cancel.clone()).await?;
+        tokio::task::spawn_blocking(move || check_copy(&item, source, &cancel)).await.map_err(|error| error.to_string())?
     }.await;
-    finish(&state, request_id);
+    finish(state, request_id);
     result
 }
 
-fn check_zenodo_copy(item: crate::library::LibraryItem, cancel: &watch::Receiver<bool>) -> Result<bool, String> {
+fn check_copy(item: &crate::library::LibraryItem, source: ChecksumSource, cancel: &watch::Receiver<bool>) -> Result<bool, String> {
     use sha2::Digest;
-    if !item.details.content_id.as_deref().is_some_and(|id| id.starts_with("zenodo:")) {
-        return Err("Choose a Zenodo file in Library.".into());
-    }
-    let checksum = item.details.source_checksum.as_deref().filter(|value| valid_checksum(value))
-        .ok_or("Zenodo did not publish a supported checksum for this copy.")?;
+    let (algorithm, expected) = match source {
+        ChecksumSource::Zenodo => {
+            if !item.details.content_id.as_deref().is_some_and(|id| id.starts_with("zenodo:")) {
+                return Err("Choose a Zenodo file in Library.".into());
+            }
+            item.details.source_checksum.as_deref().filter(|value| valid_checksum(value))
+                .and_then(|value| value.split_once(':'))
+                .ok_or("Zenodo did not publish a supported checksum for this copy.")?
+        }
+        ChecksumSource::Library => {
+            let expected = item.content_hash.as_deref()
+                .filter(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .ok_or("This file has no saved SHA-256 to compare.")?;
+            ("sha256", expected)
+        }
+    };
+    if *cancel.borrow() { return Err(crate::engine::CANCELLED.into()); }
     let path = crate::library::authorized_path(&item.path)?;
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -124,7 +156,7 @@ fn check_zenodo_copy(item: crate::library::LibraryItem, cancel: &watch::Receiver
     let before = file.metadata().map_err(|e| e.to_string())?;
     if !before.is_file() { return Err("Choose a regular local file.".into()); }
     if before.len() != item.size { return Ok(false); }
-    let actual = if checksum.starts_with("md5:") {
+    let actual = if algorithm == "md5" {
         queue::hash_reader(&file, cancel, md5::Md5::new())?
     } else {
         queue::hash_reader(&file, cancel, sha2::Sha256::new())?
@@ -134,7 +166,7 @@ fn check_zenodo_copy(item: crate::library::LibraryItem, cancel: &watch::Receiver
     if before.len() != after.len() || before.modified().ok() != after.modified().ok() {
         return Err("The local file changed during verification. Check it again.".into());
     }
-    Ok(checksum.split_once(':').is_some_and(|(_, expected)| actual.eq_ignore_ascii_case(expected)))
+    Ok(actual.eq_ignore_ascii_case(expected))
 }
 
 #[tauri::command]
@@ -310,4 +342,30 @@ pub fn queue_cloud_files(state: State<Arc<AppState>>, selections: Vec<cloud_stor
     let jobs = queue::enqueue_tasks(repo, tasks, &client_request)?;
     state.runtime.notify.notify_one();
     Ok(jobs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verification_detects_changes_at_the_same_size_and_respects_cancellation() {
+        let path = std::env::temp_dir().join(format!(
+            "nabnab-verify-copy-{}-{}.txt", std::process::id(), queue::now(),
+        ));
+        std::fs::write(&path, b"abc").unwrap();
+        let mut item = crate::library::index_file(&path).unwrap();
+        let (sender, cancel) = watch::channel(false);
+        assert!(check_copy(&item, ChecksumSource::Library, &cancel).is_err());
+        item.content_hash = Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into());
+        item.details.content_id = Some("zenodo:sample".into());
+        item.details.source_checksum = Some("md5:900150983cd24fb0d6963f7d28e17f72".into());
+        assert!(check_copy(&item, ChecksumSource::Library, &cancel).unwrap());
+        assert!(check_copy(&item, ChecksumSource::Zenodo, &cancel).unwrap());
+        std::fs::write(&path, b"abd").unwrap();
+        assert!(!check_copy(&item, ChecksumSource::Library, &cancel).unwrap());
+        sender.send(true).unwrap();
+        assert_eq!(check_copy(&item, ChecksumSource::Library, &cancel).unwrap_err(), crate::engine::CANCELLED);
+        std::fs::remove_file(path).unwrap();
+    }
 }

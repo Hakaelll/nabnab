@@ -73,6 +73,10 @@ function sourceMetadata(item: LibraryItem, t: Copy): string {
   return fields.filter(([, value]) => value).map(([label, value]) =>
     `<div><dt>${h(label ?? "")}</dt><dd class="path">${h(value ?? "")}</dd></div>`).join("")
     + (item.contentHash ? `<div><dt>${t("SHA-256 al guardar", "SHA-256 at save time")}</dt><dd>
+      <div class="button-group">
+      ${!item.missing ? action("verify-library-copy", t("Verificar archivo", "Verify file"), "check", "quiet", `data-id="${h(item.id)}"`) : ""}
+      ${!item.missing ? action("cancel-library-verification", t("Cancelar verificación", "Cancel verification"), "close", "quiet", "hidden") : ""}
       ${action("copy-saved-sha256", t("Copiar SHA-256", "Copy SHA-256"), "copy", "quiet", `data-id="${h(item.id)}"`)}
+      </div><p class="field-note" data-library-verification role="status"></p>
       </dd></div>` : "");
 }

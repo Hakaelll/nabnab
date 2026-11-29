@@ -16,7 +16,7 @@ import {createDeviceShare} from "./device-share-ui";
 import {createArticles} from "./articles-ui";
 import {createOcr} from "./ocr-ui";
 import {createDocumentEdits} from "./document-edits-ui";
-import {createFileSources} from "./file-sources-ui";
+import {createFileSources, nextFileSourceRequest} from "./file-sources-ui";
 import {createPersonalServers} from "./personal-servers-ui";
 import {createAudioPlayer} from "./audio-player";
 import type { WheelAction } from "./track-wheel";
@@ -42,7 +42,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startGraphics,handleEmblemClick } from "./graphics";
 import { errorLabel, errorDetails, isCancelled, isNoVideo, isTwitterPost, searchKey } from "./presentation";
-import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type CacheStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
+import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type CacheStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryItem, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
 import { canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
@@ -67,6 +67,11 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let pendingRender: ReturnType<typeof setTimeout> | undefined;
 let homeGraphics: ReturnType<typeof startGraphics> | null = null;
 let inspectorKey = "";
+type LibraryVerification = { file: string } & (
+  { status: "checking"; requestId: number }
+  | { status: "match" | "changed" | "cancelled" | "error" }
+);
+let libraryVerification: LibraryVerification | null = null;
 let arxivReaderId: string | null = null;
 let compactHome = false;
 let renderedPreviewRequest = 0;
@@ -434,13 +439,48 @@ function renderHome(): void {
   if(previewRequest&&previewRequest!==renderedPreviewRequest){const preview=document.querySelector<HTMLElement>('.source-preview');if(preview)enterSurface(preview);}
   renderedPreviewRequest=previewRequest;
 }
+function verificationFile(item: LibraryItem): string {
+  return JSON.stringify([item.id, item.path, item.size, item.contentHash]);
+}
+
+function cancelLibraryVerification(report: boolean): void {
+  const previous = libraryVerification;
+  libraryVerification = report && previous ? { file: previous.file, status: "cancelled" } : null;
+  if (previous?.status === "checking") {
+    void command("cancel_file_source_inspection", {requestId: previous.requestId}).catch(showError);
+  }
+}
+
+function renderLibraryVerification(): void {
+  const message = inspectorBody.querySelector<HTMLElement>("[data-library-verification]");
+  if (!message) return;
+  const status = libraryVerification?.status;
+  const text = status === "checking" ? t("Comprobando el archivo local…", "Checking the local file…")
+    : status === "match" ? t("Coincide con el archivo guardado.", "Matches the saved file.")
+    : status === "changed" ? t("El archivo cambió desde que se guardó.", "The file has changed since it was saved.")
+    : status === "cancelled" ? t("Verificación cancelada.", "Verification cancelled.")
+    : status === "error" ? t("No se pudo comprobar el archivo. Revisa que esté disponible y vuelve a intentarlo.", "Could not check the file. Check that it is available and retry.")
+    : "";
+  if (message.textContent !== text) message.textContent = text;
+  const check = inspectorBody.querySelector<HTMLButtonElement>('[data-action="verify-library-copy"]');
+  const cancel = inspectorBody.querySelector<HTMLButtonElement>('[data-action="cancel-library-verification"]');
+  if (!check || !cancel) return;
+  const moveFocus = document.activeElement === (status === "checking" ? check : cancel);
+  check.hidden = status === "checking";
+  cancel.hidden = status !== "checking";
+  if (moveFocus) (status === "checking" ? cancel : check).focus({preventScroll:true});
+}
+
 function renderInspector(force=false): void {
   if(deviceShare.isOpen())return;
   const job=page==='downloads'?snapshot.jobs.find(item=>item.id===downloads.detailId):null;
   const itemId = arxivReaderId ?? (page === "library" && librarySection === "files" ? library.detailId : null);
   const item = itemId ? snapshot.library.find(item => item.id === itemId) : null;
+  if (libraryVerification && (!item || item.missing || libraryVerification.file !== verificationFile(item))) {
+    cancelLibraryVerification(false);
+  }
   const readingArxiv = Boolean(item && item.id === arxivReaderId);
-  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}:${job.progress?.phase??""}`:item?`media:${item.id}:${item.path}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
+  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}:${job.progress?.phase??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
   dialog.classList.toggle("is-arxiv-reader", readingArxiv);
   if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");
@@ -457,6 +497,7 @@ function renderInspector(force=false): void {
     if(item&&(item.kind==='article'||item.details?.ocrRef||item.kind==='document'&&/\.(pdf|epub|txt|md)$/i.test(item.name)))inspectorBody.insertAdjacentHTML('beforeend',`<section class="local-narration-action"><button class="button secondary" data-action="voice-from-library" data-id="${h(item.id)}">${icon('audio')}${t('Preparar narración local','Prepare local narration')}</button></section>`);
     if(job&&['pending','paused'].includes(job.state))inspectorBody.insertAdjacentHTML('beforeend',`<form id="job-scheduling" class="settings-form" data-id="${h(job.id)}"><h3>${t('Prioridad y programación','Priority and schedule')}</h3>${schedulingFields('job',job.priority??'normal',job.schedule??{kind:'immediate'},localTimezone,t)}<button type="submit" class="button secondary">${t('Guardar programación','Save schedule')}</button><div class="button-group"><button type="button" class="button quiet" data-action="job-next" data-id="${h(job.id)}">${t('Ejecutar a continuación','Run next')}</button><button type="button" class="button quiet" data-action="job-up" data-id="${h(job.id)}">${t('Subir','Move up')}</button><button type="button" class="button quiet" data-action="job-down" data-id="${h(job.id)}">${t('Bajar','Move down')}</button></div></form>`);
   }
+  if (item) renderLibraryVerification();
   if(window.innerWidth>=1120 && !readingArxiv){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
   else{aside.hidden=true;required(".content-layout").classList.remove("has-inspector");if(inspectorBody.parentElement!==dialog)dialog.append(inspectorBody);if(!dialog.open)dialog.showModal();}
   articles.bind();
@@ -1088,6 +1129,27 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       if (hash) await copyText(hash);
       break;
     }
+    case 'verify-library-copy': {
+      const item = snapshot.library.find(candidate => candidate.id === id);
+      if (!item?.contentHash || item.missing || libraryVerification?.status === "checking") break;
+      const check: LibraryVerification = { file: verificationFile(item), status: "checking", requestId: nextFileSourceRequest() };
+      libraryVerification = check;
+      renderLibraryVerification();
+      let status: "match" | "changed" | "error";
+      try {
+        const matches = await command<boolean>("verify_library_copy", {libraryId: id, requestId: check.requestId});
+        status = matches ? "match" : "changed";
+      } catch { status = "error"; }
+      if (libraryVerification === check) {
+        libraryVerification = { file: check.file, status };
+        renderLibraryVerification();
+      }
+      break;
+    }
+    case 'cancel-library-verification':
+      cancelLibraryVerification(true);
+      renderLibraryVerification();
+      break;
     case 'locate-media': {
       const fromBook = button.closest(".audio-continue") !== null;
       await locateMedia(id);
