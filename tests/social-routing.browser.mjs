@@ -150,11 +150,25 @@ try {
   assert.equal(await page.evaluate(() => window.thumbnailReloads), 0);
 
   await page.locator("#job-search").fill("");
+  for (const downloaded of [4096, null]) {
+    await page.evaluate(async downloaded => {
+      const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+      await emit("job-update", {
+        ...fixture.state.jobs[0], title: "Interrupted copy", provider: "Personal server", runId: 1,
+        updatedAt: downloaded ? 3 : 4, state: "error", error: { code: "webdav_interrupted" },
+        source: { kind: "personalFile", selection: { path: ["fixture.csv"], stamp: { size: 8192, etag: '"stable"' } } },
+        progress: downloaded ? { downloaded, total: 8192, phase: "downloading" } : null,
+      });
+    }, downloaded);
+    await row.getByRole("button", { name: downloaded ? "Reanudar" : "Reintentar", exact: true }).waitFor();
+    assert.equal(await row.getByRole("button", { name: "Descartar parcial", exact: true }).count(), downloaded ? 1 : 0);
+    assert.match(await row.locator(".row-error").innerText(), downloaded ? /guardados/ : /No hay un parcial reanudable/);
+  }
   const record = "https://zenodo.org/records/123";
   await page.evaluate(async record => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
     await emit("job-update", {
-      ...fixture.state.jobs[0], title: "Changed dataset", provider: "Zenodo", updatedAt: 3,
+      ...fixture.state.jobs[0], title: "Changed dataset", provider: "Zenodo", updatedAt: 5,
       source: { kind: "publicFile", selection: { sourceUrl: record, assetId: "large", filename: "large.csv" } },
       state: "error", error: { code: "public_file_changed", retryable: false },
     });

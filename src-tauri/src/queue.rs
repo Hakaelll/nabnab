@@ -333,6 +333,11 @@ impl Job {
         Ok(())
     }
 
+    fn interrupted_personal_copy(&self) -> bool {
+        self.state == JobState::Error && matches!(self.source, Source::PersonalFile { .. })
+            && self.error.as_ref().is_some_and(|error| matches!(error.code.as_str(), "webdav_interrupted" | "mounted_interrupted"))
+    }
+
     pub fn recover(&mut self) {
         if self.state.active()
             || self.state == JobState::Pending
@@ -345,7 +350,9 @@ impl Job {
             self.next_retry_at = None;
             self.updated_at = now();
         }
-        if !matches!(self.state, JobState::Paused | JobState::Cancelled) || self.run_id == 0 { return; }
+        if self.run_id == 0 || (!matches!(self.state, JobState::Paused | JobState::Cancelled) && !self.interrupted_personal_copy()) {
+            return;
+        }
         if matches!(self.source, Source::Stems { .. } | Source::DubVoice { .. }) {
             if let Ok((_, path)) = stage_path(self) {
                 if let Ok(staging) = owned_stage(self, &path) {
@@ -973,8 +980,7 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
             "cancel"
                 if job.state.active()
                     || matches!(job.state, JobState::Pending | JobState::Paused)
-                    || job.state == JobState::Error && matches!(job.source, Source::PersonalFile { .. })
-                        && job.error.as_ref().is_some_and(|error| matches!(error.code.as_str(), "webdav_interrupted" | "mounted_interrupted")) =>
+                    || job.interrupted_personal_copy() =>
             {
                 if !job.state.active() {
                     if let Err(error) = discard_personal_partial(job) {
@@ -2743,6 +2749,43 @@ mod tests {
         fs::create_dir_all(root.join("media")).unwrap();
         let repo = Repository::open(&root, &root.join("media")).unwrap();
         (root, repo)
+    }
+
+    #[test]
+    fn reopening_an_interrupted_copy_uses_the_partial_on_disk() {
+        let (root, mut repo) = fixture();
+        let destination = root.join("media");
+        let selection: crate::personal_servers::Selection = serde_json::from_value(serde_json::json!({
+            "serverId": "a".repeat(64), "path": ["sample.csv"],
+            "stamp": {"size": 10, "etag": "\"stable\""}
+        })).unwrap();
+        let mut job = Job::new(
+            Source::PersonalFile { selection: selection.clone() }, "sample.csv".into(),
+            destination.clone(), "copy-recovery".into(), None,
+        );
+        job.run_id = 1;
+        job.state = JobState::Error;
+        job.error = Some(Failure::classify(crate::personal_servers::WEBDAV_INTERRUPTED, "download").into());
+        let partial = selection.partial_path(&stage(&job).unwrap()).unwrap();
+        fs::write(&partial, b"abcdef").unwrap();
+        job.progress = selection.paused_progress(partial.parent().unwrap(), job.run_id);
+        repo.data.jobs.push(job);
+        repo.save().unwrap();
+        drop(repo);
+
+        fs::write(&partial, b"abc").unwrap();
+        let reopened = Repository::open(&root, &destination).unwrap();
+        let job = &reopened.data.jobs[0];
+        assert!(job.interrupted_personal_copy());
+        assert_eq!(job.progress.as_ref().and_then(|progress| progress.downloaded), Some(3.0));
+        drop(reopened);
+
+        fs::remove_file(partial).unwrap();
+        let reopened = Repository::open(&root, &destination).unwrap();
+        assert!(reopened.data.jobs[0].interrupted_personal_copy());
+        assert!(reopened.data.jobs[0].progress.is_none());
+        drop(reopened);
+        fs::remove_dir_all(root).unwrap();
     }
 
 

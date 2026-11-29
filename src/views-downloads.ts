@@ -18,10 +18,10 @@ function jobErrorLabel(job: Job, t: Copy): string {
       const kept = job.progress?.downloaded;
       if (job.error.code === "mounted_interrupted") {
         return kept ? t(`Reconecta la carpeta · ${bytesLabel(kept)} guardados`, `Reconnect the folder · ${bytesLabel(kept)} saved`)
-          : t("Reconecta la carpeta en Windows para reanudar la copia.", "Reconnect the folder in Windows to resume the copy.");
+          : t("Reconecta la carpeta en Windows y vuelve a intentar la copia.", "Reconnect the folder in Windows and retry the copy.");
       }
       return kept ? t(`Copia interrumpida · ${bytesLabel(kept)} guardados`, `Copy interrupted · ${bytesLabel(kept)} saved`)
-        : t("Copia interrumpida. Puedes reanudarla o descartar el archivo parcial.", "Copy interrupted. Resume it or discard the partial file.");
+        : t("Copia interrumpida. No hay un parcial reanudable.", "Copy interrupted. No resumable partial was found.");
     }
     case "mounted_changed":
     case "webdav_changed": return t("El archivo cambió en el servidor. Revisa la versión actual para guardarla.", "The file changed on the server. Review the current version before saving it.");
@@ -32,7 +32,8 @@ function jobErrorLabel(job: Job, t: Copy): string {
   }
 }
 function interruptedCopy(job: Job): boolean {
-  return job.state === "error" && (job.error?.code === "webdav_interrupted" || job.error?.code === "mounted_interrupted");
+  return job.state === "error" && job.source.kind === "personalFile"
+    && (job.error?.code === "webdav_interrupted" || job.error?.code === "mounted_interrupted");
 }
 export function needsPersonalCopyReview(job: Job): job is Job & { source: Extract<Job["source"], { kind: "personalFile" }> } {
   const code = job.error?.code;
@@ -58,14 +59,14 @@ function activityLabel(job:Job,t:Copy):string{
 }
 function jobActions(job: Job, t: Copy): string {
   const id = `data-id="${h(job.id)}"`;
-  const partial = interruptedCopy(job);
+  const interruptedPartial = interruptedCopy(job) && (job.progress?.downloaded ?? 0) > 0;
   const stamp = job.source.kind === "personalFile" ? job.source.selection.stamp : null;
   const tag = stamp?.etag ?? "";
   const canPauseCopy = (stamp?.size ?? 0) > 0 && (/^nas-[\da-f]{64}$/.test(tag)
     || tag.length <= 512 && (stamp?.size ?? 0) <= 128 * 1024 ** 3 && /^"[\x21\x23-\x7e]*"$/.test(tag));
-  const retry = (job.state === "paused" && !personalCopyWithoutPartial(job)) || partial ? t("Reanudar", "Resume") : t("Reintentar", "Retry");
+  const retry = (job.state === "paused" && !personalCopyWithoutPartial(job)) || interruptedPartial ? t("Reanudar", "Resume") : t("Reintentar", "Retry");
   const discard = t("Descartar parcial", "Discard partial");
-  const hasPartial = partial || savedPersonalBytes(job) > 0;
+  const hasPartial = interruptedPartial || savedPersonalBytes(job) > 0;
   const cancel = hasPartial ? discard : t("Cancelar", "Cancel");
   return `${job.source.kind==="captionTranslation"&&job.state==="completed"?action("translation-open-draft",t("Abrir borrador","Open draft"),"document","icon-button",id):""}${job.source.kind==='live'&&job.state==='downloading'&&job.progress?.phase.startsWith('recording:')?action("stop-recording",t("Detener y guardar","Stop and save"),"check","secondary",id):""}${(job.state === "pending"||job.source.kind==='voice'&&activeStates.includes(job.state)||(job.source.kind==='torrent'||job.source.kind==='advancedFile'||canPauseCopy)&&job.state==='downloading') ? action("pause-job", t("Pausar", "Pause"), "pause", "icon-button", id + ` title="${t("Pausar trabajo", "Pause job")}"`) : ""}
     ${needsPersonalCopyReview(job) ? action("review-personal-copy", t("Revisar versión", "Review version"), "file", "secondary", id)

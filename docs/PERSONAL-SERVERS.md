@@ -42,13 +42,15 @@ La prueba nativa en Windows guardó dos versiones de un archivo en una carpeta m
 
 El ensayo SFTP conecta OpenSSH de Windows a un servidor local de prueba con claves efímeras. Verifica la confirmación de la huella, la exclusión de enlaces, el rechazo de rutas fuera de la raíz y la distinción entre indexar y copiar. Interrumpe una copia tras el primer bloque, comprueba que se retira el parcial y que el reintento parte del byte cero, y compara el archivo final byte a byte. La transferencia muestra el progreso real en Descargas. El ensayo también rechaza un archivo modificado y bloquea un cambio de clave antes de autenticar. El selector de archivos recibe la ruta sintética de prueba. [Servidor de prueba ssh2 1.17.0](https://github.com/mscdex/ssh2/tree/v1.17.0)
 
-Para repetir la prueba nativa, inicia Vite en el puerto 1420 y ejecuta `node tests/native-personal-servers.browser.mjs` con Playwright y el ejecutable de depuración de Windows disponibles. Define `NABNAB_TEST_OPENSSL` con la ruta a OpenSSL 3 para incluir el ensayo WebDAV y generar los certificados efímeros. Para SFTP, define `NABNAB_TEST_SSH2_MODULE` con la ruta absoluta a una copia de ssh2 1.17.0 instalada para pruebas.
+La suite nativa actual comprueba la identidad de archivo y la recuperación de una copia interrumpida al reabrir la cola. Ejecuta `cargo test --manifest-path src-tauri/Cargo.toml`. Con Vite en el puerto 1420, la prueba de Edge `tests/social-routing.browser.mjs` comprueba las acciones de la fila de Descargas con respuestas simuladas.
 
 La prueba también cortó una copia HTTPS después de 96.000 bytes. Verificó el rango de reanudación, el resultado byte a byte, el reinicio ante una respuesta completa y el descarte de rangos o versiones incompatibles.
 
 La prueba de pausa manual usa el teclado en Descargas y comprueba que el foco pasa a **Reanudar**. Comprueba los bytes guardados a 900 y 1180 píxeles, que cancelar una copia en curso retira el parcial y que un cambio de versión durante la pausa impide reutilizarlo.
 
 Si nabnab se cierra durante una copia reanudable, al volver a abrirlo la fila queda en **En pausa**. El contador usa el tamaño que tiene el archivo temporal del trabajo en disco. **Reanudar** vuelve a comprobar la versión antes de pedir los bytes pendientes. **Descartar parcial** permite liberar ese espacio desde Descargas.
+
+Al reabrir la aplicación tras un error de copia, Descargas comprueba de nuevo los bytes del temporal. Si ya no puede localizar un parcial reanudable, ofrece **Reintentar**.
 
 Si la copia necesita volver a descargar el archivo completo, por ejemplo en SFTP o en WebDAV con un ETag débil, el arranque retira el temporal de transferencia del trabajo. **Sin parcial reanudable** y **Reintentar** identifican este caso en Descargas. La prueba nativa interrumpe una copia WebDAV con un ETag débil, comprueba que el temporal desaparece y verifica que el reintento pide el archivo completo.
 
