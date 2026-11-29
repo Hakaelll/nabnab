@@ -15,7 +15,9 @@ The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps 
 3. To add files you already have, open **Library** and import files or folders in place. Double-click a media file to open it.
 4. Open **Tools** to convert, trim, or process a file. The queue writes a new output and keeps the source file.
 
-After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. Removing a Library entry leaves the file on disk. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
+After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
+
+To remove a file from **Library → Files**, select its checkbox or open its **Details**, then choose **Remove from library…** and confirm. The file stays in its original location and can be imported again.
 
 ### Keyboard shortcuts
 
