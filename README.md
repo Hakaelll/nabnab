@@ -32,6 +32,8 @@ The two desktop shortcuts are listed in **Settings → General → Desktop playb
 
 ## Sources and courses
 
+On Windows, the taskbar button shows download progress even while nabnab is minimized. The indicator combines active downloads by bytes when the download engines report their sizes. It switches to indeterminate during preparation, conversion, or verification and clears when no download is active.
+
 - **Research.** Compare arXiv PDF versions and open each version's abstract, authors, and reported license. In Zenodo, use **Local copy** to find the files you still need. Choose **Verify copy** to check a saved file against its published checksum. Follow public Zenodo communities in **Library → Sources**. [Research sources](docs/RESEARCH-SOURCES.md) · [arXiv version details](docs/arxiv-version-details.png) · [Zenodo copy verification](docs/zenodo-copy-check.png)
 - **Audiobooks.** Browse LibriVox editions, combine language and reader filters with local availability, and select the missing chapters in the results. [LibriVox workflow](docs/RESEARCH-SOURCES.md) · [Missing chapters](docs/librivox-missing-chapters.png)
 - **Media and subscriptions.** Review individual gallery and social attachments, follow podcast RSS feeds, and import or export OPML subscriptions. The BitTorrent workflow offers file selection and requires explicit P2P consent. Telegram attachment selection requires the optional TDLib component and an authorized account. [Sources and tools](docs/EXPANSION.md) · [Podcasts](docs/PODCASTS.md)

@@ -1718,11 +1718,72 @@ async fn recover_publication(
     }
 }
 
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TaskbarProgress {
+    Hidden,
+    Indeterminate,
+    Percent(u64),
+}
+
+#[cfg(windows)]
+fn taskbar_progress(jobs: &[Job]) -> TaskbarProgress {
+    let mut received = 0.0;
+    let mut total = 0.0;
+    for job in jobs.iter().filter(|job| {
+        job.state.active()
+            && job.source.network()
+            && !matches!(job.source, Source::Live { .. } | Source::ProviderExport { .. })
+            && !job.progress.as_ref().is_some_and(|progress| progress.phase == "seeding")
+    }) {
+        let Some(progress) = job.progress.as_ref().filter(|_| job.state == JobState::Downloading) else {
+            return TaskbarProgress::Indeterminate;
+        };
+        match (progress.downloaded, progress.total) {
+            (Some(bytes), Some(size)) if bytes.is_finite() && bytes >= 0.0 && size.is_finite() && size > 0.0 => {
+                received += bytes.min(size);
+                total += size;
+            }
+            _ => return TaskbarProgress::Indeterminate,
+        }
+    }
+    if total == 0.0 {
+        TaskbarProgress::Hidden
+    } else {
+        TaskbarProgress::Percent((100.0 * (received / total)).floor().min(99.0) as u64)
+    }
+}
+
+#[cfg(windows)]
+fn update_taskbar(app: &AppHandle, state: &AppState, last: &mut TaskbarProgress) {
+    use tauri::{window::{ProgressBarState, ProgressBarStatus}, Manager};
+
+    let next = {
+        let guard = state.repository.lock().unwrap();
+        guard.as_ref().map_or(TaskbarProgress::Hidden, |repo| taskbar_progress(&repo.data.jobs))
+    };
+    if next == *last {
+        return;
+    }
+    let (status, progress) = match next {
+        TaskbarProgress::Hidden => (ProgressBarStatus::None, None),
+        TaskbarProgress::Indeterminate => (ProgressBarStatus::Indeterminate, None),
+        TaskbarProgress::Percent(percent) => (ProgressBarStatus::Normal, Some(percent)),
+    };
+    if let Some(window) = app.get_window("main") {
+        if window.set_progress_bar(ProgressBarState { status: Some(status), progress }).is_ok() {
+            *last = next;
+        }
+    }
+}
+
 pub fn start(app: AppHandle, state: Arc<AppState>) {
     if state.runtime.started.swap(true, Ordering::SeqCst) {
         return;
     }
     tauri::async_runtime::spawn(async move {
+        #[cfg(windows)]
+        let mut last_taskbar_progress = TaskbarProgress::Hidden;
         loop {
             if !state.runtime.updating.load(Ordering::SeqCst) {
                 let reserved = reserve(&state);
@@ -1737,6 +1798,10 @@ pub fn start(app: AppHandle, state: Arc<AppState>) {
                     });
                     continue;
                 }
+            }
+            #[cfg(windows)]
+            if !state.headless {
+                update_taskbar(&app, &state, &mut last_taskbar_progress);
             }
             tokio::select! { _=state.runtime.notify.notified()=>{}, _=tokio::time::sleep(std::time::Duration::from_millis(500))=>{} }
         }
@@ -2764,6 +2829,39 @@ mod publication_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn taskbar_tracks_active_downloads_by_bytes_and_clears_when_they_stop() {
+        let transfer = |received, total| {
+            let mut job = Job::new(
+                Source::Download { url: "https://example.com/clip.mp4".into(), url_ref: None,
+                    format: Format::Mp4, height: None, audio_bitrate: None, subtitle_language: None },
+                "Clip".into(), PathBuf::from("downloads"), "taskbar-test".into(), None,
+            );
+            job.state = JobState::Downloading;
+            job.progress = Some(Progress { request_id: 0, phase: "downloading".into(), percent: None,
+                speed: None, downloaded: Some(received), total });
+            job
+        };
+        let mut jobs = [transfer(25.0, Some(100.0)), transfer(75.0, Some(300.0))];
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Percent(25));
+        jobs[0] = transfer(60.0, Some(100.0));
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Percent(33));
+        jobs[1] = transfer(75.0, None);
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Indeterminate);
+        jobs[1].state = JobState::Processing;
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Indeterminate);
+        jobs[1].state = JobState::Cancelled;
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Percent(60));
+        jobs[0] = transfer(100.0, Some(100.0));
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Percent(99));
+        jobs[0].state = JobState::Verifying;
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Indeterminate);
+        jobs[0].state = JobState::Completed;
+        assert_eq!(taskbar_progress(&jobs), TaskbarProgress::Hidden);
+    }
+
     fn fixture() -> (PathBuf, Repository) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
