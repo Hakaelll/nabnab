@@ -19,6 +19,8 @@ const PART: &str = ".direct-source.part";
 const RESUME: &str = ".direct-source.resume.json";
 const COMPLETED: &str = ".direct-source.completed.json";
 const PREFIX_LIMIT: usize = 4096;
+pub(crate) const PUBLISHED_SIZE_MISMATCH: &str =
+    "The downloaded file does not match its published size. It was not added to the library.";
 
 struct TransferRate {
     bytes: u64,
@@ -619,6 +621,9 @@ async fn file_hash(path: &Path, cancel: watch::Receiver<bool>) -> Result<String,
 async fn completed_input(
     staging: &Path,
     hash: &str,
+    filename: Option<&str>,
+    expected_size: Option<u64>,
+    max_bytes: u64,
     cancel: watch::Receiver<bool>,
 ) -> Result<Option<PathBuf>, String> {
     let path = staging.join(COMPLETED);
@@ -632,22 +637,25 @@ async fn completed_input(
         &fs::read(path).map_err(|_| "Could not read the completed direct receipt.")?,
     )
     .map_err(|_| "The completed direct receipt is invalid.")?;
-    let extension = receipt
-        .filename
-        .strip_prefix("direct-source.")
-        .ok_or("Invalid completed direct filename.")?;
+    let name_matches = match filename {
+        Some(filename) => receipt.filename == filename,
+        None => receipt.filename.strip_prefix("direct-source.").is_some_and(|extension| {
+            ["pdf", "epub", "zip", "srt", "vtt", "jpg", "png", "webp", "gif", "avif", "mp4", "m4v",
+                "webm", "mkv", "mov", "avi", "mpg", "ts", "mp3", "m4a", "ogg", "opus", "wav", "flac", "aac"]
+                .contains(&extension)
+        }),
+    };
     if receipt.url_hash != hash
-        || receipt.bytes == 0
-        || receipt.bytes > MAX_BYTES
+        || !name_matches
+        || (receipt.bytes == 0 && expected_size != Some(0))
+        || receipt.bytes > max_bytes
         || receipt.sha256.len() != 64
         || !receipt.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || ![
-            "pdf", "epub", "zip", "srt", "vtt", "jpg", "png", "webp", "gif", "avif", "mp4", "m4v", "webm", "mkv", "mov", "avi", "mpg",
-            "ts", "mp3", "m4a", "ogg", "opus", "wav", "flac", "aac",
-        ]
-        .contains(&extension)
     {
         return Err("The completed direct receipt does not match this immutable source.".into());
+    }
+    if expected_size.is_some_and(|size| size != receipt.bytes) {
+        return Err(PUBLISHED_SIZE_MISMATCH.into());
     }
     let output = staging.join(&receipt.filename);
     let source = if regular(&output)?.is_some() {
@@ -763,7 +771,7 @@ async fn download_with_network(
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
     network: Network,
 ) -> Result<PathBuf, String> {
-    download_named_with_network(url, staging, None, cancel, run_id, emit, network).await
+    download_named_with_network(url, staging, None, None, cancel, run_id, emit, network).await
 }
 
 pub fn validate_filename(filename: &str) -> Result<(), String> {
@@ -781,25 +789,29 @@ pub fn validate_filename(filename: &str) -> Result<(), String> {
 
 /// Files explicitly selected from an adapter keep their real name and type.
 pub async fn download_file(
-    url: &str, staging: &Path, filename: &str, cancel: watch::Receiver<bool>, run_id: u64,
+    url: &str, staging: &Path, filename: &str, expected_size: Option<u64>,
+    cancel: watch::Receiver<bool>, run_id: u64,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<PathBuf, String> {
-    validate_filename(filename)?;
-    download_named_with_network(url, staging, Some(filename), cancel, run_id, emit, Network::Public).await
+    download_named_with_network(url, staging, Some(filename), expected_size, cancel, run_id, emit, Network::Public).await
 }
 
 pub async fn download_skillshare_resource(
     url: &str, staging: &Path, filename: &str, cancel: watch::Receiver<bool>, run_id: u64,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<PathBuf, String> {
-    download_named_with_network(url, staging, Some(filename), cancel, run_id, emit, Network::Skillshare).await
+    download_named_with_network(url, staging, Some(filename), None, cancel, run_id, emit, Network::Skillshare).await
 }
 
 async fn download_named_with_network(
-    url: &str, staging: &Path, filename: Option<&str>, cancel: watch::Receiver<bool>, run_id: u64,
+    url: &str, staging: &Path, filename: Option<&str>, expected_size: Option<u64>,
+    cancel: watch::Receiver<bool>, run_id: u64,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static, network: Network,
 ) -> Result<PathBuf, String> {
     let max_bytes = if matches!(network, Network::Skillshare) { crate::courses::resources::SKILLSHARE_LIMIT } else { MAX_BYTES };
+    if expected_size.is_some_and(|size| size > max_bytes) {
+        return Err("The selected file exceeds its download size limit.".into());
+    }
     if let Some(filename) = filename { validate_filename(filename)?; }
     parsed_url(url, network)?;
     let metadata = fs::symlink_metadata(staging)
@@ -827,7 +839,7 @@ async fn download_named_with_network(
             downloaded: None,
             total: None,
         });
-        if let Some(output) = completed_input(staging, &hash, cancel.clone()).await? {
+        if let Some(output) = completed_input(staging, &hash, filename, expected_size, max_bytes, cancel.clone()).await? {
             return Ok(output);
         }
     }
@@ -837,7 +849,7 @@ async fn download_named_with_network(
     if offset > max_bytes {
         return Err("The owned direct partial exceeds its size limit.".into());
     }
-    if saved.is_none() {
+    if saved.is_none() || expected_size.is_some_and(|size| offset > size) {
         offset = 0;
     }
     let range = (offset > 0).then(|| format!("bytes={offset}-"));
@@ -885,6 +897,10 @@ async fn download_named_with_network(
         offset = 0;
         length
     };
+    if matches!((expected_size, total), (Some(expected), Some(declared)) if expected != declared) {
+        return Err(PUBLISHED_SIZE_MISMATCH.into());
+    }
+    let total = expected_size.or(total);
     let same_resource = response.url() == &parsed_url(url, network)?;
     if total.is_some_and(|length| length > max_bytes) { return Err("The selected file exceeds its download size limit.".into()); }
     if offset > 0 && !same_resource {
@@ -931,7 +947,8 @@ async fn download_named_with_network(
         downloaded = downloaded
             .checked_add(chunk.len() as u64)
             .filter(|value| *value <= max_bytes && total.is_none_or(|total| *value <= total))
-            .ok_or("The direct response exceeded its declared size or download limit.")?;
+            .ok_or(if expected_size.is_some() { PUBLISHED_SIZE_MISMATCH }
+                else { "The direct response exceeded its declared size or download limit." })?;
         if !checked_prefix {
             let take = (PREFIX_LIMIT - prefix.len()).min(chunk.len());
             prefix.extend_from_slice(&chunk[..take]);
@@ -957,7 +974,10 @@ async fn download_named_with_network(
         file.write_all(&prefix)
             .map_err(|_| "Could not finish the owned direct partial.")?;
     }
-    if downloaded == 0 || total.is_some_and(|total| total != downloaded) {
+    if expected_size.is_some_and(|size| size != downloaded) {
+        return Err(PUBLISHED_SIZE_MISMATCH.into());
+    }
+    if (downloaded == 0 && expected_size != Some(0)) || total.is_some_and(|total| total != downloaded) {
         return Err("The direct file is empty or shorter than its declared size. Its partial was preserved.".into());
     }
     if *cancel.borrow() {
@@ -1130,6 +1150,40 @@ mod tests {
             .to_string_lossy()
             .starts_with("nabnab-direct-test-"));
         fs::remove_dir_all(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn named_transfer_enforces_the_published_size_before_finalizing() {
+        for (declared, bytes, expected, succeeds) in [
+            (Some("3"), b"abc".as_slice(), 2, false),
+            (None, b"abc", 2, false),
+            (None, b"abc", 4, false),
+            (None, b"abc", 3, true),
+            (Some("0"), b"", 0, true),
+        ] {
+            let mut headers = vec![("Content-Type", "text/csv")];
+            if let Some(length) = declared { headers.push(("Content-Length", length)); }
+            let fixture = Fixture::start(vec![reply("200 OK", &headers, bytes)]);
+            let path = stage();
+            let (_sender, cancel) = watch::channel(false);
+            let download = || download_named_with_network(
+                &fixture.url, &path, Some("dataset.csv"), Some(expected), cancel.clone(),
+                1, |_| {}, fixture.network,
+            );
+            let result = download().await;
+            if succeeds {
+                let downloaded = result.unwrap();
+                assert_eq!(fs::read(&downloaded).unwrap(), bytes);
+                assert_eq!(download().await.unwrap(), downloaded);
+            } else {
+                assert_eq!(result.unwrap_err(), PUBLISHED_SIZE_MISMATCH);
+                assert!(!path.join("dataset.csv").exists());
+                assert!(!path.join(COMPLETED).exists());
+                if declared.is_some() { assert!(!path.join(PART).exists()); }
+            }
+            assert_eq!(fixture.finish().len(), 1);
+            cleanup(&path);
+        }
     }
 
     #[tokio::test]

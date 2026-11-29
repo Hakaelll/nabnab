@@ -1853,6 +1853,7 @@ async fn execute(app: AppHandle, state: Arc<AppState>, job: Job, cancel: watch::
         Ok((path, item, publication)) => (Ok((path, item)), Some(publication)),
         Err(error) => (Err(error), None),
     };
+    let size_mismatch = result.as_ref().is_err_and(|error| error == crate::direct::PUBLISHED_SIZE_MISMATCH);
     let mut success = false;
     let mut keep_paused_stage = false;
     {
@@ -1973,7 +1974,7 @@ async fn execute(app: AppHandle, state: Arc<AppState>, job: Job, cancel: watch::
     }
     // Keep a publication journal after persistence failures so an explicit retry can adopt the final file.
     if let Ok(path) = staging {
-        let incomplete_local_output = matches!(job.source, Source::Stems { .. } | Source::CaptionTranslation { .. } | Source::CaptionTranslationExport { .. } | Source::DubVoice { .. } | Source::DubVideo { .. })
+        let incomplete_local_output = (size_mismatch || matches!(job.source, Source::Stems { .. } | Source::CaptionTranslation { .. } | Source::CaptionTranslationExport { .. } | Source::DubVoice { .. } | Source::DubVideo { .. }))
             && [JOURNAL, "publication.new"].iter().all(|name| fs::symlink_metadata(path.join(name)).is_err());
         if success || incomplete_local_output || (!keep_paused_stage && (*cancel.borrow() || job.automation.is_some()) && matches!(has_published_output(&job, &path), Ok(false))) {
             let _ = cleanup(&job, &path);

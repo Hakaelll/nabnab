@@ -68,6 +68,8 @@ impl Failure {
             ("sftp_changed", "The SFTP file changed or could not be verified. Refresh the folder and review the file again.", false)
         } else if raw == crate::file_sources::SELECTION_CHANGED {
             ("public_file_changed", crate::file_sources::SELECTION_CHANGED, false)
+        } else if raw == crate::direct::PUBLISHED_SIZE_MISMATCH {
+            ("published_size_mismatch", crate::direct::PUBLISHED_SIZE_MISMATCH, false)
         } else if raw.starts_with("DUB_TIMING ") {
             ("dubbing_timing", "Some translated cues do not fit. Shorten the indicated cues and generate the voice again.", false)
         } else if raw == "DUB_NO_ORIGINAL" {

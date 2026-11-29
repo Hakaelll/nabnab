@@ -400,7 +400,8 @@ pub(super) async fn run(app:&AppHandle,state:&Arc<AppState>,job:&Job,staging:&Pa
             phase(app,state,&job.id,run_id,JobState::Downloading)?;
             let asset=crate::public_sources::resolve(&selection.source_url,&selection.asset_id,cancel.clone()).await?;
             selection.verify(&asset)?;
-            let file=crate::direct::download_file(&asset.download_url,staging,&asset.filename,cancel.clone(),run_id,emit.clone()).await?;
+            let expected_size = if asset.id.starts_with("zenodo:") { selection.size } else { None };
+            let file=crate::direct::download_file(&asset.download_url,staging,&asset.filename,expected_size,cancel.clone(),run_id,emit.clone()).await?;
             if let Some(expected)=&asset.sha256 {
                 if !digest(file.clone(),cancel.clone()).await?.eq_ignore_ascii_case(expected) {
                     return Err("The downloaded file does not match its published SHA-256. It was not added to the library.".into());

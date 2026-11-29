@@ -1523,6 +1523,7 @@ pub async fn execute(
             location,
             &staging,
             &filename(&entry.name, None),
+            None,
             cancel,
             run_id,
             emit,
