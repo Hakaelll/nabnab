@@ -2,7 +2,7 @@ import "./background.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type BackgroundFill, type Copy, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
-import { isCancelled } from "./presentation";
+import { createImageToolRequest } from "./image-tool-request";
 import { action, icon, option } from "./views-common";
 
 type Format = "png" | "webp";
@@ -36,11 +36,12 @@ export function createBackgroundTool(hooks: Hooks) {
   let view: Comparison = "mask";
   let pan = { x: 0.5, y: 0.5 };
   let preview: (Pick<Preview, "previewId" | "dimensions"> & Record<"result" | "mask" | "original", string>) | null = null;
-  let busy = false, requestId = 0, error = "";
+  let error = "";
+  const request = createImageToolRequest(hooks, (_, message) => { error = message ?? ""; });
   const images = () => hooks.snapshot().library.filter(item => item.kind === "image" && !item.missing && /\.(png|jpe?g|webp)$/i.test(item.name));
   const selected = () => images().find(item => item.id === libraryId);
   const ready = () => component?.installed && component.enabled && component.available;
-  const disabled = () => busy ? "disabled" : "";
+  const disabled = () => request.busy ? "disabled" : "";
 
   async function load() {
     try { component = (await hooks.command<Component[]>("optional_components")).find(entry => entry.id === "background") ?? null; }
@@ -54,12 +55,10 @@ export function createBackgroundTool(hooks: Hooks) {
     return { format, fill, edge, softness };
   }
 
-  async function run(task: () => Promise<void>) {
-    if (busy) return;
-    busy = true; error = ""; hooks.render();
-    try { await task(); }
-    catch (cause) { if (!isCancelled(cause)) error = (cause instanceof Error ? cause.message : String(cause)).slice(0, 500); }
-    finally { busy = false; requestId = 0; hooks.render(); }
+  function leave() {
+    request.cancel();
+    preview = null;
+    error = "";
   }
 
   function sources() {
@@ -145,8 +144,8 @@ export function createBackgroundTool(hooks: Hooks) {
       ${status}<form id="background-form">${sources()}${settings()}
         <section class="asset-review background-review" aria-labelledby="background-preview-title">
           <div class="section-heading"><h3 id="background-preview-title">${t("Muestra", "Preview")}</h3><div class="button-group">
-            ${action("background-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !selected() || busy ? "disabled" : "")}
-            ${requestId ? action("background-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}
+            ${action("background-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !selected() || request.busy ? "disabled" : "")}
+            ${request.requestId ? action("background-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}
           </div></div>
           ${preview ? `<div class="background-view-actions button-group">
             ${action("background-original", t("Comparar con original", "Compare with original"), "image", "quiet", `aria-pressed="${view === "original"}"`)}
@@ -154,13 +153,13 @@ export function createBackgroundTool(hooks: Hooks) {
             ${action("background-zoom", t("Ampliar muestra 2×", "Zoom preview 2×"), "search", "quiet", `aria-pressed="${zoomed}"`)}
           </div>` : ""}
           ${comparison()}
-          ${busy ? `<p role="status" class="field-note">${requestId ? t("Separando el sujeto en este equipo…", "Isolating the subject on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
+          ${request.busy ? `<p role="status" class="field-note">${request.requestId ? t("Separando el sujeto en este equipo…", "Isolating the subject on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
           ${error ? `<p role="alert" class="asset-error">${h(error)}</p>` : ""}
         </section>
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
         <div class="asset-submit"><p class="field-note">${t("La copia aparece en Biblioteca vinculada al original.", "The copy appears in Library linked to the original.")}</p>
-          <button type="submit" class="button primary" ${!preview || busy || picking || !ready() || !selected() ? "disabled" : ""}>${t("Exportar en la cola", "Queue export")}</button></div>
+          <button type="submit" class="button primary" ${!preview || request.busy || picking || !ready() || !selected() ? "disabled" : ""}>${t("Exportar en la cola", "Queue export")}</button></div>
       </form>${imageExports(hooks.snapshot(), "background", t)}</section>`;
   }
 
@@ -172,14 +171,17 @@ export function createBackgroundTool(hooks: Hooks) {
         if (picking) document.getElementById("background-query")?.focus();
         return true;
       case "background-preview":
-        if (ready() && selected()) await run(async () => {
-          preview = null; requestId = Date.now() * 1000 + 705; hooks.render();
-          const { result, mask, original, ...details } = await hooks.command<Preview>("background_preview", { libraryId, options: options(), requestId });
-          preview = { ...details, result: pngUrl(result), mask: pngUrl(mask), original: pngUrl(original) };
-        });
+        if (!request.busy && ready() && selected()) {
+          preview = null;
+          await request.run("preview", async (requestId, isCurrent) => {
+            const { result, mask, original, ...details } = await hooks.command<Preview>("background_preview", { libraryId, options: options(), requestId });
+            if (isCurrent()) preview = { ...details, result: pngUrl(result), mask: pngUrl(mask), original: pngUrl(original) };
+          });
+        }
         return true;
       case "background-cancel":
-        if (requestId) await hooks.command("cancel_file_source_inspection", { requestId });
+        request.cancel(); hooks.render();
+        document.querySelector<HTMLElement>('[data-action="background-preview"]')?.focus({ preventScroll: true });
         return true;
       case "background-zoom":
         if (preview) { zoomed = !zoomed; hooks.render(); }
@@ -219,7 +221,7 @@ export function createBackgroundTool(hooks: Hooks) {
     if (form.id !== "background-form") return false;
     if (preview && ready() && selected() && !picking) {
       const previewId = preview.previewId;
-      await run(async () => {
+      await request.run("queue", async () => {
         await hooks.command("queue_background", { libraryId, options: options(), previewId, clientRequest: crypto.randomUUID() });
         preview = null; await hooks.refresh();
         hooks.notify(t("Recorte añadido a Descargas.", "Cutout added to Downloads."));
@@ -228,5 +230,5 @@ export function createBackgroundTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, bind, load, click, input, submit };
+  return { render, bind, load, click, input, submit, leave };
 }

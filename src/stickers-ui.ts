@@ -1,7 +1,7 @@
 import "./stickers.css";
 import { escapeHtml as h, type Copy, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
-import { isCancelled } from "./presentation";
+import { createImageToolRequest } from "./image-tool-request";
 import { action, icon, option } from "./views-common";
 
 type Profile = "telegramImage" | "telegramVideo" | "whatsappImage" | "whatsappAnimated";
@@ -67,8 +67,8 @@ export function createStickerTool(hooks: Hooks) {
   const { t } = hooks;
   let libraryId = "", query = "", sourceOpen = false;
   let profile: Profile = "telegramImage", crop = false, horizontal = 50, vertical = 50, outline = 4;
-  let start = "0", duration = "1.5", busy = false, requestId = 0, error = "", playAnimation = false;
-  let lastRequestId = 0;
+  let start = "0", duration = "1.5", error = "", playAnimation = false;
+  const request = createImageToolRequest(hooks, (_, message) => { error = message ?? ""; });
   let preview: Omit<Preview, "data"> | null = null;
   let previewUrl = "", posterUrl = "";
   let surface: Surface = "grid";
@@ -81,7 +81,7 @@ export function createStickerTool(hooks: Hooks) {
     whatsappImage: t("WhatsApp · imagen", "WhatsApp · image"),
     whatsappAnimated: t("WhatsApp · animación", "WhatsApp · animation"),
   })[key];
-  const disabled = () => busy ? "disabled" : "";
+  const disabled = () => request.busy ? "disabled" : "";
   const number = (value: number, digits = 0) => new Intl.NumberFormat(t("es", "en"), { maximumFractionDigits: digits }).format(value);
 
   function invalidate() {
@@ -93,18 +93,13 @@ export function createStickerTool(hooks: Hooks) {
   }
 
   function leave() {
-    if (requestId) {
-      const cancelled = requestId;
-      requestId = 0;
-      busy = false;
-      void hooks.command("cancel_file_source_inspection", { requestId: cancelled }).catch(() => {});
-    }
+    request.cancel();
     invalidate();
     error = "";
   }
 
   function selectInput(id: string) {
-    if (busy || !items().some(item => item.id === id)) return false;
+    if (request.busy || !items().some(item => item.id === id)) return false;
     libraryId = id;
     start = "0";
     sourceOpen = false;
@@ -120,17 +115,6 @@ export function createStickerTool(hooks: Hooks) {
       startMs: motion() ? Math.round(Number(start) * 1000) : 0,
       durationMs: profiles[profile].duration === null ? null : Math.round(Number(duration) * 1000),
     };
-  }
-
-  async function run(task: () => Promise<void>, previewRequest = 0) {
-    if (busy) return;
-    busy = true;
-    requestId = previewRequest;
-    error = "";
-    hooks.render();
-    try { await task(); }
-    catch (cause) { if (requestId === previewRequest && !isCancelled(cause)) error = (cause instanceof Error ? cause.message : String(cause)).slice(0, 500); }
-    finally { if (requestId === previewRequest) { busy = false; requestId = 0; hooks.render(); } }
   }
 
   function chooseInput() {
@@ -214,9 +198,9 @@ export function createStickerTool(hooks: Hooks) {
           <div class="sticker-controls">${chooseInput()}${settings()}</div>
           <section class="sticker-review" aria-labelledby="sticker-review-title">
             <h3 id="sticker-review-title">${t("Muestra", "Preview")}</h3>${sample()}
-            <div class="button-group">${action("sticker-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !selected() || busy ? "disabled" : "")}
-            ${requestId ? action("sticker-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div>
-            ${busy ? `<p class="field-note" role="status">${requestId ? t("Preparando el sticker con el motor local…", "Preparing the sticker with the local engine…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
+            <div class="button-group">${action("sticker-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !selected() || request.busy ? "disabled" : "")}
+            ${request.requestId ? action("sticker-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div>
+            ${request.busy ? `<p class="field-note" role="status">${request.requestId ? t("Preparando el sticker con el motor local…", "Preparing the sticker with the local engine…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
             ${error ? `<p class="asset-error" role="alert">${h(error)}</p>` : ""}
           </section>
         </div>
@@ -224,7 +208,7 @@ export function createStickerTool(hooks: Hooks) {
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
         <div class="asset-submit">
           <p class="field-note">${t("El sticker exportado aparecerá en Biblioteca.", "The exported sticker will appear in Library.")}</p>
-          <button type="submit" class="button primary" ${!selected() || !preview || busy || sourceOpen ? "disabled" : ""}>${t("Exportar en la cola", "Queue export")}</button>
+          <button type="submit" class="button primary" ${!selected() || !preview || request.busy || sourceOpen ? "disabled" : ""}>${t("Exportar en la cola", "Queue export")}</button>
         </div>
         <details class="sticker-instructions"><summary>${t("Cómo usar el archivo exportado", "How to use the exported file")}</summary><p>${profile.startsWith("telegram")
           ? t("En Telegram abre @Stickers, elige un paquete compatible y adjunta el archivo generado.", "Open @Stickers in Telegram, choose a compatible pack and attach the generated file.")
@@ -242,24 +226,23 @@ export function createStickerTool(hooks: Hooks) {
         return true;
       case "sticker-preview": {
         const form = document.getElementById("sticker-form");
-        if (busy || !selected() || !(form instanceof HTMLFormElement) || !form.reportValidity()) return true;
-        const id = lastRequestId = Math.max(Date.now() * 1000 + 703, lastRequestId + 1);
+        if (request.busy || !selected() || !(form instanceof HTMLFormElement) || !form.reportValidity()) return true;
         invalidate();
-        await run(async () => {
-          const { data, ...details } = await hooks.command<Preview>("sticker_preview", { libraryId, options: options(), requestId: id });
-          if (requestId !== id) return;
+        await request.run("preview", async (requestId, isCurrent) => {
+          const { data, ...details } = await hooks.command<Preview>("sticker_preview", { libraryId, options: options(), requestId });
+          if (!isCurrent()) return;
           const poster = details.mime === "image/webp" && details.durationMs !== null ? await firstFrame(data).catch(() => "") : "";
-          if (requestId !== id) return;
+          if (!isCurrent()) return;
           previewUrl = details.mime === "video/webm"
             ? URL.createObjectURL(new Blob([new Uint8Array(data)], { type: details.mime }))
             : webpUrl(data);
           posterUrl = poster;
           preview = details;
-        }, id);
+        });
         return true;
       }
       case "sticker-cancel":
-        if (requestId) {
+        if (request.requestId) {
           leave();
           hooks.render();
           document.querySelector<HTMLElement>('[data-action="sticker-preview"]')?.focus({ preventScroll: true });
@@ -315,7 +298,7 @@ export function createStickerTool(hooks: Hooks) {
     if (form.id !== "sticker-form") return false;
     if (preview && selected() && !sourceOpen) {
       const previewId = preview.previewId;
-      await run(async () => {
+      await request.run("queue", async () => {
         await hooks.command("queue_sticker", { libraryId, options: options(), previewId, clientRequest: crypto.randomUUID() });
         invalidate();
         await hooks.refresh();

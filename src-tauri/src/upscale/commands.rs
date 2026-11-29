@@ -173,10 +173,11 @@ pub async fn upscale_preview(
         if queue::digest(input.clone(), cancel.clone()).await? != selections[position].input_hash {
             return Err("The sample image changed during preview. Review it again.".into());
         }
-        if *cancel.borrow() {
+        let mut approval = state.upscale.preview.lock().unwrap();
+        if *cancel.borrow() || approval.as_ref().is_some_and(|item| item.id > request_id) {
             return Err(crate::engine::CANCELLED.into());
         }
-        *state.upscale.preview.lock().unwrap() = Some(Approval {
+        *approval = Some(Approval {
             id: request_id,
             expires: queue::now() + 600_000,
             selections,

@@ -123,10 +123,11 @@ const fixture = `
       ctx.fillStyle = "#efc779";
       ctx.fillRect(80, 0, 80, 80);
       const pixels = Array.from(atob(canvas.toDataURL().split(",")[1]), char => char.charCodeAt(0));
-      if (cmd === "background_preview") return { result: pixels, mask: pixels, original: pixels,
-        dimensions: { width: 160, height: 160 } };
-      return {before: pixels, after: pixels, cropWidth: 160, cropHeight: 160, cropX: 80, cropY: 40,
+      const preview = cmd === "background_preview" ? { result: pixels, mask: pixels, original: pixels,
+        dimensions: { width: 160, height: 160 } } : {before: pixels, after: pixels, cropWidth: 160, cropHeight: 160, cropX: 80, cropY: 40,
         batch: [{id: "image", width: 320, height: 240, outputWidth: 1280, outputHeight: 960, rgbaBytes: 4915200}]};
+      if (fixture.imagePreviews) return new Promise(resolve => fixture.imagePreviews.push({args, finish: () => resolve(preview)}));
+      return preview;
     }
     if (cmd === "public_source_inspect") {
       const sourceUrl = "https://zenodo.org/records/123";
@@ -399,6 +400,23 @@ try {
     const mask = document.getElementById("background-mask");
     return mask.scrollTop < previousTop && mask.scrollTop === document.getElementById("background-result").scrollTop;
   }, previousTop);
+  await page.evaluate(() => { fixture.imagePreviews = []; });
+  await page.locator("#local-tool-upscale").click();
+  assert.equal(await page.locator("#upscale-before").count(), 0);
+  await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
+  await page.waitForFunction(() => fixture.imagePreviews.length === 1);
+  await page.locator("#local-tool-background").click();
+  assert.equal(await mask.count(), 0);
+  await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
+  await page.waitForFunction(() => fixture.imagePreviews.length === 2);
+  await page.evaluate(() => fixture.imagePreviews[0].finish());
+  await page.getByRole("button", { name: "Cancelar muestra", exact: true }).click();
+  await page.evaluate(() => fixture.imagePreviews[1].finish());
+  const cancelledImages = await page.evaluate(() => fixture.imagePreviews.map(({args}) =>
+    fixture.calls.filter(call => call.cmd === "cancel_file_source_inspection" && call.args.requestId === args.requestId).length));
+  assert.deepEqual(cancelledImages, [1, 1]);
+  assert.equal(await page.getByRole("button", {name: "Exportar en la cola", exact: true}).isDisabled(), true);
+  assert.equal(await page.getByRole("button", {name: "Generar muestra", exact: true}).isEnabled(), true);
   await page.getByRole("button", { name: "Ver categorías", exact: true }).click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();

@@ -92,10 +92,11 @@ pub async fn background_preview(
                 "The image changed while preparing the foreground. Preview it again.".into(),
             );
         }
-        if *cancel.borrow() {
+        let mut approval = state.background.preview.lock().unwrap();
+        if *cancel.borrow() || approval.as_ref().is_some_and(|item| item.id > request_id) {
             return Err(crate::engine::CANCELLED.into());
         }
-        *state.background.preview.lock().unwrap() = Some(Approval {
+        *approval = Some(Approval {
             id: request_id,
             expires: queue::now() + 600_000,
             selection: Selection {

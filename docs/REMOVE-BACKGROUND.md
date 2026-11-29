@@ -20,6 +20,8 @@ Select **Compare with original** to put the source image beside the cutout at th
 
 Adjust the mask by up to eight pixels in either direction and select the amount of smoothing. Generate a new preview after changing an export setting. Choose a transparent background or a solid color, then export a PNG or lossless WebP. The queued result preserves the stored pixel dimensions and is linked to the original in Library. The source stays intact.
 
+Leaving the tool cancels a pending preview and releases the comparison images. The selected image, export settings, and queued jobs are kept.
+
 For a transparent export, select **Create sticker** next to the file in **Latest export**. You can also open a completed cutout job in **Downloads** and select the same action. The sticker editor starts with that file selected and lets you choose a profile before generating a preview. [Sticker export](STICKERS.md)
 
 ![Create sticker beside a transparent cutout in Latest export](background-to-sticker.png)

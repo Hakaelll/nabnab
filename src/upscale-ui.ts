@@ -2,7 +2,7 @@ import "./upscale.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type Copy, type LibraryItem, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
-import { isCancelled } from "./presentation";
+import { createImageToolRequest, nextImageRequestId, type ImageToolOperation } from "./image-tool-request";
 import { action, icon, option } from "./views-common";
 
 type Model = "photo" | "illustration";
@@ -10,7 +10,6 @@ interface Options { model: Model; scale: number; tile: number }
 interface Component { id: string; installed: boolean; enabled: boolean; available: boolean; size: number; installedSize?: number }
 interface ImageSize { width: number; height: number }
 interface BatchImage extends ImageSize { id: string; outputWidth: number; outputHeight: number; rgbaBytes: number }
-type Operation = "inspect" | "preview" | "queue";
 interface Preview {
   previewId: number;
   before: number[];
@@ -21,7 +20,8 @@ interface Preview {
   cropY: number;
   batch: BatchImage[];
 }
-type Overview = { id: string; kind: "loading" | "unavailable" } | ({ id: string; kind: "ready"; url: string } & ImageSize);
+type Overview = { id: string; kind: "loading"; requestId: number } | { id: string; kind: "unavailable" }
+  | ({ id: string; kind: "ready"; url: string } & ImageSize);
 interface Hooks {
   snapshot(): Snapshot;
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
@@ -54,11 +54,10 @@ export function createUpscaleTool(hooks: Hooks) {
   let zoomed = false;
   let pan = { x: 0.5, y: 0.5 };
   let split = 50;
-  let busy: Operation | null = null;
-  let error: { operation: Operation; message: string } | null = null;
-  let requestId = 0;
+  let error: { operation: ImageToolOperation; message: string } | null = null;
+  const request = createImageToolRequest(hooks, (operation, message) => { error = message === null ? null : { operation, message }; });
   const ready = () => component?.installed && component.enabled && component.available;
-  const disabled = () => busy ? "disabled" : "";
+  const disabled = () => request.busy ? "disabled" : "";
   const images = () => hooks.snapshot().library.filter(item => item.kind === "image" && !item.missing && /\.(png|jpe?g|webp)$/i.test(item.name));
   const selected = () => {
     const available = images();
@@ -79,9 +78,9 @@ export function createUpscaleTool(hooks: Hooks) {
   function loadOverview(refresh = false) {
     if (!sampleId) { overview = null; return; }
     if (overview?.id === sampleId && (!refresh || overview.kind === "loading")) return;
-    const pending: Overview = { id: sampleId, kind: "loading" };
+    const requestId = nextImageRequestId();
+    const pending: Overview = { id: sampleId, kind: "loading", requestId };
     overview = pending;
-    const requestId = Date.now() * 1000 + 714;
     void hooks.command<{ images: ImageSize[] }>("image_assets_inspect", { ids: [pending.id], stitch: false, requestId }).then(async ({ images }) => {
       if (overview !== pending) return;
       const size = images[0];
@@ -104,7 +103,7 @@ export function createUpscaleTool(hooks: Hooks) {
     const width = size?.width ?? 0, height = size?.height ?? 0;
     const frameWidth = Math.min(width, SAMPLE_SIDE), frameHeight = Math.min(height, SAMPLE_SIDE);
     const x = Math.floor((width - frameWidth) * anchor.x / 100), y = Math.floor((height - frameHeight) * anchor.y / 100);
-    const controlsDisabled = busy || !valid();
+    const controlsDisabled = request.busy || !valid();
     const horizontal = t("Posición horizontal", "Horizontal position"), vertical = t("Posición vertical", "Vertical position");
     const canPlace = width > SAMPLE_SIDE || height > SAMPLE_SIDE;
     return `<div class="upscale-crop-selector">
@@ -130,16 +129,12 @@ export function createUpscaleTool(hooks: Hooks) {
     </div>`;
   }
 
-  async function run(operation: Operation, task: () => Promise<void>) {
-    if (busy) return;
-    busy = operation;
+  function leave() {
+    request.cancel();
+    if (overview?.kind === "loading") void hooks.command("cancel_file_source_inspection", { requestId: overview.requestId }).catch(() => {});
+    overview = null;
+    preview = null;
     error = null;
-    hooks.render();
-    try { await task(); }
-    catch (cause) {
-      if (!isCancelled(cause)) error = { operation, message: (cause instanceof Error ? cause.message : String(cause)).slice(0, 500) };
-    }
-    finally { busy = null; requestId = 0; hooks.render(); }
   }
 
   function sources() {
@@ -154,7 +149,7 @@ export function createUpscaleTool(hooks: Hooks) {
       <div id="upscale-picker" ${picking ? "" : "hidden"}><label for="upscale-query">${t("Buscar en Biblioteca", "Find in Library")}
         <input id="upscale-query" type="search" value="${h(query)}" ${disabled()}>
       </label>${choices.length ? `<div class="library-picker asset-picker"><ul>${choices.slice(0, 200).map(item => `<li><label>
-        <input type="checkbox" id="upscale-input-${h(item.id)}" data-upscale-id="${h(item.id)}" ${ids.includes(item.id) ? "checked" : ""} ${busy || !ids.includes(item.id) && ids.length >= MAX_BATCH ? "disabled" : ""}>
+        <input type="checkbox" id="upscale-input-${h(item.id)}" data-upscale-id="${h(item.id)}" ${ids.includes(item.id) ? "checked" : ""} ${request.busy || !ids.includes(item.id) && ids.length >= MAX_BATCH ? "disabled" : ""}>
         <span title="${h(item.name)}">${h(item.name)}</span></label></li>`).join("")}</ul></div>`
         : `<p class="field-note">${t("Importa una imagen o cambia la búsqueda.", "Import an image or change the search.")}</p>`}
       ${choices.length > 200 ? `<p class="field-note">${t("Se muestran 200 imágenes. Acota la búsqueda.", "Showing 200 images. Narrow the search.")}</p>` : ""}</div>
@@ -183,8 +178,8 @@ export function createUpscaleTool(hooks: Hooks) {
     return `<section class="upscale-batch" aria-labelledby="upscale-batch-title">
       <div class="section-heading"><h3 id="upscale-batch-title" tabindex="-1">${t("Dimensiones del lote", "Batch dimensions")}</h3>
         <div class="button-group">
-          ${action("upscale-inspect", t("Revisar dimensiones", "Review dimensions"), "list", "secondary", !valid() || busy ? "disabled" : "")}
-          ${busy === "inspect" && requestId ? action("upscale-cancel", t("Cancelar revisión", "Cancel review"), "close", "quiet") : ""}
+          ${action("upscale-inspect", t("Revisar dimensiones", "Review dimensions"), "list", "secondary", !valid() || request.busy ? "disabled" : "")}
+          ${request.busy === "inspect" && request.requestId ? action("upscale-cancel", t("Cancelar revisión", "Cancel review"), "close", "quiet") : ""}
         </div></div>
       ${batch.length ? `<ul aria-label="${t("Imágenes del lote", "Batch images")}">${batch.map(image => `<li>
         <strong>${h(current.find(item => item.id === image.id)?.name ?? "")}</strong>
@@ -192,8 +187,8 @@ export function createUpscaleTool(hooks: Hooks) {
         <small>${mib(image.rgbaBytes)}</small></li>`).join("")}</ul>
         <p class="field-note">${t(`Pico de memoria de píxeles · ${mib(peak)} por imagen`, `Peak pixel memory · ${mib(peak)} per image`)}</p>
         <p class="field-note">${t("Estimación de píxeles RGBA de entrada y salida. El modelo y el controlador usan memoria adicional.", "Estimate for input and output RGBA pixels. The model and driver use extra memory.")}</p>`
-        : busy !== "inspect" && error?.operation !== "inspect" ? `<p class="field-note">${t("Comprueba el tamaño de salida y la memoria de píxeles antes de generar la muestra.", "Check output dimensions and pixel memory before generating the preview.")}</p>` : ""}
-      ${busy === "inspect" ? `<p role="status" class="field-note">${t("Revisando las imágenes…", "Reviewing images…")}</p>` : ""}
+        : request.busy !== "inspect" && error?.operation !== "inspect" ? `<p class="field-note">${t("Comprueba el tamaño de salida y la memoria de píxeles antes de generar la muestra.", "Check output dimensions and pixel memory before generating the preview.")}</p>` : ""}
+      ${request.busy === "inspect" ? `<p role="status" class="field-note">${t("Revisando las imágenes…", "Reviewing images…")}</p>` : ""}
       ${error?.operation === "inspect" ? `<p role="alert" class="asset-error" id="upscale-batch-error" tabindex="-1">${h(error.message)}</p>` : ""}
     </section>`;
   }
@@ -231,7 +226,7 @@ export function createUpscaleTool(hooks: Hooks) {
 
   function render() {
     const current = selected();
-    if (current.length !== ids.length && !busy) {
+    if (current.length !== ids.length && !request.busy) {
       ids = current.map(item => item.id);
       batch = [];
       if (!ids.includes(sampleId)) sampleId = ids[0] ?? "";
@@ -248,16 +243,16 @@ export function createUpscaleTool(hooks: Hooks) {
       ${status}<form id="upscale-form">${sources()}${options()}${ids.length ? batchReview(current) : ""}
         <section class="asset-review upscale-review" aria-labelledby="upscale-preview-title">
           <div class="section-heading"><h3 id="upscale-preview-title">${t("Muestra del recorte", "Crop preview")}</h3>
-            <div class="button-group">${action("upscale-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !valid() || busy ? "disabled" : "")}
-            ${busy === "preview" && requestId ? action("upscale-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div></div>
+            <div class="button-group">${action("upscale-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !valid() || request.busy ? "disabled" : "")}
+            ${request.busy === "preview" && request.requestId ? action("upscale-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div></div>
           ${ids.length ? cropSelector() : ""}${comparison()}
-          ${busy && busy !== "inspect" ? `<p role="status" class="field-note">${busy === "preview" ? t("Procesando la muestra en este equipo…", "Processing the preview on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
+          ${request.busy && request.busy !== "inspect" ? `<p role="status" class="field-note">${request.busy === "preview" ? t("Procesando la muestra en este equipo…", "Processing the preview on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
           ${error && error.operation !== "inspect" ? `<p role="alert" class="asset-error">${h(error.message)}</p>` : ""}
         </section>
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
         <div class="asset-submit"><p class="field-note">${t("Se amplían las imágenes completas. Las copias aparecen en Biblioteca.", "Whole images are enlarged. Copies appear in Library.")}</p>
-          <button class="button primary" type="submit" ${!preview || busy || picking || !ready() || !valid() ? "disabled" : ""}>${t("Ampliar en la cola", "Queue upscale")}</button></div>
+          <button class="button primary" type="submit" ${!preview || request.busy || picking || !ready() || !valid() ? "disabled" : ""}>${t("Ampliar en la cola", "Queue upscale")}</button></div>
       </form>${imageExports(hooks.snapshot(), "upscale", t)}</section>`;
   }
 
@@ -266,7 +261,7 @@ export function createUpscaleTool(hooks: Hooks) {
       case "upscale-component": hooks.components(); return true;
       case "upscale-place-crop": {
         const map = document.getElementById("upscale-crop-map");
-        if (busy || !map || overview?.kind !== "ready" || overview.id !== sampleId) return true;
+        if (request.busy || !map || overview?.kind !== "ready" || overview.id !== sampleId) return true;
         const { width, height } = overview;
         const bounds = map.getBoundingClientRect();
         const position = (fraction: number, pixels: number) => pixels <= SAMPLE_SIDE ? 50
@@ -285,35 +280,38 @@ export function createUpscaleTool(hooks: Hooks) {
         hooks.render();
         return true;
       case "upscale-zoom":
-        if (preview && !busy) { zoomed = !zoomed; hooks.render(); }
+        if (preview && !request.busy) { zoomed = !zoomed; hooks.render(); }
         return true;
       case "upscale-picker":
         picking = !picking; hooks.render();
         if (picking) document.getElementById("upscale-query")?.focus();
         return true;
       case "upscale-inspect":
-        if (!valid() || busy) return true;
-        await run("inspect", async () => {
-          invalidate();
-          batch = [];
-          requestId = Date.now() * 1000 + 705;
-          hooks.render();
-          batch = await hooks.command<BatchImage[]>("upscale_inspect", { ids, options: settings, requestId });
-        });
-        (document.getElementById("upscale-batch-error") ?? document.getElementById("upscale-batch-title"))?.focus({ preventScroll: true });
+        if (!valid() || request.busy) return true;
+        invalidate();
+        batch = [];
+        if (await request.run("inspect", async (requestId, isCurrent) => {
+          const dimensions = await hooks.command<BatchImage[]>("upscale_inspect", { ids, options: settings, requestId });
+          if (isCurrent()) batch = dimensions;
+        })) (document.getElementById("upscale-batch-error") ?? document.getElementById("upscale-batch-title"))?.focus({ preventScroll: true });
         return true;
       case "upscale-preview":
-        if (ready() && valid()) await run("preview", async () => {
+        if (!request.busy && ready() && valid()) {
           invalidate();
-          requestId = Date.now() * 1000 + 704;
-          hooks.render();
-          const { before, after, batch: dimensions, ...details } = await hooks.command<Preview>("upscale_preview", { ids, sampleId, options: settings, anchor, requestId });
-          batch = dimensions;
-          preview = { ...details, before: pngUrl(before), after: pngUrl(after) };
-        });
+          await request.run("preview", async (requestId, isCurrent) => {
+            const { before, after, batch: dimensions, ...details } = await hooks.command<Preview>("upscale_preview", { ids, sampleId, options: settings, anchor, requestId });
+            if (!isCurrent()) return;
+            batch = dimensions;
+            preview = { ...details, before: pngUrl(before), after: pngUrl(after) };
+          });
+        }
         return true;
       case "upscale-cancel":
-        if (requestId) await hooks.command("cancel_file_source_inspection", { requestId });
+        {
+          const action = request.busy === "inspect" ? "upscale-inspect" : "upscale-preview";
+          request.cancel(); hooks.render();
+          document.querySelector<HTMLElement>(`[data-action="${action}"]`)?.focus({ preventScroll: true });
+        }
         return true;
       default: return false;
     }
@@ -357,7 +355,7 @@ export function createUpscaleTool(hooks: Hooks) {
     if (form.id !== "upscale-form") return false;
     if (preview && ready() && valid() && !picking) {
       const previewId = preview.previewId;
-      await run("queue", async () => {
+      await request.run("queue", async () => {
         await hooks.command("queue_upscale", { ids, options: settings, previewId, clientRequest: crypto.randomUUID() });
         invalidate();
         await hooks.refresh();
@@ -367,5 +365,5 @@ export function createUpscaleTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, load, click, input, submit, bind };
+  return { render, load, click, input, submit, bind, leave };
 }
