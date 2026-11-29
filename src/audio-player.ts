@@ -56,6 +56,7 @@ export function createAudioPlayer(hooks: Hooks) {
   let scenes: ReturnType<typeof createSceneControls> | null = null;
   let sceneModule: Promise<void> | undefined;
   let visibilityTimer: ReturnType<typeof setTimeout> | undefined;
+  let visibilityGeneration = 0;
   let signal: ReturnType<typeof connectPlaybackSignal> | undefined;
   let signalUnavailable = false;
   let expanded = false;
@@ -136,14 +137,21 @@ export function createAudioPlayer(hooks: Hooks) {
     }).catch(() => { sceneModule = undefined; });
   }
 
-  function monitorVisibility() {
+  function stopMonitoringVisibility() {
+    visibilityGeneration++;
     clearTimeout(visibilityTimer);
-    if (!expanded || current()?.kind !== "audio") return;
-    visibilityTimer = setTimeout(() => {
-      void hooks.windowVisible().then(visible => {
-        if (expanded && current()?.kind === "audio") scenes?.visibility(visible);
-      }).catch(() => {}).finally(monitorVisibility);
-    }, 420);
+  }
+
+  function monitorVisibility() {
+    stopMonitoringVisibility();
+    const generation = visibilityGeneration;
+    async function check() {
+      const visible = !document.hidden && await hooks.windowVisible().catch(() => !document.hidden);
+      if (generation !== visibilityGeneration) return;
+      scenes?.visibility(visible && !document.hidden);
+      visibilityTimer = setTimeout(() => void check(), 420);
+    }
+    void check();
   }
 
   function prepareSignal() {
@@ -166,13 +174,13 @@ export function createAudioPlayer(hooks: Hooks) {
     if (item.kind === "audio") {
       prepareSignal();
       showScenes();
-    } else { clearTimeout(visibilityTimer); scenes?.hide(); }
+    } else { stopMonitoringVisibility(); scenes?.hide(); }
     render();
   }
 
   function hideStage() {
     expanded = false;
-    clearTimeout(visibilityTimer);
+    stopMonitoringVisibility();
     stage?.hide();
     scenes?.hide();
     if (fullscreen) void setFullscreen(false);

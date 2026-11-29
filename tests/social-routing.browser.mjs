@@ -85,6 +85,9 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "plugin:window|is_minimized" && fixture.visibilityPolls) {
+      return new Promise(resolve => fixture.visibilityPolls.push(resolve));
+    }
     if (cmd === "locate_media") {
       const item = state.library.find(item => item.id === args.id);
       item.path = "C:/Moved/chapter-2.mp3";
@@ -623,6 +626,25 @@ try {
   assert.equal(await page.locator(".stage-feedback").innerText(), "0%");
   await stageMute.press("ArrowUp");
   assert.equal(await page.locator(".stage-feedback").innerText(), "5%");
+
+  const stageBack = page.locator('[data-stage-action="back"]');
+  const reopenMusic = page.locator(".audio-visualize");
+  await stageBack.click();
+  await page.evaluate(() => { fixture.visibilityPolls = []; });
+  await reopenMusic.click();
+  await page.waitForFunction(() => fixture.visibilityPolls.length === 1);
+  await stageBack.click();
+  await reopenMusic.click();
+  await page.waitForFunction(() => fixture.visibilityPolls.length === 2);
+  await page.evaluate(() => fixture.visibilityPolls[0](true));
+  await page.waitForTimeout(650);
+  assert.equal(await page.evaluate(() => fixture.visibilityPolls.length), 2);
+  await page.evaluate(() => fixture.visibilityPolls[1](false));
+  await page.waitForFunction(() => fixture.visibilityPolls.length === 3);
+  await stageBack.click();
+  await page.evaluate(() => fixture.visibilityPolls[2](true));
+  await page.waitForTimeout(650);
+  assert.equal(await page.evaluate(() => fixture.visibilityPolls.length), 3);
 
   await page.goto(base + "?stickers");
   await page.locator('button[data-page="tools"]').click();
