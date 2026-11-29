@@ -11,6 +11,7 @@ function profileLabel(job:Job,t:Copy):string{switch(job.source.kind){case 'voice
 function jobErrorLabel(job: Job, t: Copy): string {
   switch (job.error?.code) {
     case "disk_full": return t("Falta espacio en la carpeta de descargas. Libera espacio y vuelve a intentarlo.", "There is not enough free space in the download folder. Free up space and retry.");
+    case "permission": return t("La carpeta de destino no permite escribir. Revisa sus permisos o elige otra carpeta.", "The destination folder is not writable. Check its permissions or choose another folder.");
     case "public_file_changed": return t("El archivo publicado cambió o ya no está disponible. Revisa el origen.", "The published file changed or is no longer available. Review the source.");
     case "published_size_mismatch": return t("El tamaño recibido difiere del publicado. El archivo no se guardó en Biblioteca.", "The received size differs from the published size. The file was not saved to Library.");
     case "partial_operation": return t("El renombrado quedó parcial. Revisa su historial para continuar o deshacer.", "The rename is partial. Review its history to resume or undo.");

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{self, Read, Write},
     net::SocketAddr,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -22,6 +22,18 @@ const PREFIX_LIMIT: usize = 4096;
 pub(crate) const PUBLISHED_SIZE_MISMATCH: &str =
     "The downloaded file does not match its published size. It was not added to the library.";
 pub(crate) const INSUFFICIENT_TRANSFER_SPACE: &str = "The download folder has insufficient free space.";
+
+fn write_error(error: io::Error, context: &str) -> String {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => {
+            format!("{INSUFFICIENT_TRANSFER_SPACE} {context}")
+        }
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            format!("Permission denied. {context}")
+        }
+        _ => context.into(),
+    }
+}
 
 struct TransferRate {
     bytes: u64,
@@ -499,7 +511,7 @@ pub(crate) fn partial_file(path: &Path, offset: u64) -> Result<File, String> {
     }
     let file = options
         .open(path)
-        .map_err(|_| "Could not write direct media. Check space and folder permissions.")?;
+        .map_err(|error| write_error(error, "Could not open the direct partial file for writing."))?;
     if file
         .metadata()
         .map_err(|_| "Could not inspect the direct temporary file.")?
@@ -556,6 +568,7 @@ fn save_resume(staging: &Path, hash: &str, tag: Option<&str>) -> Result<(), Stri
 fn write_receipt(staging: &Path, name: &str, state: &impl Serialize) -> Result<(), String> {
     let path = staging.join(name);
     regular(&path)?;
+    let bytes = serde_json::to_vec(state).map_err(|_| "Could not encode direct receipt.")?;
     let temp = staging.join(format!(
         "{name}-{}-{}.tmp",
         std::process::id(),
@@ -568,12 +581,17 @@ fn write_receipt(staging: &Path, name: &str, state: &impl Serialize) -> Result<(
         .write(true)
         .create_new(true)
         .open(&temp)
-        .map_err(|_| "Could not create owned resume state.")?;
-    file.write_all(&serde_json::to_vec(state).map_err(|_| "Could not encode direct receipt.")?)
-        .and_then(|_| file.sync_all())
-        .map_err(|_| "Could not save direct resume state.")?;
+        .map_err(|error| write_error(error, "Could not create the direct receipt."))?;
+    let saved = file.write_all(&bytes).and_then(|_| file.sync_all());
     drop(file);
-    fs::rename(&temp, &path).map_err(|_| "Could not activate direct receipt.".into())
+    let result = saved
+        .map_err(|error| write_error(error, "Could not save the direct receipt."))
+        .and_then(|()| fs::rename(&temp, &path)
+            .map_err(|error| write_error(error, "Could not activate the direct receipt.")));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 
 async fn file_hash(path: &Path, cancel: watch::Receiver<bool>) -> Result<String, String> {
@@ -990,12 +1008,12 @@ async fn download_named_with_network(
             }
             file.write_all(&prefix)
                 .and_then(|_| file.write_all(&chunk[take..]))
-                .map_err(|_| "Could not write direct media. Check disk space and permissions.")?;
+                .map_err(|error| write_error(error, "Could not write direct media."))?;
             prefix.clear();
             checked_prefix = true;
         } else {
             file.write_all(&chunk)
-                .map_err(|_| "Could not write direct media. Check disk space and permissions.")?;
+                .map_err(|error| write_error(error, "Could not write direct media."))?;
         }
         if last_emit.elapsed() >= Duration::from_millis(250) {
             report(downloaded);
@@ -1005,7 +1023,7 @@ async fn download_named_with_network(
     if !checked_prefix {
         prefix_ready(&prefix, true)?;
         file.write_all(&prefix)
-            .map_err(|_| "Could not finish the owned direct partial.")?;
+            .map_err(|error| write_error(error, "Could not finish the owned direct partial."))?;
     }
     if expected_size.is_some_and(|size| size != downloaded) {
         return Err(PUBLISHED_SIZE_MISMATCH.into());
@@ -1017,7 +1035,7 @@ async fn download_named_with_network(
         return Err(crate::engine::CANCELLED.into());
     }
     file.sync_all()
-        .map_err(|_| "Could not flush the completed direct file.")?;
+        .map_err(|error| write_error(error, "Could not flush the completed direct file."))?;
     drop(file);
     let output = staging.join(filename.map(str::to_owned).unwrap_or_else(||format!("direct-source.{}", extension.unwrap_or("bin"))));
     if regular(&output)?.is_some() {
@@ -1054,6 +1072,44 @@ async fn download_named_with_network(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn direct_write_failures_preserve_the_windows_storage_reason() {
+        use windows_sys::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_DISK_FULL, ERROR_DISK_QUOTA_EXCEEDED, ERROR_HANDLE_DISK_FULL,
+        };
+
+        for (code, expected) in [
+            (ERROR_DISK_FULL, "disk_full"),
+            (ERROR_HANDLE_DISK_FULL, "disk_full"),
+            (ERROR_DISK_QUOTA_EXCEEDED, "disk_full"),
+            (ERROR_ACCESS_DENIED, "permission"),
+        ] {
+            let error = write_error(io::Error::from_raw_os_error(code as i32), "Could not write direct media.");
+            let failure = crate::failure::Failure::classify(&error, "download");
+            assert_eq!(failure.code, expected);
+            assert!(!failure.retryable);
+            assert!(failure.technical.ends_with("Could not write direct media."));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_receipt_replacement_keeps_the_previous_receipt_and_removes_the_temporary_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let dir = stage();
+        write_receipt(&dir, RESUME, &"previous").unwrap();
+        let old = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(dir.join(RESUME)).unwrap();
+        assert!(write_receipt(&dir, RESUME, &"replacement").is_err());
+        drop(old);
+        assert_eq!(fs::read(dir.join(RESUME)).unwrap(), br#""previous""#);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        cleanup(&dir);
+    }
+
     #[test]
     fn transfer_rate_tracks_recent_bytes_and_excludes_resumed_data() {
         let mut rate = TransferRate::new(1_000_000);
