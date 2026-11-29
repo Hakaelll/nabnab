@@ -98,12 +98,19 @@ const fixture = `
     state.library.push({id: "audio", path: "C:/Downloads/fixture.wav", kind: "audio", name: "fixture.wav", duration: 8});
     fixture.pendingSamples = [];
   }
-  if (location.search === "?translation") {
+  if (location.search === "?translation" || location.search === "?dubbing") {
     const selection = {input: {libraryId: "subtitles", trackId: "source"}, pair: "en-es", sourceHash: "fixture"};
     state.jobs.push({id: "draft", title: "Draft fixture", state: "completed", outputs: [],
       source: {kind: "captionTranslation", selection}});
     fixture.translation = {id: "draft", revision: 1, name: "Draft fixture", selection, contextualBlocks: 0, edited: [],
       original: [{identifier: "second", start: 12.25, end: 15.75, text: "Original cue"}], translated: ["Texto previo"]};
+  }
+  if (location.search === "?dubbing") {
+    const wav = "C:/Downloads/draft.wav";
+    state.library.push({id: "dub-audio", path: wav, kind: "audio", name: "draft.wav", duration: 16, size: 4096, collections: [], tags: []},
+      {id: "dub-video", path: "C:/Downloads/fixture.mp4", kind: "video", name: "fixture.mp4", duration: 20, size: 8192, collections: [], tags: []});
+    state.jobs.push({id: "dub-result", title: "WAV fixture", state: "completed", outputs: [wav], createdAt: 1,
+      source: {kind: "dubVoice", selection: {draftId: "draft", revision: 1, settings: {voiceId: "es-fixture", rate: 0, volume: 100}}}});
   }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
@@ -134,6 +141,14 @@ const fixture = `
     if (cmd === "sticker_preview") return new Promise(resolve => fixture.stickerPreviews.push({resolve, args}));
     if (cmd === "queue_sticker") return [];
     if (cmd === "translation_read") return fixture.translation;
+    if (cmd === "voice_status" && fixture.translation) return {enabled: true, available: true,
+      voices: [{id: "es-fixture", name: "Spanish fixture", language: "es-ES", enabled: true}]};
+    if (cmd === "dub_sample") return new Promise((resolve, reject) => {
+      fixture.dubSample = {resolve, reject, requestId: args.requestId};
+    });
+    if (cmd === "inspect_dub_video_audio") return new Promise((resolve, reject) => {
+      fixture.dubTracks = {resolve, reject, requestId: args.requestId};
+    });
     if (cmd === "translation_edit") {
       for (const {index, text} of args.edits) fixture.translation.translated[index] = text;
       fixture.translation.revision++;
@@ -254,7 +269,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -820,8 +835,44 @@ try {
   assert.equal(await archivePlaylist.evaluate(button => button === document.activeElement), true);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "audio_playlist_save")), false);
 
+  await page.goto(base + "?dubbing");
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="subtitles"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="dubbing"]').click();
+  await page.locator("#translation-draft").selectOption("draft");
+  const dubSample = page.locator("#dub-play-sample");
+  await dubSample.click();
+  await page.waitForFunction(() => Boolean(fixture.dubSample));
+  await page.getByText("Preparando muestra de voz…", {exact: true}).waitFor();
+  await page.locator('[data-action="dub-cancel"]').click();
+  const cancellationId = await page.evaluate(() => fixture.dubSample.requestId);
+  await page.waitForFunction(id => fixture.calls.some(call => call.cmd === "cancel_voice_request" && call.args.requestId === id), cancellationId);
+  await page.evaluate(() => fixture.dubSample.reject("Late sample failure"));
+  await page.locator("#dub-play-sample:enabled").waitFor();
+  assert.equal(await page.locator(".dub-expanded [role=alert]").count(), 0);
+  await page.waitForFunction(() => document.activeElement.id === "dub-play-sample");
+  await dubSample.press("Enter");
+  await page.waitForFunction(id => fixture.dubSample.requestId !== id, cancellationId);
+  await page.evaluate(() => fixture.dubSample.resolve({
+    wav: [82,73,70,70,38,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,2,0,0,0,0,0],
+    duration: 5, segmentText: "Texto previo", truncated: false, fit: "tooLong", speechSeconds: 5, availableSeconds: 3.5,
+  }));
+  await page.locator('.dub-sample-feedback [data-fit="tooLong"]').getByText("Supera el tiempo disponible", {exact: true}).waitFor();
+  await page.locator("#dub-video").selectOption("dub-video");
+  await page.locator("#dub-mode").selectOption("mix");
+  await page.locator("#dub-review-audio").click();
+  await page.getByText("Revisando pistas del vídeo…", {exact: true}).waitFor();
+  await page.locator('[data-action="dub-cancel"]').click();
+  await page.evaluate(() => fixture.dubTracks.reject("Late track failure"));
+  await page.waitForFunction(() => document.activeElement.id === "dub-review-audio");
+  assert.equal(await page.locator(".dub-expanded [role=alert]").count(), 0);
+  await page.locator("#dub-review-audio").press("Enter");
+  await page.waitForFunction(() => fixture.calls.filter(call => call.cmd === "inspect_dub_video_audio").length === 2);
+  await page.evaluate(() => fixture.dubTracks.reject("Active track failure"));
+  await page.locator(".dub-expanded [role=alert]").getByText("Active track failure", {exact: true}).waitFor();
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal, and archive playlist review passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal, archive playlists, and dubbing cancellation passed.");
 } finally {
   await browser.close();
 }

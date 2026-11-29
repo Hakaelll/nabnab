@@ -19,6 +19,7 @@ interface TimedSample extends VoiceSample {
   fit: "fits" | "needsAcceleration" | "tooLong";
 }
 interface DraftContext { id: string; revision: number; pair: "es-en" | "en-es"; sourceId: string; count: number }
+type LocalInspection = "dub_sample" | "inspect_dub_video_audio";
 interface Hooks {
   draft(): DraftContext | null;
   hasEdits(): boolean;
@@ -42,9 +43,10 @@ export function createDubbing(hooks: Hooks) {
   let audioReview: { videoId: string; tracks: OriginalAudio[]; reviewedFailure?: { id: string; runId: number } } | null = null;
   let originalAudioId = "";
   let instrumentalId = "";
-  let player: HTMLAudioElement | null = null, sampleUrl = "", sampleText = "", requestId = 0;
+  let player: HTMLAudioElement | null = null, sampleUrl = "", sampleText = "";
+  let inspection: { id: number; command: LocalInspection } | null = null;
   let sampleTiming: Omit<TimedSample, "wav" | "segmentText"> | null = null;
-  let focusSample = false;
+  let focusControl: "dub-play-sample" | "dub-review-audio" | "dub-original-audio" | null = null;
   let observed = "";
 
   const voices = () => status?.voices.filter(voice => voice.enabled && voice.language.split("-")[0] === hooks.draft()?.pair.split("-")[1]) ?? [];
@@ -152,13 +154,28 @@ export function createDubbing(hooks: Hooks) {
   }
 
   function stopSample() {
-    focusSample = false;
+    focusControl = null;
     player?.pause(); player?.remove(); player = null;
     if (sampleUrl) URL.revokeObjectURL(sampleUrl);
     sampleUrl = ""; sampleText = ""; sampleTiming = null;
-    if (requestId) {
-      const id = requestId; requestId = 0;
+    if (inspection) {
+      const { id } = inspection;
+      inspection = null;
       void hooks.command("cancel_voice_request", { requestId: id }).catch(() => {});
+    }
+  }
+
+  async function inspectLocal<T>(command: LocalInspection, args: Record<string, unknown>, apply: (result: T) => void) {
+    const request = { command, id: Date.now() * 1000 + (command === "dub_sample" ? 917 : 918) };
+    inspection = request;
+    hooks.render();
+    try {
+      const result = await hooks.command<T>(command, { ...args, requestId: request.id });
+      if (inspection === request) apply(result);
+    } catch (cause) {
+      if (inspection === request) throw cause;
+    } finally {
+      if (inspection === request) inspection = null;
     }
   }
 
@@ -193,17 +210,17 @@ export function createDubbing(hooks: Hooks) {
   function selectSampleCue(index: number) {
     stopSample();
     sampleCue = index;
-    focusSample = true;
+    focusControl = "dub-play-sample";
   }
 
   function bind() {
     const slot = document.getElementById("dub-sample-slot");
     if (slot && player && player.parentElement !== slot) slot.append(player);
-    if (focusSample) requestAnimationFrame(() => {
-      const button = document.querySelector<HTMLButtonElement>("#dub-play-sample:enabled");
-      if (!focusSample || !button) return;
-      focusSample = false;
-      button.focus();
+    if (focusControl) requestAnimationFrame(() => {
+      const control = focusControl && document.querySelector<HTMLElement>(`#${focusControl}:enabled`);
+      if (!control) return;
+      focusControl = null;
+      control.focus();
     });
   }
 
@@ -255,6 +272,9 @@ export function createDubbing(hooks: Hooks) {
     const paused = job?.state === "paused";
     const voiceInProgress = !audio && job && pending(job);
     const cue = Math.min(sampleCue, draft.count - 1);
+    const progressLabel = inspection?.command === "dub_sample" ? t("Preparando muestra de voz…", "Preparing voice sample…")
+      : inspection ? t("Revisando pistas del vídeo…", "Checking video tracks…")
+        : t("Preparando operación local…", "Preparing local operation…");
     return `<section class="dub-expanded" aria-label="${t("Preparar la voz y el vídeo", "Prepare voice and video")}">
       ${!status ? `<p class="field-note" role="status">${busy ? t("Buscando voces locales…", "Finding local voices…") : t("Actualiza la lista de voces instaladas.", "Refresh installed voices.")}</p>` : !status.enabled || !status.available ? `<p class="field-note">${t("Activa Voz local en Ajustes y comprueba las voces de Windows.", "Enable Local voice in Settings and check Windows voices.")}</p>` : !choice ? `<p class="field-note">${t("Windows no tiene una voz local instalada para el idioma de destino.", "Windows has no installed local voice for the target language.")}</p>` : ""}
       ${!choice ? `<div class="button-group">${action("dub-settings", t("Ver componentes", "View components"), "settings", "secondary")}${action("dub-refresh", t("Actualizar voces", "Refresh voices"), "retry", "quiet", busy ? "disabled" : "")}</div>` : `
@@ -282,8 +302,8 @@ export function createDubbing(hooks: Hooks) {
           ${correction.button}</section>`
         : action("dub-queue-video", mux?.state === "error" || mux?.state === "cancelled" || mux?.state === "paused" ? t("Reintentar copia", "Retry copy") : t("Crear copia de vídeo", "Create video copy"), "video", "secondary", `id="dub-copy" ${!videoChoice() || mode === "mix" && !mixAudio() || mode === "instrumental" && !instrumentalChoice() || pending(mux) && mux?.state !== "paused" ? "disabled" : ""}`)}
       </fieldset>${video ? translationOutput(video, mode === "instrumental" ? t("Copia con instrumental · MKV", "Copy with instrumental · MKV") : t("Copia de vídeo · MKV", "Video copy · MKV"), t, t("Reproducir copia", "Play copy")) : mux && !correction ? `<p class="field-note" role="status">${stateLabel(mux.state, t)} · MKV ${mux.error ? `· ${h(reviewedFailedTrack(mux) ? t("La pista revisada está disponible para reintentar la copia.", "The reviewed track is available for a retry.") : mux.error.message)}` : ""}</p>` : ""}` : ""}`}
-      ${busy ? `<div class="button-group"><p class="field-note" role="status">${t("Preparando operación local…", "Preparing local operation…")}</p>
-        ${requestId ? action("dub-cancel", t("Cancelar", "Cancel"), "close", "quiet") : ""}</div>` : ""}
+      ${busy ? `<div class="button-group"><p class="field-note" role="status">${progressLabel}</p>
+        ${inspection ? action("dub-cancel", t("Cancelar", "Cancel"), "close", "quiet") : ""}</div>` : ""}
       ${error ? `<p class="asset-error" role="alert">${h(error)}</p>` : ""}
       <p class="field-note">${t("El WAV respeta las pausas y avisa si una frase no cabe.", "The WAV preserves pauses and flags speech that does not fit.")}${mode === "mix" ? " " + t("La mezcla conserva el diálogo presente en la pista original.", "The mix keeps any dialogue in the original track.") : ""}</p>
     </section>`;
@@ -308,7 +328,13 @@ export function createDubbing(hooks: Hooks) {
       return true;
     }
     if (actionName === "dub-settings") { hooks.components(); return true; }
-    if (actionName === "dub-cancel") { stopSample(); hooks.render(); return true; }
+    if (actionName === "dub-cancel") {
+      const command = inspection?.command;
+      stopSample();
+      if (command) focusControl = command === "dub_sample" ? "dub-play-sample" : "dub-review-audio";
+      hooks.render();
+      return true;
+    }
     if (actionName === "dub-voice-only") {
       mode = "replace";
       stopSample();
@@ -337,20 +363,17 @@ export function createDubbing(hooks: Hooks) {
       await run(async () => {
         audioReview = null;
         originalAudioId = "";
-        const id = Date.now() * 1000 + 918;
-        requestId = id;
-        hooks.render();
-        try {
-          const tracks = await hooks.command<OriginalAudio[]>("inspect_dub_video_audio", { videoId, requestId: id });
-          if (requestId !== id || videoChoice() !== videoId) return;
+        focusControl = "dub-review-audio";
+        await inspectLocal<OriginalAudio[]>("inspect_dub_video_audio", { videoId }, tracks => {
+          if (videoChoice() !== videoId) return;
           audioReview = { videoId, tracks };
           originalAudioId = tracks.some(track => track.id === previousId) ? previousId : tracks.length === 1 ? tracks[0].id : "";
           if (originalAudioId === previousId && previousJob?.error?.code === "dubbing_audio_changed") {
             audioReview.reviewedFailure = { id: previousJob.id, runId: previousJob.runId };
           }
-        } finally { if (requestId === id) requestId = 0; }
+          focusControl = tracks.length ? "dub-original-audio" : "dub-review-audio";
+        });
       });
-      (document.getElementById("dub-original-audio") ?? document.getElementById("dub-review-audio"))?.focus();
       return true;
     }
     if (actionName !== "dub-sample" && actionName !== "dub-queue-voice" && actionName !== "dub-queue-video") return false;
@@ -359,12 +382,7 @@ export function createDubbing(hooks: Hooks) {
     await run(async () => {
       if (actionName === "dub-sample") {
         stopSample();
-        const id = Date.now() * 1000 + 917;
-        requestId = id;
-        hooks.render();
-        try {
-          const sample = await hooks.command<TimedSample>("dub_sample", { selection: choice, index: Math.min(sampleCue, draft.count - 1), requestId: id });
-          if (requestId !== id) return;
+        await inspectLocal<TimedSample>("dub_sample", { selection: choice, index: Math.min(sampleCue, draft.count - 1) }, sample => {
           sampleUrl = URL.createObjectURL(audioBlob(sample.wav)); sampleText = sample.segmentText;
           const { fit, speechSeconds, availableSeconds, duration, truncated } = sample;
           sampleTiming = { fit, speechSeconds, availableSeconds, duration, truncated };
@@ -372,7 +390,7 @@ export function createDubbing(hooks: Hooks) {
           player.setAttribute("aria-label", t("Muestra de la voz traducida", "Translated voice sample"));
           hooks.render();
           requestAnimationFrame(() => { if (sampleUrl) void player?.play().catch(() => {}); });
-        } finally { if (requestId === id) requestId = 0; }
+        });
       } else if (actionName === "dub-queue-voice") {
         const previous = matchingVoices()[0];
         if (completedVoice() || pending(previous) && previous?.state !== "paused") return;
