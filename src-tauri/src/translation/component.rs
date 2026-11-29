@@ -147,15 +147,6 @@ impl Pair {
             && [model, shortlist]
                 .into_iter()
                 .all(|name| directory.join(package.folder).join(name).is_file());
-        let other_installed = Self::ALL
-            .into_iter()
-            .filter(|pair| *pair != self)
-            .any(|pair| {
-                let (model, shortlist) = pair.files();
-                [model, shortlist]
-                    .into_iter()
-                    .all(|name| directory.join(pair.package().folder).join(name).is_file())
-            });
         let shared_download = if shared {
             0
         } else {
@@ -167,13 +158,14 @@ impl Pair {
             name: package.name,
             version: "Bergamot 0.4.9 · Firefox Translations",
             size: package.transfer.into_iter().sum::<u64>() + shared_download,
-            installed_size: Some(package.model.1 + package.shortlist.1 + if !shared || installed && !other_installed { shared_bytes } else { 0 }),
+            installed_size: Some(package.model.1 + package.shortlist.1 + if shared { 0 } else { shared_bytes }),
+            shared_translation_size: shared.then_some(shared_bytes),
             license: "MPL-2.0 (runtime and weights)",
             source: REGISTRY,
             installed,
             enabled: root.join(format!("{}.enabled", package.id)).is_file(),
             available: available && tar().is_some(),
-            note: Some("Windows x64 · CPU / WASM · Deno de nabnab / bundled Deno · 5.8 MiB de runtime compartido / shared runtime"),
+            note: Some("Windows x64 · CPU / WASM · Deno de nabnab / bundled Deno"),
         }
     }
 
@@ -417,4 +409,45 @@ pub fn remove(root: &Path, pair: Pair) -> Result<(), String> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_shared_translation_storage_until_the_last_direction_is_removed() {
+        let workspace = Workspace::new(&std::env::temp_dir()).unwrap();
+        let root = &workspace.path;
+        let directory = root.join(DIRECTORY);
+        let runtime = directory.join("runtime");
+        fs::create_dir_all(&runtime).unwrap();
+        for file in RUNTIME_FILES.map(|entry| entry.0).into_iter().chain([VOCAB_FILE]) {
+            fs::write(runtime.join(file), []).unwrap();
+        }
+        for pair in Pair::ALL {
+            let path = directory.join(pair.package().folder);
+            fs::create_dir(&path).unwrap();
+            let (model, shortlist) = pair.files();
+            fs::write(path.join(model), []).unwrap();
+            fs::write(path.join(shortlist), []).unwrap();
+        }
+
+        let [es_en, en_es] = Pair::ALL.map(|pair| pair.status(root, true));
+        assert_eq!(es_en.installed_size, Some(21_001_643));
+        assert_eq!(en_es.installed_size, Some(20_487_859));
+        assert_eq!(es_en.shared_translation_size, Some(6_097_422));
+        assert_eq!(en_es.shared_translation_size, es_en.shared_translation_size);
+
+        remove(root, Pair::EsEn).unwrap();
+        let remaining = Pair::EnEs.status(root, true);
+        assert_eq!(remaining.installed_size, en_es.installed_size);
+        assert_eq!(remaining.shared_translation_size, en_es.shared_translation_size);
+
+        remove(root, Pair::EnEs).unwrap();
+        let uninstalled = Pair::EnEs.status(root, true);
+        assert_eq!(uninstalled.shared_translation_size, None);
+        assert_eq!(uninstalled.installed_size, Some(26_585_281));
+        assert!(!runtime.exists());
+    }
 }

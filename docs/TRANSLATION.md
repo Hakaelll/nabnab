@@ -24,7 +24,7 @@ El editor indica cuántos segmentos tienen cambios sin guardar. Guarda la edici�
 
 Bergamot 0.4.9 requiere Windows x64 y usa el Deno de nabnab. Tanto el motor como los pesos se distribuyen bajo MPL-2.0. La primera instalación descarga aproximadamente entre 15,8 y 16,6 MiB, según la dirección. El runtime y el vocabulario compartidos ocupan 5,8 MiB. Una segunda dirección descarga únicamente sus propios pesos y tabla léxica. Los archivos descomprimidos y el paquete del motor se verifican con SHA-256. [Motor y procedencia](https://github.com/browsermt/bergamot-translator/tree/main/wasm/module) · [Modelos de Firefox](https://github.com/mozilla/firefox-translations-models)
 
-La inferencia ejecuta Deno con acceso a las carpetas de entrada y de modelo estrictamente necesarias y con red, escritura, ejecución externa y FFI denegados. Los temporales y la caché de ese proceso se retiran al terminar. Desactivar una dirección conserva sus archivos. Eliminarla libera su espacio y elimina el runtime compartido si era la última. Los borradores y las exportaciones se conservan. Puedes retirar un borrador desde Herramientas para liberar su espacio.
+La inferencia ejecuta Deno con acceso a las carpetas de entrada y de modelo estrictamente necesarias y con red, escritura, ejecución externa y FFI denegados. Los temporales y la caché de ese proceso se retiran al terminar. En **Ajustes → Componentes** se muestra el tamaño de cada modelo y, una sola vez, el espacio del motor y vocabulario compartidos. Desactivar una dirección conserva sus archivos. Eliminarla libera su espacio y elimina el runtime compartido si era la última. Los borradores y las exportaciones se conservan. Puedes retirar un borrador desde Herramientas para liberar su espacio.
 
 ## Doblaje local
 

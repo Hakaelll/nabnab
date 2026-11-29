@@ -76,6 +76,7 @@ pub fn status(root: &Path) -> components::Component {
         version: VERSION,
         size: DOWNLOAD_BYTES,
         installed_size: Some(FILES.iter().map(|entry| entry.1).sum()),
+        shared_translation_size: None,
         license: "MIT · BSD-3-Clause · Microsoft OpenMP",
         source: URL,
         installed: root.join(DIRECTORY).join(EXE).is_file(),

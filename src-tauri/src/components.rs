@@ -14,6 +14,8 @@ pub struct Component {
     pub size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installed_size: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_translation_size: Option<u64>,
     pub license: &'static str,
     pub source: &'static str,
     pub installed: bool,
@@ -106,6 +108,7 @@ pub fn optional_components(app: AppHandle) -> Result<Vec<Component>, String> {
         version: "1.31.10",
         size: 22_482_737,
         installed_size: None,
+        shared_translation_size: None,
         license: "GPL-2.0",
         source: GALLERY_URL,
         installed: root.join("gallery-dl.exe").is_file(),
@@ -113,10 +116,10 @@ pub fn optional_components(app: AppHandle) -> Result<Vec<Component>, String> {
         available: cfg!(target_os = "windows") && cfg!(target_arch = "x86_64"),
         note: None,
     }];
-    entries.extend(crate::component_archives::PACKAGES.iter().map(|p|{let id=if p.id=="torrent"{"files"}else{p.id};Component{id,name:p.name,version:p.version,size:p.bytes as u64,installed_size:None,license:p.license,source:p.url,installed:crate::component_archives::installed(&root,p.id),enabled:root.join(format!("{id}.enabled")).exists(),available:cfg!(target_os="windows")&&cfg!(target_arch="x86_64"),note:if p.id=="torrent"{Some("Instalar Archivos no activa BitTorrent; P2P requiere consentimiento en su selector.")}else if p.id=="telegram"{Some("Paquete tdlib.native de ForNeVeR en NuGet. Requiere Microsoft Visual C++ Redistributable 2019 o posterior; no inicia sesión.")}else{None}}}));
-    entries.push(Component{id:"ocr",name:"OCR local · Tesseract",version:crate::ocr_component::VERSION,size:crate::ocr_component::DOWNLOAD_BYTES,installed_size:None,license:crate::ocr_component::LICENSE,source:crate::ocr_component::SOURCE,installed:crate::ocr_component::installed(&root),enabled:root.join("ocr.enabled").is_file(),available:cfg!(all(target_os="windows",target_arch="x86_64")),note:Some("Motor local opcional. Modelos español/inglés por separado, con consentimiento y tamaño visible.")});
-    entries.push(Component{id:"voice",name:"Voz local · Windows Desktop",version:"System.Speech / SAPI",size:0,installed_size:None,license:"Microsoft Windows terms",source:"https://learn.microsoft.com/dotnet/api/system.speech.synthesis.speechsynthesizer",installed:cfg!(windows),enabled:root.join("voice.enabled").is_file(),available:cfg!(windows),note:Some("Usa voces Microsoft Desktop ya instaladas y compatibles con uso offline. No descarga modelos ni utiliza Edge TTS. Las voces e idiomas se gestionan en Windows; nabnab solo activa esta función.")});
-    entries.push(Component{id:"capture",name:"Captura local · Pantalla y repetición",version:"FFmpeg / WASAPI",size:0,installed_size:None,license:"FFmpeg LGPL; WASAPI binding MIT",source:"https://ffmpeg.org/ffmpeg-devices.html#gdigrab",installed:crate::dependencies::engine_root(&app).is_ok(),enabled:root.join("capture.enabled").is_file(),available:cfg!(windows),note:Some("Utiliza el FFmpeg existente y las APIs de Windows. Activar el componente no inicia capturas. Pantalla, audio y micrófono requieren selección explícita en la herramienta.")});
+    entries.extend(crate::component_archives::PACKAGES.iter().map(|p|{let id=if p.id=="torrent"{"files"}else{p.id};Component{id,name:p.name,version:p.version,size:p.bytes as u64,installed_size:None,shared_translation_size:None,license:p.license,source:p.url,installed:crate::component_archives::installed(&root,p.id),enabled:root.join(format!("{id}.enabled")).exists(),available:cfg!(target_os="windows")&&cfg!(target_arch="x86_64"),note:if p.id=="torrent"{Some("Instalar Archivos no activa BitTorrent; P2P requiere consentimiento en su selector.")}else if p.id=="telegram"{Some("Paquete tdlib.native de ForNeVeR en NuGet. Requiere Microsoft Visual C++ Redistributable 2019 o posterior; no inicia sesión.")}else{None}}}));
+    entries.push(Component{id:"ocr",name:"OCR local · Tesseract",version:crate::ocr_component::VERSION,size:crate::ocr_component::DOWNLOAD_BYTES,installed_size:None,shared_translation_size:None,license:crate::ocr_component::LICENSE,source:crate::ocr_component::SOURCE,installed:crate::ocr_component::installed(&root),enabled:root.join("ocr.enabled").is_file(),available:cfg!(all(target_os="windows",target_arch="x86_64")),note:Some("Motor local opcional. Modelos español/inglés por separado, con consentimiento y tamaño visible.")});
+    entries.push(Component{id:"voice",name:"Voz local · Windows Desktop",version:"System.Speech / SAPI",size:0,installed_size:None,shared_translation_size:None,license:"Microsoft Windows terms",source:"https://learn.microsoft.com/dotnet/api/system.speech.synthesis.speechsynthesizer",installed:cfg!(windows),enabled:root.join("voice.enabled").is_file(),available:cfg!(windows),note:Some("Usa voces Microsoft Desktop ya instaladas y compatibles con uso offline. No descarga modelos ni utiliza Edge TTS. Las voces e idiomas se gestionan en Windows; nabnab solo activa esta función.")});
+    entries.push(Component{id:"capture",name:"Captura local · Pantalla y repetición",version:"FFmpeg / WASAPI",size:0,installed_size:None,shared_translation_size:None,license:"FFmpeg LGPL; WASAPI binding MIT",source:"https://ffmpeg.org/ffmpeg-devices.html#gdigrab",installed:crate::dependencies::engine_root(&app).is_ok(),enabled:root.join("capture.enabled").is_file(),available:cfg!(windows),note:Some("Utiliza el FFmpeg existente y las APIs de Windows. Activar el componente no inicia capturas. Pantalla, audio y micrófono requieren selección explícita en la herramienta.")});
     entries.push(crate::upscale::component::status(&root));
     entries.push(crate::background::component::status(&root));
     entries.push(crate::stems::component::status(&root));

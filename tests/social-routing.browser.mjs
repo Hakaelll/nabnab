@@ -56,6 +56,12 @@ const fixture = `
     state.jobs.push({id: "cutout-job", title: "Cutout", state: "completed", outputs: ["C:/Downloads/cutout.png"],
       source: {kind: "background", selection: {libraryId: "photo", options: {format: "png", fill: {kind: "transparent"}}}}});
   }
+  if (location.search === "?components") {
+    fixture.translationComponents = ["es-en", "en-es"].map((id, index) => ({id: "translate-" + id,
+      name: index === 0 ? "Bergamot · ES → EN" : "Bergamot · EN → ES", version: "fixture", license: "MPL-2.0",
+      source: "https://example.org/models", size: 15000000, installedSize: index === 0 ? 21001643 : 20487859,
+      sharedTranslationSize: 6097422, installed: true, enabled: true, available: true}));
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -110,6 +116,14 @@ const fixture = `
     if (cmd === "device_share_send") return new Promise(resolve => { fixture.finishShare = resolve; });
     if (cmd === "optional_components" && location.search === "?upscale") {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
+    }
+    if (cmd === "optional_components" && fixture.translationComponents) return fixture.translationComponents;
+    if (cmd === "remove_component" && fixture.translationComponents) {
+      fixture.translationComponents = fixture.translationComponents.map(item => item.id === args.id ? {...item, installed: false, enabled: false} : item);
+      if (!fixture.translationComponents.some(item => item.installed)) {
+        for (const item of fixture.translationComponents) delete item.sharedTranslationSize;
+      }
+      return true;
     }
     if (cmd === "stems_preview") return {previewId: args.requestId, seconds: 8, channels: 2, originalChannels: 2};
     if (cmd === "stems_sample") return new Promise((_, reject) => fixture.pendingSamples.push(reject));
@@ -195,7 +209,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -644,6 +658,24 @@ try {
   assert.equal(cancellation.args.requestId, oldPreview.args.requestId);
   assert.equal(exportCall.args.libraryId, "cutout");
   assert.equal(exportCall.args.previewId, newPreview.args.requestId);
+
+  await page.goto(base + "?components");
+  await page.setViewportSize({width: 900, height: 620});
+  await page.locator('button[data-page="settings"]').click();
+  await page.locator('[data-action="settings-section"][data-section="engines"]').click();
+  const optional = page.getByRole("region", {name: "Componentes opcionales"});
+  const sharedTranslation = optional.getByText(/5\.8 MiB en disco para el motor y el vocabulario compartidos/);
+  await sharedTranslation.waitFor();
+  assert.equal(await sharedTranslation.count(), 1);
+  const firstTranslation = optional.getByRole("article", {name: "Bergamot · ES → EN"});
+  const secondTranslation = optional.getByRole("article", {name: "Bergamot · EN → ES"});
+  await firstTranslation.getByText("20.0 MiB en disco", {exact: true}).waitFor();
+  await secondTranslation.getByText("19.5 MiB en disco", {exact: true}).waitFor();
+  await firstTranslation.getByRole("button", {name: "Eliminar"}).click();
+  await firstTranslation.getByRole("button", {name: "Instalar"}).waitFor();
+  assert.equal(await sharedTranslation.count(), 1);
+  await secondTranslation.getByRole("button", {name: "Eliminar"}).click();
+  await sharedTranslation.waitFor({state: "hidden"});
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");

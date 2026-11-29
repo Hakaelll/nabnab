@@ -30,6 +30,7 @@ pub fn status(root: &Path) -> components::Component {
         version: "u2netp · 309c8469",
         size: SIZE,
         installed_size: Some(SIZE),
+        shared_translation_size: None,
         license: "Apache-2.0 · Microsoft Windows terms",
         source: URL,
         installed: root.join(FILE).is_file(),

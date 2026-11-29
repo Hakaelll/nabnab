@@ -46,7 +46,7 @@ const platforms:Platform[] = [
 ];
 interface Asset {id:string;position:number;title:string;author:string|null;kind:string;width:number|null;height:number|null;date:string|null}
 interface Gallery {warnings?:string[];id:string;origin:string;assets:Asset[];offset:number;hasMore:boolean}
-interface Component {id:string;name:string;version:string;size:number;installedSize?:number;license:string;source:string;installed:boolean;enabled:boolean;available:boolean;note?:string|null}
+interface Component {id:string;name:string;version:string;size:number;installedSize?:number;sharedTranslationSize?:number;license:string;source:string;installed:boolean;enabled:boolean;available:boolean;note?:string|null}
 interface Hooks {command:<T>(name:string,args?:Record<string,unknown>)=>Promise<T>;snapshot:()=>Snapshot;render:()=>void;refresh:()=>Promise<void>;t:Copy;openLink:(url:string,videoOnly?:boolean)=>void;notify:(message:string)=>void;showError:(error:unknown)=>void}
 export function createPlatformsController(hooks:Hooks){
   const {t}=hooks;const federatedAuth=createFederatedAuthController({command:hooks.command,render:hooks.render,notify:hooks.notify,showError:hooks.showError,t});const galleryAuth=createGalleryAuth({command:hooks.command,render:hooks.render,notify:hooks.notify,t});let consent=false;let query='',group:Group|'all'='all',current:Platform|null=null,url='',gallery:Gallery|null=null,busy=false,collection='',kind='all',minimum='',minimumHeight='',fromDate='',toDate='',components:Component[]|null=null;
@@ -122,6 +122,7 @@ export function createPlatformsController(hooks:Hooks){
   async function loadComponents(){components=await hooks.command<Component[]>('optional_components');}
   function renderComponents() {
     const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
+    const translationStorage = components?.find(component => component.sharedTranslationSize !== undefined)?.sharedTranslationSize;
     const rows = components?.map(component => {
       const id = h(component.id);
       const removable = component.installed && component.id !== "voice" && component.id !== "capture";
@@ -153,6 +154,9 @@ export function createPlatformsController(hooks:Hooks){
     return `<section class="optional-components" aria-labelledby="optional-components-title">
       <h3 id="optional-components-title">${t("Componentes opcionales", "Optional components")}</h3>
       <p class="field-note">${t("Desactiva un componente para dejar de usarlo. Elimínalo para liberar espacio.", "Disable a component to stop using it. Remove it to free disk space.")}</p>
+      ${translationStorage !== undefined ? `<p class="field-note component-size">${t(
+        `${mib(translationStorage)} en disco para el motor y el vocabulario compartidos de traducción. Se liberan al quitar la última dirección instalada.`,
+        `${mib(translationStorage)} on disk for the shared translation engine and vocabulary. Remove the last installed language direction to reclaim it.`)}</p>` : ""}
       <div class="component-list">${rows ?? `<p role="status">${t("Cargando componentes…", "Loading components…")}</p>`}</div></section>`;
   }
   function bind(){if(!gallery)return;const galleryId=gallery.id;for(const image of document.querySelectorAll<HTMLImageElement>('[data-gallery-preview]')){const id=image.dataset.galleryPreview;if(!id)continue;const cached=previews.get(id);if(cached){image.src=cached;image.hidden=false;continue;}if(attempted.has(id)||previewing.size>=4)continue;attempted.add(id);previewing.add(id);void hooks.command<[string,number[]]>('gallery_preview',{galleryId,assetId:id}).then(([mime,bytes])=>{if(!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(mime)||bytes.length>2097152)return;let binary='';for(let index=0;index<bytes.length;index+=8192)binary+=String.fromCharCode(...bytes.slice(index,index+8192));const source='data:'+mime+';base64,'+btoa(binary);if(previews.size>=100)previews.clear();previews.set(id,source);if(image.isConnected){image.src=source;image.hidden=false;}}).catch(()=>{}).finally(()=>{previewing.delete(id);queueMicrotask(bind);});}}

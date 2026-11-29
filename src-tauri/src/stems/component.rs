@@ -70,6 +70,7 @@ pub fn status(root: &Path) -> components::Component {
         version: VERSION,
         size: RUNTIME.1 + MODEL.1,
         installed_size: Some(FILES.iter().map(|file| file.1).sum()),
+        shared_translation_size: None,
         license: "Spleeter MIT · sherpa-onnx Apache-2.0 · ONNX Runtime MIT",
         source: MODEL.0,
         installed: FILES
