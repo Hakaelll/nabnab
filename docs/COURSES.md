@@ -10,7 +10,9 @@ Busca por unidad, título de lección o nombre del adjunto. La búsqueda admite 
 
 Si la lección pendiente con la posición guardada más reciente es distinta de la que tienes abierta, **Retomar lección** muestra su nombre y el punto de escucha o visionado. Al pulsar el botón se abre esa lección y se reproduce desde ese punto. Cuando ninguna posición tiene fecha, se usa el orden del temario.
 
-La prueba `NABNAB_PLAYBACK_COURSE_RESUME=1` en Windows comprueba que el curso reanuda un vídeo local tras reiniciar y propone el audio pendiente al marcar el vídeo como aprendido.
+Si la lección abierta está aprendida y no hay un punto guardado en otra lección pendiente, **Siguiente lección** propone la primera pendiente que aparece después en el temario. Puedes abrirla para consultar sus materiales o reproducir su grabación local desde el principio.
+
+La prueba `NABNAB_PLAYBACK_COURSE_RESUME=1` en Windows comprueba que el curso reanuda un vídeo local tras reiniciar y propone el audio pendiente al marcar el vídeo como aprendido. Después abre una lectura pendiente con el teclado e inicia la grabación siguiente desde el principio.
 
 ![Una lección pendiente con su posición guardada, con datos de prueba](course-resume.png)
 

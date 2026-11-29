@@ -599,9 +599,10 @@ async function verifyCoursePlayback(videoId, musicId, audioId, handoutId) {
 
 async function verifyCourseResume() {
   const audio = audioSamples[0].file;
-  const imported = await rpc("import_paths", { paths: [video, audio, handout] });
+  const nextAudio = audioSamples[1].file;
+  const imported = await rpc("import_paths", { paths: [video, audio, handout, nextAudio] });
   const idFor = file => imported.library.find(item => path.basename(item.path) === path.basename(file)).id;
-  const videoId = idFor(video), audioId = idFor(audio);
+  const videoId = idFor(video), audioId = idFor(audio), nextAudioId = idFor(nextAudio);
   await rpc("library_playback", { id: audioId, position: 5 });
   await new Promise(resolve => setTimeout(resolve, 20));
   await rpc("library_playback", { id: videoId, position: 8 });
@@ -611,7 +612,17 @@ async function verifyCourseResume() {
   await seedPlaybackFixtures(videoId, audioId, idFor(handout), []);
   const stateFile = path.join(data, "state-v1.json");
   const state = JSON.parse(await readFile(stateFile, "utf8"));
-  state.courses[0].sections[0].lessons.reverse();
+  const [firstUnit] = state.courses[0].sections;
+  const [videoLesson, audioLesson] = firstUnit.lessons;
+  const [reading] = videoLesson.assets.splice(0, 1);
+  firstUnit.lessons = [{ id: "intro-fixture", title: "Introducción", learned: true, notes: [], assets: [] }, videoLesson];
+  state.courses[0].sections.push({ id: "next-section", title: "02 · Práctica", lessons: [
+    audioLesson,
+    { id: "next-reading", title: "Lectura práctica", learned: false, assets: [reading], notes: [] },
+    { id: "next-audio", title: "Segundo ejercicio", learned: false, notes: [], assets: [
+      { id: "next-audio-asset", title: "Audio", kind: "audio", status: "local", libraryId: nextAudioId, jobIds: [] },
+    ] },
+  ] });
   await writeFile(stateFile, JSON.stringify(state));
   await launch();
   await page.getByRole("button", { name: "Plataformas", exact: true }).click();
@@ -631,8 +642,22 @@ async function verifyCourseResume() {
   await wait(async () => { const sample = await playing(); return sample.id === audioId && sample.time >= 5 && !sample.paused; });
   assert.equal(await stage().isVisible(), false);
   assert.equal(await page.locator("#course-study-title").evaluate(heading => heading === document.activeElement), true);
+  await page.getByRole("button", { name: "Marcar aprendida", exact: true }).press("Enter");
+  const next = page.getByRole("region", { name: "Siguiente lección" });
+  const openNext = next.getByRole("button", { name: "Abrir siguiente" });
+  await openNext.waitFor();
+  assert.match(await next.innerText(), /Lectura práctica/);
+  await openNext.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "course-study-title" && document.activeElement.textContent === "Lectura práctica");
+  assert.equal((await playing()).id, audioId);
+  await page.getByRole("button", { name: "Marcar aprendida", exact: true }).press("Enter");
+  const playNext = next.getByRole("button", { name: "Reproducir siguiente" });
+  await playNext.waitFor();
+  assert.match(await next.innerText(), /Segundo ejercicio/);
+  await playNext.press("Enter");
+  await wait(async () => { const sample = await playing(); return sample.id === nextAudioId && sample.time < 3 && !sample.paused; });
   assert.equal((await rpc("get_snapshot")).jobs.length, 0);
-  console.log("Course resume chose the newest unfinished video after restart and resumed short audio when the video was marked learned.");
+  console.log("Course resume restored saved playback, then opened the unread lesson and started the next recording.");
 }
 
 async function downloadDuringPlayback(itemId) {

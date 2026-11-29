@@ -55,7 +55,10 @@ interface ResourceReview {
   links: string[]; checks: ResourceCheck[]; selected: Set<number>;
 }
 interface OutlineReview { course: Course; request: { provider: string; url: string; title: string; text: string } }
-interface LessonResume { sectionId: string; lesson: CourseLesson; item: LibraryItem; position: number }
+type CourseContinuation = { sectionId: string; lesson: CourseLesson } & (
+  | { kind: "resume"; item: LibraryItem; position: number }
+  | { kind: "next"; item: LibraryItem | undefined }
+);
 interface CourseHooks {
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   getSnapshot(): { library: LibraryItem[]; jobs: Job[] };
@@ -507,30 +510,37 @@ export function createCoursesController(hooks: CourseHooks) {
     </div>`;
   }
 
-  function resumableLesson(course: Course): LessonResume | undefined {
-    let latest: LessonResume | undefined;
+  function courseContinuation(course: Course): CourseContinuation | undefined {
+    let latest: Extract<CourseContinuation, { kind: "resume" }> | undefined;
+    let next: CourseContinuation | undefined;
+    let afterLearnedLesson = false;
     for (const section of course.sections) {
       if (section.id === skillshareResourceSection) continue;
       for (const lesson of section.lessons) {
+        if (lesson.id === lessonId) afterLearnedLesson = lesson.learned && !isUnitResource(lesson);
         if (lesson.learned || isUnitResource(lesson)) continue;
         const item = lessonMedia(lesson);
+        if (afterLearnedLesson && !next) next = { kind: "next", sectionId: section.id, lesson, item };
         const position = item && resumePosition(item.details?.playbackPosition ?? 0, item.duration);
         if (!item || !position) continue;
         if (!latest || (item.details?.lastPlayedAt ?? 0) > (latest.item.details?.lastPlayedAt ?? 0)) {
-          latest = { sectionId: section.id, lesson, item, position };
+          latest = { kind: "resume", sectionId: section.id, lesson, item, position };
         }
       }
     }
-    return latest;
+    return latest ?? next;
   }
 
   function courseResume(course: Course) {
-    const next = resumableLesson(course);
+    const next = courseContinuation(course);
     if (!next || next.lesson.id === lessonId) return "";
-    return `<section class="course-playback course-resume" aria-label="${t("Retomar curso", "Resume course")}">
-      ${lessonArtwork(next.item)}<div class="course-playback-copy"><span>${t("Retomar curso", "Resume course")}</span>
-      <strong>${h(next.lesson.title)}</strong><small>${t("Guardado en", "Saved at")} ${durationLabel(next.position)}</small></div>
-      ${action("course-resume", t("Retomar lección", "Resume lesson"), "play", "primary", busy ? "disabled" : "")}</section>`;
+    const label = next.kind === "resume" ? t("Retomar curso", "Resume course") : t("Siguiente lección", "Next lesson");
+    const buttonLabel = next.kind === "resume" ? t("Retomar lección", "Resume lesson")
+      : next.item ? t("Reproducir siguiente", "Play next lesson") : t("Abrir siguiente", "Open next lesson");
+    return `<section class="course-playback course-resume" aria-label="${label}">
+      ${next.item ? lessonArtwork(next.item) : ""}<div class="course-playback-copy"><span>${label}</span>
+      <strong>${h(next.lesson.title)}</strong>${next.kind === "resume" ? `<small>${t("Guardado en", "Saved at")} ${durationLabel(next.position)}</small>` : ""}</div>
+      ${action("course-resume", buttonLabel, next.item ? "play" : "arrow", "primary", busy ? "disabled" : "")}</section>`;
   }
 
   const unitResourcesTitle = () => t("Recursos de la unidad", "Unit resources");
@@ -945,16 +955,18 @@ export function createCoursesController(hooks: CourseHooks) {
         return true;
       }
       case "course-resume": {
-        const next = course && resumableLesson(course);
+        const next = course && courseContinuation(course);
         if (!next || busy) return true;
         lessonId = next.lesson.id;
         noteText = "";
         noteTime = "";
+        titleDraft = null;
         clearSearch();
         const section = document.getElementById(`course-section-${next.sectionId}`);
         if (section instanceof HTMLDetailsElement) section.open = true;
-        player.playFrom(next.item.id, next.position, true);
-        if (next.item.kind === "audio") document.getElementById("course-study-title")?.focus();
+        if (next.item) player.playFrom(next.item.id, next.kind === "resume" ? next.position : 0, true);
+        else hooks.render();
+        if (next.item?.kind !== "video") document.getElementById("course-study-title")?.focus();
         return true;
       }
       case "course-play": {
