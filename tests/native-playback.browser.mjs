@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { removeWebviewProfile } from "./native-webview-profile.mjs";
@@ -8,10 +8,11 @@ import { removeWebviewProfile } from "./native-webview-profile.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 const base = path.resolve(process.env.NABNAB_PLAYBACK_ARTIFACTS || path.join(root, "artifacts/playback"));
 await mkdir(base, { recursive: true });
-const data = await mkdtemp(path.join(base, "native-run-"));
-const output = path.join(data, "output");
+const runDirectory = await mkdtemp(path.join(base, "native-run-"));
+const data = path.join(runDirectory, "workspace");
+const output = path.join(runDirectory, "output");
+const downloadFolder = path.join(data, "downloads");
 const webviewProfile = path.join(data, "webview");
-await mkdir(output);
 const desktopGesture = process.env.NABNAB_PLAYBACK_DESKTOP_GESTURE === "1";
 const desktopTray = process.env.NABNAB_PLAYBACK_DESKTOP_TRAY === "1";
 const desktopMiniKey = process.env.NABNAB_PLAYBACK_DESKTOP_MINI_KEY === "1";
@@ -24,7 +25,7 @@ const lyricsOnly = process.env.NABNAB_PLAYBACK_LYRICS === "1";
 const miniWheelOnly = process.env.NABNAB_PLAYBACK_MINI_WHEEL === "1";
 const albumOnly = process.env.NABNAB_PLAYBACK_ALBUM === "1";
 const videoChaptersOnly = process.env.NABNAB_PLAYBACK_VIDEO_CHAPTERS === "1";
-const fixtureArtist = windowsMedia ? `Laboratorio nabnab · ${path.basename(data)}` : "Laboratorio nabnab";
+const fixtureArtist = windowsMedia ? `Laboratorio nabnab · ${path.basename(runDirectory)}` : "Laboratorio nabnab";
 const fixtureTitle = desktopRestore
   ? "Señal para la cola · Grabación completa de prueba para un título largo que debe dejar visibles todos los controles del minirreproductor"
   : "Señal para la cola";
@@ -53,46 +54,48 @@ function encode(...args) {
 }
 const videoChapterMetadata = path.join(data, "video-chapters.ffmetadata");
 const videoChapterTitles = ["Apertura", "Recorrido por la estación", "Cierre"];
-await writeFile(videoChapterMetadata, ";FFMETADATA1\n" + videoChapterTitles.map((title, index) =>
-  `[CHAPTER]\nTIMEBASE=1/1\nSTART=${[0, 6, 15][index]}\nEND=${[6, 15, 22][index]}\ntitle=${title}\n`).join(""));
-encode("-f", "lavfi", "-i", "testsrc2=size=360x640:rate=24:duration=22",
-  "-f", "lavfi", "-i", "sine=frequency=440:duration=22", "-f", "lavfi", "-i", "sine=frequency=660:duration=22",
-  "-f", "ffmetadata", "-i", videoChapterMetadata, "-map_chapters", "3",
-  "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0", "-c:v", "libopenh264", "-c:a", "aac",
-  "-metadata:s:a:0", "language=spa", "-metadata:s:a:0", "handler_name=Castellano",
-  "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "handler_name=Original", "-shortest", video);
-encode("-i", video, "-t", "2", "-c", "copy", missing);
-encode("-f", "lavfi", "-i", "color=c=#354551:s=100x100", "-frames:v", "1", picture);
-encode("-f", "lavfi", "-i", "aevalsrc=if(between(t\\,4\\,10)\\,0\\,sin(2*PI*82*t)*(0.14+0.30*pow(0.5+0.5*cos(2*PI*2*t)\\,8))+0.13*sin(2*PI*540*t)+0.08*sin(2*PI*4800*t)*(0.5+0.5*sin(2*PI*1.7*t))):d=50", "-i", picture,
-  "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-c:v", "copy", "-disposition:v", "attached_pic",
-  "-metadata", `title=${fixtureTitle}`, "-metadata", `artist=${fixtureArtist}`, music);
-encode("-f", "lavfi", "-i", "testsrc2=size=720x248:rate=20:duration=6", "-f", "lavfi",
-  "-i", "sine=frequency=550:duration=6", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-c:a", "libopus", "-shortest", webm);
-for (const { file, codec } of audioSamples) encode("-f", "lavfi", "-i", "aevalsrc=(0.1+0.5*pow(0.5+0.5*cos(2*PI*3.5*t)\\,6))*sin(2*PI*550*t):d=10", "-c:a", codec,
-  ...(windowsMedia && file === audioSamples[1].file ? ["-metadata", `artist=${fixtureArtist}`] : []), file);
-await writeFile(broken, "Archivo de prueba sin contenedor de vídeo.");
-await writeFile(captions, "WEBVTT\n\n00:00:04.000 --> 00:00:09.000\nTexto local &lt;b&gt;seguro&lt;/b&gt;\n");
-await writeFile(subtitles, "1\n00:00:04,000 --> 00:00:09,000\nSecond local track\n");
-await writeFile(styledAss, [
-  "[Script Info]", "ScriptType: v4.00+", "PlayResX: 360", "PlayResY: 640", "ScaledBorderAndShadow: yes", "",
-  "[V4+ Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-  "Style: Default,Arial,30,&H0000F5FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,2,10,10,10,1", "",
-  "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-  "Dialogue: 0,0:00:04.00,0:00:08.00,Default,,0,0,0,,{\\an7\\move(20,150,165,150,0,3500)}Texto ASS",
-  "Dialogue: 1,0:00:04.00,0:00:08.00,Default,,0,0,0,,{\\an7\\pos(40,310)\\1c&HFFFF00&}Otra capa",
-].join("\n"));
-await writeFile(styledSsa, [
-  "[Script Info]", "ScriptType: v4.00", "PlayResX: 360", "PlayResY: 640", "",
-  "[V4 Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding",
-  "Style: Default,Arial,32,16711935,16711935,0,0,-1,0,1,3,0,2,10,10,10,0,1", "",
-  "[Events]", "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-  "Dialogue: Marked=0,0:00:04.00,0:00:08.00,Default,,0,0,0,,Texto SSA",
-].join("\n"));
-encode("-i", webm, "-i", styledAss, "-i", styledSsa,
-  "-map", "0:v", "-map", "0:a", "-map", "1:s", "-map", "2:s", "-c", "copy",
-  "-metadata:s:s:0", "title=Rótulos de prueba", "-metadata:s:s:0", "language=spa",
-  "-metadata:s:s:1", "title=Diálogo clásico", "-metadata:s:s:1", "language=eng", mkv);
-await writeFile(handout, "Material de estudio de prueba.\n");
+async function prepareFixtures() {
+  await writeFile(videoChapterMetadata, ";FFMETADATA1\n" + videoChapterTitles.map((title, index) =>
+    `[CHAPTER]\nTIMEBASE=1/1\nSTART=${[0, 6, 15][index]}\nEND=${[6, 15, 22][index]}\ntitle=${title}\n`).join(""));
+  encode("-f", "lavfi", "-i", "testsrc2=size=360x640:rate=24:duration=22",
+    "-f", "lavfi", "-i", "sine=frequency=440:duration=22", "-f", "lavfi", "-i", "sine=frequency=660:duration=22",
+    "-f", "ffmetadata", "-i", videoChapterMetadata, "-map_chapters", "3",
+    "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0", "-c:v", "libopenh264", "-c:a", "aac",
+    "-metadata:s:a:0", "language=spa", "-metadata:s:a:0", "handler_name=Castellano",
+    "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "handler_name=Original", "-shortest", video);
+  encode("-i", video, "-t", "2", "-c", "copy", missing);
+  encode("-f", "lavfi", "-i", "color=c=#354551:s=100x100", "-frames:v", "1", picture);
+  encode("-f", "lavfi", "-i", "aevalsrc=if(between(t\\,4\\,10)\\,0\\,sin(2*PI*82*t)*(0.14+0.30*pow(0.5+0.5*cos(2*PI*2*t)\\,8))+0.13*sin(2*PI*540*t)+0.08*sin(2*PI*4800*t)*(0.5+0.5*sin(2*PI*1.7*t))):d=50", "-i", picture,
+    "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-c:v", "copy", "-disposition:v", "attached_pic",
+    "-metadata", `title=${fixtureTitle}`, "-metadata", `artist=${fixtureArtist}`, music);
+  encode("-f", "lavfi", "-i", "testsrc2=size=720x248:rate=20:duration=6", "-f", "lavfi",
+    "-i", "sine=frequency=550:duration=6", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-c:a", "libopus", "-shortest", webm);
+  for (const { file, codec } of audioSamples) encode("-f", "lavfi", "-i", "aevalsrc=(0.1+0.5*pow(0.5+0.5*cos(2*PI*3.5*t)\\,6))*sin(2*PI*550*t):d=10", "-c:a", codec,
+    ...(windowsMedia && file === audioSamples[1].file ? ["-metadata", `artist=${fixtureArtist}`] : []), file);
+  await writeFile(broken, "Archivo de prueba sin contenedor de vídeo.");
+  await writeFile(captions, "WEBVTT\n\n00:00:04.000 --> 00:00:09.000\nTexto local &lt;b&gt;seguro&lt;/b&gt;\n");
+  await writeFile(subtitles, "1\n00:00:04,000 --> 00:00:09,000\nSecond local track\n");
+  await writeFile(styledAss, [
+    "[Script Info]", "ScriptType: v4.00+", "PlayResX: 360", "PlayResY: 640", "ScaledBorderAndShadow: yes", "",
+    "[V4+ Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    "Style: Default,Arial,30,&H0000F5FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,2,10,10,10,1", "",
+    "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    "Dialogue: 0,0:00:04.00,0:00:08.00,Default,,0,0,0,,{\\an7\\move(20,150,165,150,0,3500)}Texto ASS",
+    "Dialogue: 1,0:00:04.00,0:00:08.00,Default,,0,0,0,,{\\an7\\pos(40,310)\\1c&HFFFF00&}Otra capa",
+  ].join("\n"));
+  await writeFile(styledSsa, [
+    "[Script Info]", "ScriptType: v4.00", "PlayResX: 360", "PlayResY: 640", "",
+    "[V4 Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding",
+    "Style: Default,Arial,32,16711935,16711935,0,0,-1,0,1,3,0,2,10,10,10,0,1", "",
+    "[Events]", "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    "Dialogue: Marked=0,0:00:04.00,0:00:08.00,Default,,0,0,0,,Texto SSA",
+  ].join("\n"));
+  encode("-i", webm, "-i", styledAss, "-i", styledSsa,
+    "-map", "0:v", "-map", "0:a", "-map", "1:s", "-map", "2:s", "-c", "copy",
+    "-metadata:s:s:0", "title=Rótulos de prueba", "-metadata:s:s:0", "language=spa",
+    "-metadata:s:s:1", "title=Diálogo clásico", "-metadata:s:s:1", "language=eng", mkv);
+  await writeFile(handout, "Material de estudio de prueba.\n");
+}
 
 let child, browser, page, nativeHandle, log = "";
 async function wait(check, timeout = 30_000) {
@@ -1254,8 +1257,7 @@ async function renderPreviews() {
 async function verifyPlayback(initial) {
   if (process.env.NABNAB_RENDER_SCENES === "1") {
     await renderPreviews();
-    await shutdown();
-    process.exit(0);
+    return;
   }
   const errors = [];
   const unexpectedNetwork = [];
@@ -1320,7 +1322,7 @@ async function verifyPlayback(initial) {
       return draw.call(this, ...args);
     };
   });
-  await rpc("save_settings", { settings: { ...initial.settings, folder: output, language: "es", reducedMotion: false, trayEnabled: desktopTray, closeToTray: false } });
+  await rpc("save_settings", { settings: { ...initial.settings, folder: downloadFolder, language: "es", reducedMotion: false, trayEnabled: desktopTray, closeToTray: false } });
   if (desktopTray) assert.equal(trayMini(false), "disabled");
   const imported = await rpc("import_paths", { paths: [video, music, webm, mkv, broken, missing, handout, ...audioSamples.map(sample => sample.file), ...(av1 ? [av1] : [])] });
   const item = file => imported.library.find(candidate => candidate.name === path.basename(file));
@@ -1868,7 +1870,7 @@ async function verifyAlbumPlayback(initial) {
       "-metadata", `title=${titles[index]}`, "-metadata", "artist=Solista de prueba", "-metadata", "album_artist=Conjunto de prueba",
       "-metadata", "album=Sesión en dos discos", "-metadata", `disc=${index < 2 ? 1 : 2}`, "-metadata", `track=${index % 2 + 1}`, file);
   }
-  await rpc("save_settings", { settings: { ...initial.settings, folder: output, language: "es", reducedMotion: true, trayEnabled: false, closeToTray: false } });
+  await rpc("save_settings", { settings: { ...initial.settings, folder: downloadFolder, language: "es", reducedMotion: true, trayEnabled: false, closeToTray: false } });
   const snapshot = await rpc("import_paths", { paths: [music, albumFiles[2], albumFiles[0], albumFiles[1], albumFiles[3]] });
   const first = snapshot.library.find(item => item.name === path.basename(albumFiles[0]));
   const unrelated = snapshot.library.find(item => item.name === path.basename(music));
@@ -1915,7 +1917,7 @@ async function verifyAlbumPlayback(initial) {
 }
 
 async function verifyVideoChapters(initial) {
-  await rpc("save_settings", { settings: { ...initial.settings, language: "es", folder: output, trayEnabled: false, closeToTray: false, reducedMotion: true } });
+  await rpc("save_settings", { settings: { ...initial.settings, language: "es", folder: downloadFolder, trayEnabled: false, closeToTray: false, reducedMotion: true } });
   const imported = await rpc("import_paths", { paths: [video, webm] });
   const source = imported.library.find(item => item.name === path.basename(video));
   const plain = imported.library.find(item => item.name === path.basename(webm));
@@ -2051,6 +2053,9 @@ async function verifyVideoChapters(initial) {
 }
 
 try {
+  await mkdir(output);
+  await mkdir(downloadFolder, { recursive: true });
+  await prepareFixtures();
   const initial = await launch();
   if (miniWheelOnly) await verifyFloatingMiniWheel();
   else if (lyricsOnly) await verifyLocalLyrics();
@@ -2067,5 +2072,16 @@ try {
   throw error;
 } finally {
   await shutdown();
-  await removeWebviewProfile(data);
+  if (process.env.NABNAB_PLAYBACK_KEEP_FIXTURES === "1") {
+    await removeWebviewProfile(data);
+  } else {
+    const resolved = await realpath(data).catch(error => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (resolved) {
+      if (path.relative(data, resolved) !== "") throw Error("Refusing to remove a redirected playback workspace.");
+      await rm(resolved, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+    }
+  }
 }
