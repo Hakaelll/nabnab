@@ -454,6 +454,25 @@ fn media_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(sessions::secure_module_directory(root, "personal-archive-media")?.join(id))
 }
 
+fn stored_media_bytes(directory: &Path) -> Result<u64, String> {
+    let mut bytes = 0u64;
+    match fs::symlink_metadata(directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.to_string()),
+        Ok(_) => {}
+    }
+    let directory = library::authorized_path(directory)?;
+    for entry in fs::read_dir(directory).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let metadata = fs::symlink_metadata(entry.path()).map_err(|error| error.to_string())?;
+        if !metadata.is_file() || library::is_link(&metadata) {
+            return Err("The managed media folder contains an unexpected entry.".into());
+        }
+        bytes = bytes.saturating_add(metadata.len());
+    }
+    Ok(bytes)
+}
+
 fn media_name(source: &str) -> Result<String, String> {
     let extension = Path::new(source)
         .extension()
@@ -901,16 +920,16 @@ async fn import(
         }
     }
     let media = media_dir(root, &id)?;
-    let bytes = copies
-        .iter()
-        .filter(|(_, name, _)| !media.join(name).is_file())
-        .map(|(_, _, size)| size)
-        .sum::<u64>();
+    let mut media_bytes = stored_media_bytes(&media)?;
+    for (_, name, size) in &copies {
+        if !media.join(name).try_exists().map_err(|error| error.to_string())? {
+            media_bytes = media_bytes.saturating_add(*size);
+        }
+    }
     if index
         .iter()
-        .map(|item| item.media_bytes)
-        .sum::<u64>()
-        .saturating_add(bytes)
+        .filter(|item| item.id != id)
+        .fold(media_bytes, |total, item| total.saturating_add(item.media_bytes))
         > 2 * MAX_INPUT
     {
         return Err("Personal archives reach the 2 GiB managed media limit. Remove an import before copying more media.".into());
@@ -931,7 +950,7 @@ async fn import(
             .collect(),
         formats,
         coverage: plan.coverage.clone(),
-        media_bytes: previous.as_ref().map_or(0, |item| item.media_bytes) + bytes,
+        media_bytes,
         pending_removal: false,
     };
     let mut payload = serde_json::to_vec(&records).map_err(|e| e.to_string())?;
@@ -1865,6 +1884,8 @@ mod tests {
             fs::read(media.join(media_name(files[2].0).unwrap())).unwrap(),
             b"managed fixture bytes"
         );
+        let restored_photo = media.join(media_name(files[4].0).unwrap());
+        fs::remove_file(&restored_photo).unwrap();
         let retried = import(
             &root,
             &archive,
@@ -1881,6 +1902,7 @@ mod tests {
         .archive;
         assert_eq!(retried.categories, repeated.categories);
         assert_eq!(retried.media_bytes, repeated.media_bytes);
+        assert_eq!(fs::read(restored_photo).unwrap(), files[4].1.as_bytes());
         let record_path =
             sessions::personal_archive_record_path(&root, &blob_name(&retried)).unwrap();
         let stored = fs::read(&record_path).unwrap();
