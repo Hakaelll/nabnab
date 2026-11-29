@@ -83,11 +83,25 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     else visualizer.hide();
   }
 
-  function move(direction: -1 | 1, random = false) {
-    const distance = random ? 1 + Math.floor(Math.random() * (scenes.length - 1)) : direction;
-    settings.scene = (settings.scene + scenes.length + distance) % scenes.length;
+  function selectScene(scene: number) {
+    settings.scene = scene;
     seconds = 0;
     apply("selection");
+  }
+
+  function move(direction: -1 | 1, random = false) {
+    const distance = random ? 1 + Math.floor(Math.random() * (scenes.length - 1)) : direction;
+    selectScene((settings.scene + scenes.length + distance) % scenes.length);
+  }
+
+  function moveInGallery(direction: -1 | 1) {
+    if (view !== "gallery" || !showFavorites) { move(direction); return; }
+    const { favorites } = settings;
+    if (!favorites.length) return;
+    const index = favorites.indexOf(settings.scene);
+    const next = index < 0 ? (direction === 1 ? 0 : favorites.length - 1)
+      : (index + direction + favorites.length) % favorites.length;
+    selectScene(favorites[next]);
   }
 
   function updateSelection() {
@@ -110,11 +124,12 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const drawer = root.parentElement;
     const position = drawer?.scrollTop ?? 0;
     const indices = showFavorites ? settings.favorites : scenes.map((_, index) => index);
+    const navigationDisabled = view === "gallery" && showFavorites && !indices.length ? "disabled" : "";
     const checkbox = (id: string, text: string, checked: boolean) => `<label class="toggle"><input id="${id}" type="checkbox" ${checked ? "checked" : ""}>${text}</label>`;
     root.innerHTML = `<header class="music-scene-header"><div class="music-panel-head"><div><h2>${t("Escenas", "Scenes")}</h2><span role="status">${t("En escena", "On stage")} · <span data-scene-title>${label(settings.scene)}</span></span></div>
       <div class="button-group">
-      <button type="button" id="scene-previous" class="stage-button" aria-label="${t("Escena anterior", "Previous scene")}">${icon("previous")}</button>
-      <button type="button" id="scene-next" class="stage-button" aria-label="${t("Escena siguiente", "Next scene")}">${icon("next")}</button></div></div>
+      <button type="button" id="scene-previous" class="stage-button" aria-label="${t("Escena anterior", "Previous scene")}" ${navigationDisabled}>${icon("previous")}</button>
+      <button type="button" id="scene-next" class="stage-button" aria-label="${t("Escena siguiente", "Next scene")}" ${navigationDisabled}>${icon("next")}</button></div></div>
       <div class="music-scene-nav">
         <div class="music-scene-views" role="group" aria-label="${t("Vistas de Escenas", "Scene views")}">
           <button type="button" class="button quiet" id="scene-view-gallery" aria-controls="scene-gallery" aria-pressed="${view === "gallery"}">${t("Galería", "Gallery")}</button>
@@ -154,14 +169,11 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
       }
       return;
     }
-    if (control.id === "scene-previous" || control.id === "scene-next") { move(control.id === "scene-next" ? 1 : -1); return; }
+    if (control.id === "scene-previous" || control.id === "scene-next") { moveInGallery(control.id === "scene-next" ? 1 : -1); return; }
     if (control.id === "scene-filter") { showFavorites = !showFavorites; render(); return; }
     const pick = Number(control.dataset.scene), favorite = Number(control.dataset.sceneFavorite);
-    if (sceneIndex(pick)) {
-      settings.scene = pick;
-      seconds = 0;
-      apply("selection");
-    } else if (sceneIndex(favorite)) {
+    if (sceneIndex(pick)) selectScene(pick);
+    else if (sceneIndex(favorite)) {
       settings.favorites = settings.favorites.includes(favorite) ? settings.favorites.filter(index => index !== favorite) : [...settings.favorites, favorite];
       apply();
     }
