@@ -78,6 +78,7 @@ let pointerInput = false;
 const surfaceAnimations = new Map<HTMLElement, Animation>();
 const scrollPositions = new Map<Page, number>();
 const thumbnailUrls = new Map<string,string>();
+const thumbnailRequests = new Map<string, Promise<string | undefined>>();
 let thumbnailObserver: IntersectionObserver | null = null;
 const thumbnailQueue: HTMLElement[] = [];
 let thumbnailWorkers=0;
@@ -234,7 +235,7 @@ const audioPlayer=createAudioPlayer({
 const courses=createCoursesController({command,getSnapshot:()=>snapshot,refresh,render:renderCurrent,notify,showError,t,player:audioPlayer,locateFile:locateMedia,openLibrary:id=>{librarySection='files';library.detailId=id;navigate('library');if(snapshot.library.some(i=>i.id===id&&i.kind==='document'))void documents.open(id);}});
 const audioLibrary=createAudioLibrary({
   snapshot: () => snapshot, command, refresh, render: renderCurrent, notify, showError, t, player: audioPlayer,
-  invalidateCover: id => { thumbnailUrls.delete(id); },
+  invalidateCover: invalidateThumbnail,
   inspect: id => { librarySection = "files"; library.detailId = id; navigate("library"); },
   importMedia: () => { void importMedia(false).catch(showError); },
 });
@@ -551,7 +552,12 @@ function renderInspector(force=false): void {
   }
   if (item) renderLibraryVerification();
   if(window.innerWidth>=1120 && !readingArxiv){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
-  else{aside.hidden=true;required(".content-layout").classList.remove("has-inspector");if(inspectorBody.parentElement!==dialog)dialog.append(inspectorBody);if(!dialog.open)dialog.showModal();}
+  else{aside.hidden=true;required(".content-layout").classList.remove("has-inspector");if(inspectorBody.parentElement!==dialog)dialog.append(inspectorBody);if(!dialog.open)dialog.showModal();
+    if (desktop) {
+      for (const element of inspectorBody.querySelectorAll<HTMLElement>("[data-thumbnail-id]")) enqueueThumbnail(element);
+      pumpThumbnails();
+    }
+  }
   articles.bind();
   if(opening)enterSurface(dialog.open?dialog:aside,"x");
 }
@@ -581,8 +587,9 @@ function renderWithThumbnails(container: HTMLElement, markup: string, mode: "dow
     const previous = thumbnails.get(identity(next));
     if (!previous || previous.dataset.thumbnailId !== next.dataset.thumbnailId) continue;
     const source = previous.querySelector("img")?.getAttribute("src");
-    const sameSource = mode === "downloads" ? next.dataset.thumbnailId || source === next.querySelector("img")?.getAttribute("src")
-      : source && source === thumbnailUrls.get(next.dataset.thumbnailId ?? "");
+    const localId = next.dataset.thumbnailId;
+    const sameSource = localId ? source && source === thumbnailUrls.get(localId)
+      : source === next.querySelector("img")?.getAttribute("src");
     if (sameSource) next.replaceWith(previous);
   }
   container.replaceChildren(content);
@@ -678,9 +685,50 @@ function observePlaybackCovers(): void {
   for(const element of document.querySelectorAll<HTMLElement>('#audio-player:not([hidden]) [data-thumbnail-id], #playback-stage:not([hidden]) [data-thumbnail-id], #track-wheel:not([hidden]) [data-thumbnail-id]'))enqueueThumbnail(element);
   void pumpThumbnails();
 }
-async function pumpThumbnails(): Promise<void> {
-  while(thumbnailWorkers<2&&thumbnailQueue.length){const element=thumbnailQueue.shift();if(!element||!element.isConnected)continue;const id=element.dataset.thumbnailId;if(!id)continue;thumbnailWorkers++;
-    void(async()=>{try{const url=thumbnailUrls.get(id)??await command<string>('thumbnail',{id});if(thumbnailUrls.size>=120)thumbnailUrls.delete(thumbnailUrls.keys().next().value??'');thumbnailUrls.set(id,url);if(!element.isConnected)return;const image=document.createElement('img');image.alt='';image.decoding='async';image.onload=()=>{if(element.isConnected)element.replaceChildren(image);};image.src=url;}catch{/* Missing or unsupported thumbnails retain their file-type icon. */}finally{thumbnailWorkers--;void pumpThumbnails();}})();
+function invalidateThumbnail(id: string): void {
+  thumbnailUrls.delete(id);
+  thumbnailRequests.delete(id);
+}
+
+function showThumbnail(element: HTMLElement, id: string, url: string): void {
+  if (!element.isConnected || element.dataset.thumbnailId !== id) return;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.decoding = "async";
+  image.onload = () => {
+    if (element.isConnected && element.dataset.thumbnailId === id && thumbnailUrls.get(id) === url) element.replaceChildren(image);
+  };
+  image.src = url;
+}
+
+function requestThumbnail(id: string): Promise<string | undefined> {
+  thumbnailWorkers++;
+  const request = command<string>("thumbnail", { id }).then(url => {
+    if (thumbnailRequests.get(id) !== request) return;
+    if (thumbnailUrls.size >= 120) thumbnailUrls.delete(thumbnailUrls.keys().next().value ?? "");
+    thumbnailUrls.set(id, url);
+    return url;
+  }).catch(() => undefined).finally(() => {
+    if (thumbnailRequests.get(id) === request) thumbnailRequests.delete(id);
+    thumbnailWorkers--;
+    pumpThumbnails();
+  });
+  thumbnailRequests.set(id, request);
+  return request;
+}
+
+function pumpThumbnails(): void {
+  while (thumbnailWorkers < 2 && thumbnailQueue.length) {
+    const element = thumbnailQueue.shift();
+    const id = element?.dataset.thumbnailId;
+    if (!element?.isConnected || !id) continue;
+    const cached = thumbnailUrls.get(id);
+    if (cached) {
+      showThumbnail(element, id, cached);
+      continue;
+    }
+    const request = thumbnailRequests.get(id) ?? requestThumbnail(id);
+    void request.then(url => { if (url) showThumbnail(element, id, url); });
   }
 }
 function filterToolDirectory():void{
@@ -754,7 +802,7 @@ async function refreshLibraryFiles(): Promise<void> {
       const missing = missingById.get(item.id);
       if (missing === undefined || missing === Boolean(item.missing)) return item;
       changed = true;
-      thumbnailUrls.delete(item.id);
+      invalidateThumbnail(item.id);
       return { ...item, missing };
     });
     if (!changed) return;
@@ -766,7 +814,7 @@ async function refreshLibraryFiles(): Promise<void> {
 }
 async function locateMedia(id: string): Promise<void> {
   const next = await command<Snapshot>("locate_media", { id });
-  thumbnailUrls.delete(id);
+  invalidateThumbnail(id);
   applySnapshot(next);
   renderInspector(true);
 }

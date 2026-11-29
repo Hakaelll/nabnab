@@ -318,7 +318,13 @@ const fixture = `
       if (fixture.staleZenodo) throw "ZENODO_REVIEW_CHANGED";
       return [];
     }
-    if (cmd === "thumbnail") return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    if (cmd === "thumbnail") {
+      const url = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      if (fixture.pendingThumbnails && args.id === "clip") {
+        return new Promise(resolve => fixture.pendingThumbnails.push(() => resolve(url)));
+      }
+      return url;
+    }
     if (cmd === "inspect_media") {
       if (fixture.pending) return new Promise(resolve => { fixture.resolve = resolve; });
       if (fixture.failure) throw fixture.failure;
@@ -1107,11 +1113,24 @@ try {
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "Second draft");
 
+  await page.setViewportSize({width: 1180, height: 780});
   await page.goto(base + "?thumbnail");
+  await page.evaluate(() => { fixture.pendingThumbnails = []; });
   await page.locator('button[data-page="library"]').click();
   const libraryClip = page.locator(".media-item").filter({hasText: "clip.mp4"});
   const libraryThumbnail = libraryClip.locator(".media-poster img");
+  await page.waitForFunction(() => fixture.pendingThumbnails.length > 0);
+  await libraryClip.locator(".media-details").click();
+  const inspectorPoster = page.locator('.inspector-media-art[data-thumbnail-queued="true"]');
+  await inspectorPoster.waitFor();
+  assert.equal(await page.evaluate(() => fixture.pendingThumbnails.length), 1);
+  await page.evaluate(() => {
+    fixture.pendingThumbnails.forEach(resolve => resolve());
+    delete fixture.pendingThumbnails;
+  });
   await libraryThumbnail.waitFor();
+  await inspectorPoster.locator("img").waitFor();
+  await page.locator('[data-action="close-inspector"]:visible').click();
   const loadedPoster = await libraryThumbnail.elementHandle();
   const removeClip = libraryClip.getByRole("button", {name: "Quitar clip.mp4 de la biblioteca"});
   const confirmation = page.getByRole("dialog", {name: "¿Quitar de la biblioteca?"});
@@ -1137,6 +1156,13 @@ try {
   await libraryClip.waitFor({state: "detached"});
   await page.getByText("Quitado de la biblioteca. El archivo se conserva en el disco.", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").map(call => call.args.id)), ["clip"]);
+
+  await page.setViewportSize({width: 900, height: 620});
+  await page.goto(base + "?thumbnail");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('.media-details[data-id="clip"]').click();
+  await page.locator('#detail-dialog[open] .inspector-media-art img').waitFor();
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail" && call.args.id === "clip").length), 1);
 
   await page.goto(base + "?archive-playlist");
   const archiveAsset = url => new URL(url).pathname.endsWith("/personal-archives-ui.ts");
