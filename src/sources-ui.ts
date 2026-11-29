@@ -20,7 +20,12 @@ interface Editor { id: string | null; name: string; url: string; settings: Sourc
 const fileReview = (kind: EditorKind | SourceKind) => kind === "github" || kind === "publicSearch";
 const catalogName = (url: string) => url.startsWith("https://arxiv.org/") ? "arXiv"
   : url.startsWith("https://zenodo.org/") ? "Zenodo" : "LibriVox";
-const catalogPageSize = (url: string) => /^https?:\/\/(?:www\.)?librivox\.org\/search\/?\?language_id=\d+$/i.test(url.trim()) ? 25 : 20;
+function catalogPageSize(url: string): number {
+  const input = url.trim();
+  if (/^https?:\/\/(?:www\.)?librivox\.org\/search\/?\?language_id=\d+$/i.test(input)) return 25;
+  if (/^https?:\/\/(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf)\//i.test(input)) return 10;
+  return 20;
+}
 const manualSearchSettings = (settings: SourceSettings, url: string): SourceSettings => ({
   ...settings, intervalHours: null, automatic: false, presetId: null, relativeFolder: "",
   pageSize: catalogPageSize(url), explorationLimit: 200, history: "reviewHistory",

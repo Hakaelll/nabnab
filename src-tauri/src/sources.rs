@@ -149,6 +149,8 @@ pub struct Baseline {
     pub total: Option<usize>,
     pub cursor: usize,
     pub has_more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_arxiv_version: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -459,6 +461,7 @@ struct Page {
     inspected: usize,
     has_more: bool,
     total: Option<usize>,
+    next_arxiv_version: Option<u32>,
 }
 
 fn parse_page(raw: &str, count: usize, stamp: u64) -> Result<Page, String> {
@@ -548,6 +551,7 @@ fn parse_page(raw: &str, count: usize, stamp: u64) -> Result<Page, String> {
         inspected: entries.len().min(count),
         has_more: entries.len() > count,
         total: value["playlist_count"].as_u64().map(|count| count as usize),
+        next_arxiv_version: None,
     })
 }
 
@@ -649,6 +653,7 @@ fn apply_page(
         0
     };
     source.baseline.cursor = offset + page.inspected;
+    source.baseline.next_arxiv_version = page.next_arxiv_version;
     source.baseline.inspected = source.baseline.inspected.max(source.baseline.cursor);
     source.baseline.total = page.total.or(source.baseline.total);
     source.baseline.has_more = page.has_more
@@ -847,7 +852,7 @@ impl Drop for CheckGuard {
 
 fn public_search_page(
     url: &str,
-    result: crate::public_sources::Page,
+    mut result: crate::public_sources::Page,
     page_size: usize,
 ) -> Result<Page, String> {
     let provider = match result.provider {
@@ -855,6 +860,22 @@ fn public_search_page(
         crate::public_sources::Provider::Librivox => "LibriVox",
         crate::public_sources::Provider::Zenodo => "Zenodo",
         _ => return Err("The result is not from a supported public catalog.".into()),
+    };
+    let arxiv_family = crate::public_sources::followed_arxiv_family(url);
+    let next_arxiv_version = if arxiv_family {
+        result.entries.extend(result.assets.into_iter().map(|asset| crate::public_sources::Entry {
+            id: asset.id,
+            title: asset.title,
+            url: asset.source_url,
+            prerelease: false,
+            published_at: asset.published_at,
+        }));
+        result.next_cursor.as_deref().map(|cursor| {
+            cursor.parse::<u32>().ok().filter(|version| *version > 0)
+                .ok_or("Invalid continuation for the arXiv version history.")
+        }).transpose()?
+    } else {
+        None
     };
     if result.source_url != url || result.entries.len() > page_size {
         return Err("The public search page does not match its saved search.".into());
@@ -903,6 +924,7 @@ fn public_search_page(
         inspected,
         has_more,
         total: None,
+        next_arxiv_version,
     })
 }
 
@@ -927,8 +949,17 @@ async fn inspect_page(
                     .into(),
             );
         }
-        let cursor = (offset / page_size + 1).to_string();
-        let result = crate::public_sources::inspect(&source.url, Some(&cursor), cancel).await?;
+        let cursor = if crate::public_sources::followed_arxiv_family(&source.url) {
+            if continuation {
+                Some(source.baseline.next_arxiv_version
+                    .ok_or("Refresh the arXiv version history before continuing.")?.to_string())
+            } else {
+                None
+            }
+        } else {
+            Some((offset / page_size + 1).to_string())
+        };
+        let result = crate::public_sources::inspect(&source.url, cursor.as_deref(), cancel).await?;
         return public_search_page(&source.url, result, page_size);
     }
     if source.kind == SourceKind::Github {
@@ -986,6 +1017,7 @@ async fn inspect_page(
             inspected,
             has_more: more,
             total: None,
+            next_arxiv_version: None,
         });
     }
     if source.kind == SourceKind::Gallery {
@@ -1048,6 +1080,7 @@ async fn inspect_page(
             inspected: gallery.inspected,
             has_more: gallery.has_more,
             total: None,
+            next_arxiv_version: None,
         });
     }
     if source.kind == SourceKind::Podcast {
@@ -1113,6 +1146,7 @@ async fn inspect_page(
             inspected,
             has_more: offset + inspected < total,
             total: Some(total),
+            next_arxiv_version: None,
         });
     }
     let _permit = tokio::select! {

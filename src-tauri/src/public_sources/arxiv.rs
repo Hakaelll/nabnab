@@ -12,6 +12,7 @@ use url::Url;
 
 const SEARCH_PAGE: usize = 20;
 const VERSION_PAGE: u32 = 10;
+pub(super) const FOLLOWED_VERSION_PAGE: usize = VERSION_PAGE as usize;
 const MAX_SEARCH_PAGES: usize = 10;
 const MAX_CACHE_BYTES: usize = 8 * 1024 * 1024;
 const CACHE_AGE: Duration = Duration::from_secs(5 * 60);
@@ -24,6 +25,14 @@ pub(super) struct Identifier {
 }
 
 impl Identifier {
+    pub(super) fn is_family(&self) -> bool {
+        self.version.is_none()
+    }
+
+    pub(super) fn contains_version(&self, version: &Self) -> bool {
+        self.is_family() && !version.is_family() && self.paper == version.paper
+    }
+
     pub(super) fn matches_search_entry(&self, entry_id: &str) -> bool {
         entry_id
             .strip_prefix("arxiv:")

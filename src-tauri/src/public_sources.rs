@@ -248,13 +248,21 @@ pub fn supported(input: &str) -> bool {
 
 pub fn canonical_followed_search(input: &str) -> Result<String, String> {
     let target = target(input)?;
-    if !matches!(target, Target::Arxiv(arxiv::ArxivTarget::Search { .. })
+    if !is_arxiv_family(&target) && !matches!(target, Target::Arxiv(arxiv::ArxivTarget::Search { .. })
         | Target::Librivox(librivox::LibrivoxTarget::Search { .. } | librivox::LibrivoxTarget::Language(_))
         | Target::Zenodo(zenodo::ZenodoTarget::Versions(_) | zenodo::ZenodoTarget::Community(_)))
     {
-        return Err("Choose an arXiv or LibriVox search, or a Zenodo community or version history to follow.".into());
+        return Err("Choose an arXiv or LibriVox search, an arXiv article, or a Zenodo community or version history to follow.".into());
     }
     Ok(source_url(&target))
+}
+
+fn is_arxiv_family(target: &Target) -> bool {
+    matches!(target, Target::Arxiv(arxiv::ArxivTarget::Article(id)) if id.is_family())
+}
+
+pub(crate) fn followed_arxiv_family(input: &str) -> bool {
+    target(input).is_ok_and(|target| is_arxiv_family(&target))
 }
 
 pub async fn prepare_followed_search(input: &str) -> Result<String, String> {
@@ -268,10 +276,10 @@ pub async fn prepare_followed_search(input: &str) -> Result<String, String> {
 
 pub fn followed_search_page_size(input: &str) -> Result<usize, String> {
     let canonical = canonical_followed_search(input)?;
-    Ok(if matches!(target(&canonical)?, Target::Librivox(librivox::LibrivoxTarget::Language(_))) {
-        librivox::LANGUAGE_PAGE_SIZE
-    } else {
-        20
+    Ok(match target(&canonical)? {
+        Target::Librivox(librivox::LibrivoxTarget::Language(_)) => librivox::LANGUAGE_PAGE_SIZE,
+        target if is_arxiv_family(&target) => arxiv::FOLLOWED_VERSION_PAGE,
+        _ => 20,
     })
 }
 
@@ -281,6 +289,8 @@ pub fn valid_followed_search_entry(search: &str, entry_url: &str, entry_id: &str
     match (target(search), entry) {
         (Ok(Target::Arxiv(arxiv::ArxivTarget::Search { .. })), Target::Arxiv(arxiv::ArxivTarget::Article(id))) =>
             id.matches_search_entry(entry_id),
+        (Ok(Target::Arxiv(arxiv::ArxivTarget::Article(family))), Target::Arxiv(arxiv::ArxivTarget::Article(version))) =>
+            family.contains_version(&version) && version.matches_search_entry(entry_id),
         (Ok(Target::Librivox(librivox::LibrivoxTarget::Search { .. })), Target::Librivox(librivox::LibrivoxTarget::Edition(id))) =>
             entry_id == format!("librivox:{id}"),
         (Ok(Target::Librivox(librivox::LibrivoxTarget::Language(_))), Target::Librivox(librivox::LibrivoxTarget::CatalogPage(slug))) =>

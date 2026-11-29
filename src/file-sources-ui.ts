@@ -413,7 +413,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     const publicTitle = languageBrowse && publicPage
       ? `LibriVox · ${displayLibrivoxLanguage(publicPage.title.replace(/^LibriVox · /, ""))}`
       : publicPage?.title ?? "";
-    const followLabel = zenodoHistory ? t("Seguir versiones", "Follow versions")
+    const followLabel = zenodoHistory || family ? t("Seguir versiones", "Follow versions")
       : zenodoCommunity ? t("Seguir comunidad", "Follow community")
         : languageBrowse ? t("Seguir idioma", "Follow language")
         : isSearch ? t("Seguir búsqueda", "Follow search") : t("Seguir versiones", "Follow releases");
@@ -434,7 +434,7 @@ export function createFileSources(hooks: FileSourceHooks) {
           : t(`${localCount} capítulos en Biblioteca`, `${localCount} chapters in Library`)}</p>` : ""}</div>
         ${bookId && localCount ? action("open-audiobook", t("Abrir en Estantería", "Open in Bookshelf"), "library", "secondary", `data-id="${h(bookId)}" ${busy ? "disabled" : ""}`) : ""}
         ${isPublic && !catalogReturn && publicPage?.zenodo?.versionsUrl ? action("file-source-versions", t("Historial de versiones", "Version history"), "list", "quiet", busy ? "disabled" : "") : ""}
-        ${isPublic && (publicPage?.provider === "github" || isSearch) && hooks.followSource ? action("file-source-follow", followLabel, "add", "quiet", busy ? "disabled" : "") : ""}
+        ${isPublic && (publicPage?.provider === "github" || isSearch || family) && hooks.followSource ? action("file-source-follow", followLabel, "add", "quiet", busy ? "disabled" : "") : ""}
         ${!isPublic && trail.length ? action("file-source-parent", t("Volver", "Back"), undefined, "quiet", busy ? "disabled" : "") : ""}</div>${isPublic ? publicDescription() : ""}${isPublic && !family && publicPage?.rights ? `<p class="field-note">${t("Derechos indicados por el origen", "Rights stated by the source")}: ${h(publicPage.rights)}</p>` : ""}${warningList(isPublic ? publicPage?.warnings ?? [] : cloudPage?.warnings ?? [])}
         ${zenodoCommunity ? `<p class="field-note">${publicPage?.entries.length
           ? t("Abre un registro para comprobar su licencia y los archivos disponibles.", "Open a record to check its license and available files.")
@@ -612,7 +612,7 @@ export function createFileSources(hooks: FileSourceHooks) {
           document.querySelector<HTMLElement>('[data-action="file-source-review"]')?.focus();
         }
         break;
-      case "file-source-follow": if (!busy && publicPage) hooks.followSource?.(publicPage.sourceUrl, isCatalogSearch(publicPage) ? "publicSearch" : "github"); break;
+      case "file-source-follow": if (!busy && publicPage) hooks.followSource?.(publicPage.sourceUrl, publicPage.provider === "github" ? "github" : "publicSearch"); break;
       case "file-source-destination": hooks.chooseFolder?.(); break;
       case "file-source-arxiv-details":
       case "file-source-arxiv-close": {

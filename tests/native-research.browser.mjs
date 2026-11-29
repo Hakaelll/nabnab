@@ -312,7 +312,37 @@ try {
         await versionTwo.scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(data, `arxiv-selected-${width}.png`) });
       }
-      if (arxivCopiesOnly) return { saved: "v1", selected: "v2", jobs: 1 };
+      if (arxivCopiesOnly) {
+        await review.press("Enter");
+        await page.getByRole("button", { name: "Seguir versiones", exact: true }).click();
+        await page.getByRole("button", { name: "Añadir y explorar", exact: true }).click();
+        const followed = await wait(async () => (await getSnapshot()).sources
+          .find(entry => entry.url === source.sourceUrl && entry.lastCheck), 90_000);
+        assert.equal(followed.settings.automatic, false);
+        assert.equal(followed.nextCheck, null);
+        assert.equal(followed.settings.pageSize, 10);
+        assert.deepEqual(followed.items.map(item => item.contentId).sort(), [`arxiv:${paper}v1`, `arxiv:${paper}v2`]);
+        await page.getByRole("button", { name: "Comprobar novedades", exact: true }).click();
+        const refreshed = await wait(async () => (await getSnapshot()).sources
+          .find(entry => entry.id === followed.id && entry.lastCheck > followed.lastCheck));
+        assert.deepEqual(refreshed.items.map(item => item.contentId).sort(), followed.items.map(item => item.contentId).sort());
+        const exact = followed.items.find(item => item.contentId.endsWith("v2"));
+        assert.equal(exact.url, `${source.sourceUrl}v2`);
+        const chooseVersion = page.locator(`[data-action="source-release-files"][data-id="${exact.contentId}"]`);
+        for (const [width, height] of [[900, 620], [1180, 780]]) {
+          await page.setViewportSize({ width, height });
+          await chooseVersion.scrollIntoViewIfNeeded();
+          const overflow = await page.locator("#main").evaluate(node => node.scrollWidth > node.clientWidth + 1);
+          assert.equal(overflow, false);
+          await page.screenshot({ path: path.join(data, `arxiv-followed-${width}.png`) });
+        }
+        await chooseVersion.click();
+        await page.locator("#file-source-url").waitFor();
+        assert.equal(await page.locator("#file-source-url").inputValue(), exact.url);
+        await page.getByRole("checkbox", { name: /^Versión 2 · / }).waitFor();
+        assert.equal((await getSnapshot()).jobs.length, 1);
+        return { saved: "v1", selected: "v2", followedVersions: followed.items.length, jobs: 1 };
+      }
     }
     assert.notEqual(saved[0].item.path, saved[1].item.path);
     assert.notDeepEqual(saved[0].bytes, saved[1].bytes);
