@@ -22,10 +22,31 @@ const fixture = `
       provider: "TikTok", outputs: [output], folder: state.settings.folder});
     state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4"});
   }
+  if (location.search === "?upscale") {
+    state.library.push({id: "image", path: "C:/Downloads/fixture.png", kind: "image", name: "fixture.png", width: 320, height: 240});
+  }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "optional_components" && location.search === "?upscale") {
+      return ["upscale", "background"].map(id => ({id, installed: true, enabled: true, available: true}));
+    }
+    if (cmd === "image_assets_inspect") return {images: [{width: 320, height: 240}]};
+    if (cmd === "upscale_preview" || cmd === "background_preview") {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 160;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#385475";
+      ctx.fillRect(0, 0, 160, 160);
+      ctx.fillStyle = "#efc779";
+      ctx.fillRect(80, 0, 80, 80);
+      const pixels = Array.from(atob(canvas.toDataURL().split(",")[1]), char => char.charCodeAt(0));
+      if (cmd === "background_preview") return { result: pixels, mask: pixels, original: pixels,
+        dimensions: { width: 160, height: 160 } };
+      return {before: pixels, after: pixels, cropWidth: 160, cropHeight: 160, cropX: 80, cropY: 40,
+        batch: [{id: "image", width: 320, height: 240, outputWidth: 1280, outputHeight: 960, rgbaBytes: 4915200}]};
+    }
     if (cmd === "public_source_inspect") {
       const sourceUrl = "https://zenodo.org/records/123";
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
@@ -67,7 +88,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || url.href === base + "?thumbnail", async route => {
+  await page.route(url => url.href === base || url.href === base + "?thumbnail" || url.href === base + "?upscale", async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -228,8 +249,52 @@ try {
   await file("large").waitFor();
   assert.equal(await page.locator("[data-file-source-select]:checked").count(), 0);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
+
+  await page.goto(base + "?upscale");
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="image"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="upscale"]').click();
+  await page.getByRole("button", { name: "Elegir imágenes", exact: true }).click();
+  await page.getByRole("checkbox", { name: "fixture.png", exact: true }).check();
+  await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
+  const zoom = page.getByRole("button", { name: "Ampliar ambas 2×", exact: true });
+  await zoom.press("Enter");
+  assert.equal(await zoom.getAttribute("aria-pressed"), "true");
+  const original = page.getByRole("region", { name: "Original · bicúbico", exact: true });
+  const center = await original.evaluate(frame => ({ x: frame.scrollLeft, y: frame.scrollTop }));
+  assert.ok(center.x > 0 && center.y > 0);
+  await original.press("ArrowRight");
+  await page.waitForFunction(x => {
+    const before = document.getElementById("upscale-before");
+    const after = document.getElementById("upscale-after");
+    return before.scrollLeft > x && before.scrollLeft === after.scrollLeft;
+  }, center.x);
+  await page.locator("#upscale-after").press("ArrowDown");
+  await page.waitForFunction(y => {
+    const before = document.getElementById("upscale-before");
+    const after = document.getElementById("upscale-after");
+    return after.scrollTop > y && after.scrollTop === before.scrollTop;
+  }, center.y);
+  await page.getByRole("button", { name: "Deslizador", exact: true }).press("Enter");
+  await page.locator("#upscale-split").waitFor();
+  await page.getByRole("button", { name: "Lado a lado", exact: true }).press("Enter");
+  assert.ok(await original.evaluate(frame => frame.scrollTop > 0 && frame.scrollWidth > frame.clientWidth));
+  assert.equal(await page.locator(".upscale-pair").evaluate(element => element.scrollWidth > element.clientWidth + 1), false);
+  await page.setViewportSize({ width: 1180, height: 780 });
+  await page.locator("#local-tool-background").click();
+  await page.getByRole("button", { name: "Elegir imagen", exact: true }).click();
+  await page.getByRole("radio", { name: "fixture.png", exact: true }).click();
+  await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
+  await page.getByRole("button", { name: "Ampliar muestra 2×", exact: true }).press("Enter");
+  const mask = page.locator("#background-mask");
+  const previousTop = await mask.evaluate(frame => frame.scrollTop);
+  await mask.press("ArrowUp");
+  await page.waitForFunction(previousTop => {
+    const mask = document.getElementById("background-mask");
+    return mask.scrollTop < previousTop && mask.scrollTop === document.getElementById("background-result").scrollTop;
+  }, previousTop);
   assert.deepEqual(errors, []);
-  console.log("X video routing, download thumbnail stability and Zenodo review passed.");
+  console.log("Social downloads, source review and synchronized image comparisons passed.");
 } finally {
   await browser.close();
 }

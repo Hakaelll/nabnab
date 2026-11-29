@@ -34,6 +34,9 @@
 .upscale-pair figcaption { font-size: 12px; font-weight: 600; color: var(--muted); }
 .upscale-pair .asset-preview-image { margin: 4px 0 0; border-radius: 8px; }
 .upscale-pair img { width: 100%; max-height: 400px; object-fit: contain; }
+.upscale-pair[data-zoomed="true"] .asset-preview-image { position: relative; aspect-ratio: var(--crop-ratio); max-height: 400px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.upscale-pair[data-zoomed="true"] img { position: absolute; inset: 0 auto auto 0; width: 200%; height: 200%; max-width: none; max-height: none; }
+.upscale-pair .asset-preview-image:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 .upscale-comparison-modes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .upscale-comparison-modes button[aria-pressed="true"] { color: var(--text); background: var(--hover); }
 .upscale-wipe { width: min(100%, 560px, calc(360px * var(--crop-ratio))); margin: 10px auto; }

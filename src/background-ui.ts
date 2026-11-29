@@ -1,4 +1,5 @@
 import "./background.css";
+import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type BackgroundFill, type Copy, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
 import { isCancelled } from "./presentation";
@@ -130,22 +131,7 @@ export function createBackgroundTool(hooks: Hooks) {
     const result = document.getElementById("background-result");
     const reference = document.getElementById("background-mask") ?? document.getElementById("background-original");
     if (!result) return;
-    const frames = reference ? [result, reference] : [result];
-
-    const extent = (frame: HTMLElement) => ({ x: frame.scrollWidth - frame.clientWidth, y: frame.scrollHeight - frame.clientHeight });
-    function place(frame: HTMLElement) {
-      const { x, y } = extent(frame);
-      frame.scrollTo({ left: Math.round(pan.x * x), top: Math.round(pan.y * y), behavior: "instant" });
-    }
-    for (const frame of frames) {
-      place(frame);
-      frame.addEventListener("scroll", () => {
-        const { x, y } = extent(frame);
-        if (frame.scrollLeft === Math.round(pan.x * x) && frame.scrollTop === Math.round(pan.y * y)) return;
-        pan = { x: x ? frame.scrollLeft / x : pan.x, y: y ? frame.scrollTop / y : pan.y };
-        for (const peer of frames) if (peer !== frame) place(peer);
-      });
-    }
+    bindComparisonPan(reference ? [result, reference] : [result], pan);
   }
 
   function render() {

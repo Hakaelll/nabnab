@@ -1,4 +1,5 @@
 import "./upscale.css";
+import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type Copy, type LibraryItem, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
 import { isCancelled } from "./presentation";
@@ -50,6 +51,8 @@ export function createUpscaleTool(hooks: Hooks) {
   let batch: BatchImage[] = [];
   let preview: (Omit<Preview, "before" | "after" | "batch"> & { before: string; after: string }) | null = null;
   let comparisonMode: "pair" | "wipe" = "pair";
+  let zoomed = false;
+  let pan = { x: 0.5, y: 0.5 };
   let split = 50;
   let busy: Operation | null = null;
   let error: { operation: Operation; message: string } | null = null;
@@ -71,7 +74,7 @@ export function createUpscaleTool(hooks: Hooks) {
     hooks.render();
   }
 
-  function invalidate() { preview = null; split = 50; error = null; }
+  function invalidate() { preview = null; split = 50; zoomed = false; pan = { x: 0.5, y: 0.5 }; error = null; }
 
   function loadOverview(refresh = false) {
     if (!sampleId) { overview = null; return; }
@@ -202,18 +205,28 @@ export function createUpscaleTool(hooks: Hooks) {
     const processed = `Real-ESRGAN ×${settings.scale}`;
     const before = `<img alt="${t("Recorte original ampliado para comparar", "Original crop enlarged for comparison")}" src="${preview.before}">`;
     const after = `<img alt="${t("El mismo recorte procesado con Real-ESRGAN", "The same crop processed with Real-ESRGAN")}" src="${preview.after}">`;
+    const frame = (id: string, label: string, img: string) => `<figure><figcaption>${label}</figcaption><div class="asset-preview-image"
+      id="${id}" ${zoomed ? `role="region" tabindex="0" aria-label="${label}" aria-describedby="upscale-pan-note"` : ""}>${img}</div></figure>`;
     return `<div class="upscale-comparison-modes" role="group" aria-label="${t("Vista de comparación", "Comparison view")}">
       ${action("upscale-compare-pair", t("Lado a lado", "Side by side"), undefined, "quiet", `aria-pressed="${comparisonMode === "pair"}" ${disabled()}`)}
       ${action("upscale-compare-wipe", t("Deslizador", "Slider"), undefined, "quiet", `aria-pressed="${comparisonMode === "wipe"}" ${disabled()}`)}
-    </div>${comparisonMode === "pair" ? `<div class="upscale-pair">
-      <figure><figcaption>${original}</figcaption><div class="asset-preview-image">${before}</div></figure>
-      <figure><figcaption>${processed}</figcaption><div class="asset-preview-image">${after}</div></figure>
-    </div>` : `<figure class="upscale-wipe" style="--split:${split}%;--crop-ratio:${preview.cropWidth / preview.cropHeight}">
+      ${comparisonMode === "pair" ? action("upscale-zoom", t("Ampliar ambas 2×", "Zoom both 2×"), "search", "quiet",
+        `aria-pressed="${zoomed}" ${disabled()}`) : ""}
+    </div>${comparisonMode === "pair" ? `<div class="upscale-pair" data-zoomed="${zoomed}" style="--crop-ratio:${preview.cropWidth / preview.cropHeight}">
+      ${frame("upscale-before", original, before)}${frame("upscale-after", processed, after)}
+    </div>${zoomed ? `<p class="field-note" id="upscale-pan-note">${t("Usa las flechas o las barras en cualquiera de las dos vistas. La otra sigue el mismo punto.", "Use the arrow keys or scrollbars in either view. The other follows the same point.")}</p>` : ""}` : `<figure class="upscale-wipe" style="--split:${split}%;--crop-ratio:${preview.cropWidth / preview.cropHeight}">
       <figcaption><span>${original}</span><span>${processed}</span></figcaption>
       <div class="asset-preview-image upscale-wipe-frame">${before}${after}<span class="upscale-wipe-divider" aria-hidden="true"></span></div>
       <label for="upscale-split">${t("Original visible", "Visible original")} <span class="upscale-split-value" aria-hidden="true">${split}%</span></label>
       <input id="upscale-split" type="range" min="0" max="100" value="${split}" aria-valuetext="${t(`${split}% de original`, `${split}% original`)}" ${disabled()}>
     </figure>`}<p class="field-note">${t("Recorte", "Crop")} ${preview.cropWidth} × ${preview.cropHeight} px · x=${preview.cropX}, y=${preview.cropY} · ${t("Imagen completa", "Full image")} ${d.width} × ${d.height} → ${d.outputWidth} × ${d.outputHeight} px</p>`;
+  }
+
+  function bind() {
+    if (!zoomed || comparisonMode !== "pair") return;
+    const before = document.getElementById("upscale-before");
+    const after = document.getElementById("upscale-after");
+    if (before && after) bindComparisonPan([before, after], pan);
   }
 
   function render() {
@@ -270,6 +283,9 @@ export function createUpscaleTool(hooks: Hooks) {
       case "upscale-compare-wipe":
         comparisonMode = kind === "upscale-compare-pair" ? "pair" : "wipe";
         hooks.render();
+        return true;
+      case "upscale-zoom":
+        if (preview && !busy) { zoomed = !zoomed; hooks.render(); }
         return true;
       case "upscale-picker":
         picking = !picking; hooks.render();
@@ -351,5 +367,5 @@ export function createUpscaleTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, load, click, input, submit };
+  return { render, load, click, input, submit, bind };
 }
