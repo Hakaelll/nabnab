@@ -1,4 +1,4 @@
-use crate::model::Progress;
+use crate::model::{Progress, RESUMABLE_TRANSFER_PHASE};
 use reqwest::{header, redirect::Policy, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -23,7 +23,6 @@ use tokio::{
 
 const MAX_BYTES: u64 = 128 * 1024 * 1024 * 1024;
 const STATE: &str = ".advanced-http.json";
-pub(crate) const RESUMABLE_PHASE: &str = "downloading-resumable";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1014,7 +1013,7 @@ pub async fn execute(
         let emit = emit.clone();
         move |mut update: Progress| {
             if resumable && owned_file(&control).unwrap_or(false) {
-                update.phase = RESUMABLE_PHASE.into();
+                update.phase = RESUMABLE_TRANSFER_PHASE.into();
             }
             emit(update);
         }

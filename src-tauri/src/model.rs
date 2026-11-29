@@ -114,6 +114,8 @@ pub struct DownloadKey {
     pub audio_bitrate: u16,
 }
 
+pub(crate) const RESUMABLE_TRANSFER_PHASE: &str = "downloading-resumable";
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {

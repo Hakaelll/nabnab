@@ -77,7 +77,7 @@ function jobActions(job: Job, t: Copy): string {
   const hasPartial = interruptedPartial || savedPersonalBytes(job) > 0;
   const cancel = hasPartial ? discard : t("Cancelar", "Cancel");
   const canPauseTransfer = job.source.kind === "torrent"
-    || job.source.kind === "advancedFile" && job.progress?.phase === "downloading-resumable";
+    || job.progress?.phase === "downloading-resumable";
   return `${job.source.kind==="captionTranslation"&&job.state==="completed"?action("translation-open-draft",t("Abrir borrador","Open draft"),"document","icon-button",id):""}${job.source.kind==='live'&&job.state==='downloading'&&job.progress?.phase.startsWith('recording:')?action("stop-recording",t("Detener y guardar","Stop and save"),"check","secondary",id):""}${(job.state === "pending"||job.source.kind==='voice'&&activeStates.includes(job.state)||(canPauseTransfer || canPauseCopy)&&job.state==='downloading') ? action("pause-job", t("Pausar", "Pause"), "pause", "icon-button", id + ` title="${t("Pausar trabajo", "Pause job")}"`) : ""}
     ${needsPersonalCopyReview(job) ? action("review-personal-copy", t("Revisar versión", "Review version"), "file", "secondary", id)
       : needsPublicFileReview(job) ? action("review-public-file", t("Revisar origen", "Review source"), "file", "icon-button", id + ` title="${t("Revisar origen", "Review source")}"`)

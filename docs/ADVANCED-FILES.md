@@ -22,4 +22,4 @@ El límite por archivo es 128 GiB y el de una ejecución es 24 horas. Un tamaño
 
 ## Comprobación
 
-La prueba de cola `paused_aria2_jobs_keep_the_checkpoint_until_cancelled` cubre la conservación del parcial al reabrir nabnab y la limpieza al cancelar. Una prueba local con el binario de aria2 verificó que una descarga HTTP detenida podía continuar en otro puerto del relay y recuperar exactamente el contenido original.
+La prueba de cola `paused_transfers_keep_the_partial_until_cancelled` cubre la conservación del parcial al reabrir nabnab y la limpieza al cancelar. Una prueba local con el binario de aria2 verificó que una descarga HTTP detenida podía continuar en otro puerto del relay y recuperar exactamente el contenido original.

@@ -24,4 +24,4 @@ BitTorrent comunica la dirección IP a peers y trackers. El módulo no ofrece an
 
 ## Verificación
 
-La prueba de cola `paused_aria2_jobs_keep_the_checkpoint_until_cancelled` cubre la pausa, reapertura, reanudación y cancelación del trabajo. Una prueba del motor aria2 transfirió y verificó un archivo sintético de 6 MiB con un tracker y un peer locales. La transferencia en vivo requiere el componente aria2 y un torrent autorizado con peers disponibles.
+La prueba de cola `paused_transfers_keep_the_partial_until_cancelled` cubre la pausa, reapertura, reanudación y cancelación del trabajo. Una prueba del motor aria2 transfirió y verificó un archivo sintético de 6 MiB con un tracker y un peer locales. La transferencia en vivo requiere el componente aria2 y un torrent autorizado con peers disponibles.

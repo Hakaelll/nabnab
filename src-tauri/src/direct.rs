@@ -1,5 +1,5 @@
 use crate::{
-    model::{Media, Progress},
+    model::{Media, Progress, RESUMABLE_TRANSFER_PHASE},
     providers::{self, Capabilities},
 };
 use reqwest::{header, redirect::Policy, Response, StatusCode};
@@ -1006,6 +1006,10 @@ async fn download_named_with_network(
     if !complete_partial {
         save_resume(staging, &hash, tag.as_deref().filter(|_| same_resource))?;
     }
+    let resumable = same_resource && tag.is_some()
+        && (response.status() == StatusCode::PARTIAL_CONTENT
+            || response.headers().get(header::ACCEPT_RANGES).and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("bytes")));
     let start = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
     let mut downloaded = offset;
@@ -1013,7 +1017,11 @@ async fn download_named_with_network(
     let mut report = |downloaded: u64| {
         emit(Progress {
             request_id: run_id,
-            phase: "downloading".into(),
+            phase: if resumable && downloaded > 0 && total.is_none_or(|total| downloaded < total) {
+                RESUMABLE_TRANSFER_PHASE.into()
+            } else {
+                "downloading".into()
+            },
             percent: total
                 .filter(|total| *total > 0)
                 .map(|total| 100.0 * downloaded as f64 / total as f64),
@@ -1390,6 +1398,40 @@ mod tests {
             }
             cleanup(&path);
         }
+    }
+
+    #[tokio::test]
+    async fn pausing_a_resumable_direct_transfer_keeps_the_written_bytes() {
+        let mut streaming = reply(
+            "200 OK",
+            &[("Content-Type", "video/mp4"), ("Content-Length", "6"),
+                ("ETag", "\"stable\""), ("Accept-Ranges", "bytes")],
+            b"abcdef",
+        );
+        streaming.slow = true;
+        let fixture = Fixture::start(vec![streaming, reply(
+            "206 Partial Content",
+            &[("Content-Type", "video/mp4"), ("Content-Length", "3"),
+                ("Content-Range", "bytes 3-5/6"), ("ETag", "\"stable\"")],
+            b"def",
+        )]);
+        let path = stage();
+        let (pause, cancel) = watch::channel(false);
+        let result = download_with_network(&fixture.url, &path, cancel, 1, move |update| {
+            if update.phase == RESUMABLE_TRANSFER_PHASE && update.downloaded == Some(3.0) {
+                pause.send(true).unwrap();
+            }
+        }, fixture.network).await;
+        assert_eq!(result.unwrap_err(), crate::engine::CANCELLED);
+        assert_eq!(fs::read(path.join(PART)).unwrap(), b"abc");
+        let (_sender, cancel) = watch::channel(false);
+        let output = download_with_network(
+            &fixture.url, &path, cancel, 2, |_| {}, fixture.network,
+        ).await.unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"abcdef");
+        let requests = fixture.finish();
+        assert!(requests[1].to_ascii_lowercase().contains("range: bytes=3-"));
+        cleanup(&path);
     }
 
     #[tokio::test]
