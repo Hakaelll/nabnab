@@ -30,6 +30,17 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?palette-ranking") {
+    const title = "Observación de corrientes oceánicas y variaciones de temperatura en el Atlántico durante las campañas de invierno.csv";
+    for (let index = 0; index < 90; index++) {
+      state.library.push({id: "metadata-" + index, name: "Dataset " + index + ".csv",
+        path: "C:/Downloads/Dataset " + index + ".csv", kind: "file", duration: null, size: 64, collections: [], tags: [title]});
+    }
+    state.library.push({id: "exact", name: title, path: "C:/Downloads/" + title,
+      kind: "file", duration: null, size: 64, collections: [], tags: []});
+    state.settings.reducedTransparency = false;
+    fixture.paletteTitle = title;
+  }
   if (location.search === "?home-motion") {
     state.settings.reducedMotion = false;
     fixture.homeWindowPolls = 0;
@@ -174,6 +185,7 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "library_search" && location.search === "?palette-ranking") return [];
     if (cmd === "remove_library") {
       state.library = state.library.filter(item => item.id !== args.id);
       return state;
@@ -351,7 +363,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1176,6 +1188,34 @@ try {
   await page.getByText("El checksum coincide.", {exact: true}).waitFor();
   assert.equal(await verifyCopy.evaluate(button => button === document.activeElement), true);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
+
+  await page.goto(base + "?palette-ranking");
+  await page.setViewportSize({width: 900, height: 620});
+  const searchTrigger = page.locator('[data-action="open-palette"]');
+  const palette = page.getByRole("dialog", {name: "Buscar en nabnab"});
+  const query = palette.getByRole("combobox");
+  await searchTrigger.focus();
+  await page.keyboard.press("Control+k");
+  await query.fill("seccion biblioteca");
+  await palette.getByRole("option", {name: "Biblioteca Sección"}).waitFor();
+  const title = await page.evaluate(() => fixture.paletteTitle);
+  await query.fill(title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+  await palette.getByRole("status").filter({hasText: "80 resultados"}).waitFor();
+  const exactMatch = palette.getByRole("option").first();
+  assert.equal(await exactMatch.locator("strong").textContent(), title);
+  assert.equal(await exactMatch.getAttribute("aria-selected"), "true");
+  assert.equal(await exactMatch.locator("strong").evaluate(label => Math.round(label.clientHeight / parseFloat(getComputedStyle(label).lineHeight))), 2);
+  await query.press("ArrowDown");
+  assert.equal(await palette.getByRole("option").nth(1).getAttribute("aria-selected"), "true");
+  await query.press("ArrowUp");
+  assert.equal(await query.getAttribute("aria-activedescendant"), await exactMatch.getAttribute("id"));
+  await query.press("Escape");
+  await palette.waitFor({state: "hidden"});
+  assert.equal(await searchTrigger.evaluate(trigger => trigger === document.activeElement), true);
+  await page.keyboard.press("Control+k");
+  await query.fill(title);
+  await query.press("Enter");
+  await page.locator(".inspector-body h2").filter({hasText: title}).waitFor();
 
   await page.goto(base + "?home-motion");
   await page.waitForFunction(() => homeFrames > 3 && fixture.homeWindowPolls > 0);

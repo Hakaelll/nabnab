@@ -66,29 +66,51 @@ export function createPalette(hooks: Hooks) {
       label: collection.name, context: t("Colección inteligente", "Smart collection"), glyph: "folder", run: () => hooks.collection(`smart:${collection.id}`) });
     for (const source of snapshot.sources ?? []) actions.push({ id: `source:${source.id}`, kind: t("Fuente", "Source"),
       label: source.name, context: source.url, glyph: "link", run: () => hooks.source(source.id) });
-    const found = actions.filter(result => matches(`${result.label} ${result.context}`)).slice(0, query ? 80 : 12);
+    const fileKind = t("Archivo", "File");
+    const fileResult = (file: Snapshot["library"][number]): Result => ({
+      id: `file:${file.id}`, kind: fileKind, label: file.name,
+      context: file.missing ? t("No disponible en disco", "Unavailable on disk") : file.path,
+      glyph: file.kind === "audio" || file.kind === "video" || file.kind === "image" ? file.kind : "file",
+      run: () => hooks.inspect(file.id),
+    });
+    if (!query) {
+      const shortcuts = actions.slice(0, 12);
+      return [...shortcuts, ...snapshot.library.slice(0, 16 - shortcuts.length).map(fileResult)];
+    }
+
+    const limit = 80;
+    const ranked: Result[][] = [[], [], [], []];
+    let matched = 0;
+    const rank = (label: string) => {
+      const normalized = searchKey(label);
+      return normalized === needle ? 3 : normalized.startsWith(needle) ? 2 : words.every(word => normalized.includes(word)) ? 1 : 0;
+    };
+    const add = (result: Result, priority: number) => {
+      if (ranked[priority].length >= limit) return;
+      ranked[priority].push(result);
+      matched++;
+    };
+    for (const result of actions) {
+      if (matches(`${result.label} ${result.kind} ${result.context}`)) add(result, rank(result.label));
+    }
     for (const file of snapshot.library) {
-      if (found.length >= (query ? 80 : 16)) break;
-      if (!query || matches(metadataText(file))) found.push({ id: `file:${file.id}`, kind: t("Archivo", "File"),
-        label: file.name, context: file.missing ? t("No disponible en disco", "Unavailable on disk") : file.path,
-        glyph: file.kind === "audio" || file.kind === "video" || file.kind === "image" ? file.kind : "file",
-        run: () => hooks.inspect(file.id) });
-      if (!query) continue;
+      const priority = rank(file.name);
+      if (ranked[priority].length < limit && (priority > 0 || matches(`${fileKind} ${metadataText(file)}`))) {
+        add(fileResult(file), priority);
+      }
+      if (matched >= limit) continue;
       for (const track of detailsFor(file).tracks) {
         for (const [index, segment] of track.segments.entries()) {
-          if (found.length >= 80) break;
-          if (matches(segment.text)) found.push({ id: `cue:${file.id}:${track.id}:${index}`, kind: t("Subtítulo", "Subtitle"),
+          if (matched >= limit) break;
+          const priority = rank(segment.text);
+          if (priority > 0) add({ id: `cue:${file.id}:${track.id}:${index}`, kind: t("Subtítulo", "Subtitle"),
             label: segment.text, context: `${file.name} · ${durationLabel(segment.start)} · ${track.language}`,
-            glyph: "captions", run: () => hooks.inspect(file.id, segment.start) });
+            glyph: "captions", run: () => hooks.inspect(file.id, segment.start) }, priority);
         }
-        if (found.length >= 80) break;
+        if (matched >= limit) break;
       }
     }
-    const rank = (result: Result) => {
-      const label = searchKey(result.label);
-      return label === needle ? 3 : label.startsWith(needle) ? 2 : matches(label) ? 1 : 0;
-    };
-    return query ? found.sort((a, b) => rank(b) - rank(a)) : found;
+    return ranked.reverse().flat().slice(0, limit);
   }
 
   function select(index: number, scroll = true) {
@@ -198,7 +220,14 @@ export function createPalette(hooks: Hooks) {
     execute(rowIndex(event.target));
   });
   dialog.addEventListener("keydown", event => {
-    if (event.target !== input || event.isComposing) return;
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if (event.target !== input) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (results.length) select((selected + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
