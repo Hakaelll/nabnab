@@ -433,16 +433,18 @@ function renderDownloads(container: HTMLElement): void {
     container.querySelectorAll<HTMLElement>("[data-job-thumbnail]"),
     element => [element.dataset.jobThumbnail, element],
   ));
-  const template = document.createElement("template");
-  template.innerHTML = downloadsView(snapshot, downloads, t);
-  for (const next of template.content.querySelectorAll<HTMLElement>("[data-job-thumbnail]")) {
+  const range = document.createRange();
+  range.selectNodeContents(container);
+  // Keep existing images in the live document. Template contents use a separate document.
+  const content = range.createContextualFragment(downloadsView(snapshot, downloads, t));
+  for (const next of content.querySelectorAll<HTMLElement>("[data-job-thumbnail]")) {
     const previous = thumbnails.get(next.dataset.jobThumbnail);
     if (!previous || previous.dataset.thumbnailId !== next.dataset.thumbnailId) continue;
     const sameSource = next.dataset.thumbnailId
       || previous.querySelector("img")?.getAttribute("src") === next.querySelector("img")?.getAttribute("src");
     if (sameSource) next.replaceWith(previous);
   }
-  container.replaceChildren(template.content);
+  container.replaceChildren(content);
 }
 
 function renderCurrent(): void {

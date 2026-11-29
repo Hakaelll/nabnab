@@ -126,7 +126,11 @@ try {
   await page.locator('button[data-page="downloads"]').click();
   const thumb = page.locator('[data-job-thumbnail="saved"] img');
   await thumb.waitFor();
-  await thumb.evaluate(image => { window.savedThumbnail = image; });
+  await thumb.evaluate(image => {
+    window.savedThumbnail = image;
+    window.thumbnailReloads = 0;
+    image.addEventListener("load", () => { window.thumbnailReloads++; });
+  });
   const row = page.locator('.job-row');
   await row.locator('[data-select-job]').check();
   assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
@@ -139,6 +143,7 @@ try {
   await row.getByText("Updated clip", {exact: true}).waitFor();
   assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail").length), 1);
+  assert.equal(await page.evaluate(() => window.thumbnailReloads), 0);
 
   await load();
   await page.setViewportSize({ width: 900, height: 620 });
