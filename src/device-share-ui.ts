@@ -1,6 +1,6 @@
 import "./device-share.css";
 import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
-import { bytesLabel, errorLabel } from "./presentation";
+import { bytesLabel } from "./presentation";
 import { icon, option } from "./views-common";
 
 type Mode = "files" | "link" | "text";
@@ -51,6 +51,11 @@ export function createDeviceShare(hooks: Hooks) {
   function discard() {
     if (preview) void hooks.command("device_share_discard", { token: preview.token }).catch(() => {});
     preview = null;
+  }
+
+  function updateDevices(next: Status) {
+    status = next;
+    if (!next.devices.some(device => device.id === deviceId)) deviceId = "";
   }
 
   function textField() {
@@ -157,8 +162,23 @@ export function createDeviceShare(hooks: Hooks) {
     try { await work(revision); }
     catch (cause) {
       if (revision === generation) {
-        error = errorLabel(cause);
-        if (mode === "files" && kind !== "discover") await hooks.refreshLibrary().catch(() => {});
+        error = typeof cause === "string" ? cause : cause instanceof Error ? cause.message
+          : t("No se pudo completar el envío.", "Could not complete the share.");
+        if (kind !== "discover") {
+          const [devices] = await Promise.all([
+            hooks.command<Status>("device_share_status").catch(() => null),
+            mode === "files" ? hooks.refreshLibrary().catch(() => {}) : undefined,
+          ]);
+          if (revision === generation && devices) {
+            const previousDevice = deviceId;
+            updateDevices(devices);
+            if (devices.state === "ready" && previousDevice && !deviceId) {
+              error = t("El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse.", "The device is no longer reachable. Refresh the list after it reconnects.");
+            } else if (devices.state !== "ready") {
+              error = t("KDE Connect no está disponible. Revisa la conexión antes de preparar otro envío.", "KDE Connect is unavailable. Check the connection before preparing another share.");
+            }
+          }
+        }
       }
     }
     finally { if (revision === generation) { busy = null; draw(); } }
@@ -175,9 +195,8 @@ export function createDeviceShare(hooks: Hooks) {
           : null,
       ]);
       if (revision !== generation) return;
-      status = next;
+      updateDevices(next);
       sourceUrl = suggested;
-      if (!next.devices.some(device => device.id === deviceId)) deviceId = "";
     });
   }
 

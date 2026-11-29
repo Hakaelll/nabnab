@@ -171,10 +171,13 @@ const fixture = `
     }
     if (cmd === "queue_translation_export") return [];
     if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
-      devices: [{id: "paired-phone", name: "Test phone"}]};
-    if (cmd === "device_share_prepare") return {token: "reviewed", device: {id: "paired-phone", name: "Test phone"},
+      devices: fixture.phoneOffline ? [] : [{id: "paired-phone", name: "Test phone"}]};
+    if (cmd === "device_share_prepare") return {token: "reviewed-" + fixture.calls.filter(call => call.cmd === cmd).length, device: {id: "paired-phone", name: "Test phone"},
       entries: [{name: "clip.mp4", bytes: 4096}], total: 4096};
-    if (cmd === "device_share_send") return new Promise(resolve => { fixture.finishShare = resolve; });
+    if (cmd === "device_share_send") return new Promise((resolve, reject) => {
+      fixture.finishShare = resolve;
+      fixture.failShare = reject;
+    });
     if (cmd === "optional_components" && location.search === "?upscale") {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
@@ -560,6 +563,23 @@ try {
   await page.locator("#share-review").click();
   await page.locator("#share-send").click();
   const share = page.getByRole("dialog", {name: "Enviar a dispositivo"});
+  await page.waitForFunction(() => typeof fixture.failShare === "function");
+  await page.evaluate(() => {
+    fixture.phoneOffline = true;
+    fixture.failShare("The paired device is no longer reachable. Review the selection again.");
+  });
+  const shareAlert = share.getByRole("alert");
+  await shareAlert.filter({hasText: "El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse."}).waitFor();
+  assert.equal(await page.locator("#share-device").isDisabled(), true);
+  assert.equal(await page.locator("#share-review").isDisabled(), true);
+  await share.getByText("clip.mp4", {exact: true}).waitFor();
+  assert.equal(await shareAlert.evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send").length), 1);
+  await page.evaluate(() => { fixture.phoneOffline = false; });
+  await page.locator("#share-refresh").click();
+  await page.locator("#share-device").selectOption("paired-phone");
+  await page.locator("#share-review").click();
+  await page.locator("#share-send").click();
   await share.getByRole("status").getByText("Esperando respuesta de KDE Connect…").waitFor();
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.equal(await page.locator("#share-send").isDisabled(), true);
@@ -572,7 +592,7 @@ try {
   await share.getByText("Test phone", {exact: true}).waitFor();
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
-    [{cmd: "device_share_send", args: {token: "reviewed"}}]);
+    [{cmd: "device_share_send", args: {token: "reviewed-1"}}, {cmd: "device_share_send", args: {token: "reviewed-2"}}]);
 
   await load();
   await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2}; });

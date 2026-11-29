@@ -6,6 +6,8 @@ Nabnab usa una instalación existente de KDE Connect para Windows. Empareja el t
 2. Elige un dispositivo emparejado y accesible. Pulsa **Revisar envío** para ver el contenido y el total de bytes. Los archivos se leen desde sus ubicaciones en Biblioteca. Para empaquetar una selección, pulsa **Preparar ZIP de la selección** y revisa su contenido antes de crearlo. Las notas, los metadatos opcionales y el OCR vienen desmarcados. Cuando termine la exportación, **Revisar envío del ZIP** aparece en Colección portátil con el nombre y tamaño reales del archivo. También puedes abrir el trabajo en Descargas.
 3. Confirma el envío. Si un archivo cambia o el dispositivo deja de estar accesible durante la revisión, vuelve a comprobar la selección. Cada revisión permite una sola confirmación y caduca tras cinco minutos.
 
+Si el dispositivo ya no está accesible al confirmar la revisión, nabnab vuelve a consultar los dispositivos y conserva lo que habías elegido enviar. Cuando el dispositivo vuelva a estar accesible, pulsa **Actualizar dispositivos** y prepara una revisión nueva.
+
 Si un archivo de la selección falta en el disco, aparece por separado como no disponible. Pulsa **Quitar del envío** para revisar o empaquetar los archivos restantes. La entrada del archivo ausente sigue en Biblioteca.
 
 ![Selección con un archivo disponible y otro ausente](device-share-missing.png)
