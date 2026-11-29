@@ -22,7 +22,6 @@ import {createAudioPlayer} from "./audio-player";
 import type { WheelAction } from "./track-wheel";
 import {isPlayable} from "./playback-preferences";
 import {createAudioLibrary} from "./audio-library-ui";
-import {createPersonalArchives} from "./personal-archives-ui";
 import {createAdvancedFilesController} from "./advanced-files-ui";
 import {createPalettes,palettesPanel} from "./palettes-ui";
 import {createMediaEdits,mediaEditsPanel} from "./media-edits-ui";
@@ -216,21 +215,50 @@ const audioLibrary=createAudioLibrary({
   inspect: id => { librarySection = "files"; library.detailId = id; navigate("library"); },
   importMedia: () => { void importMedia(false).catch(showError); },
 });
-const personalArchives=createPersonalArchives({
-  command, render: renderCurrent, notify, t,
-  prepareLinks: async links => { navigate("home"); await batches.prepare(links.join("\n")); },
-  openPlaylist: (preview, record) => {
-    librarySection = "audio";
-    navigate("library");
-    audioLibrary.openArchivePlaylist(preview, () => {
-      librarySection = "archives";
-      navigate("library");
-      const action = document.querySelector<HTMLElement>(`[data-action="archive-match"][data-id="${CSS.escape(record)}"]`);
-      (action ?? document.getElementById("archive-title"))?.focus();
-    });
-  },
-  returnToHeading: () => { required("#main").scrollTop = 0; document.getElementById("archive-title")?.focus({ preventScroll: true }); },
-});
+let personalArchives: ReturnType<typeof import("./personal-archives-ui").createPersonalArchives> | undefined;
+let archiveModuleFailed = false;
+
+function showingPersonalArchives() {
+  return page === "library" && librarySection === "archives";
+}
+
+async function loadPersonalArchives() {
+  if (!personalArchives) {
+    try {
+      const { createPersonalArchives } = await import("./personal-archives-ui");
+      if (!showingPersonalArchives()) return;
+      personalArchives ??= createPersonalArchives({
+        command, render: renderCurrent, notify, t,
+        prepareLinks: async links => { navigate("home"); await batches.prepare(links.join("\n")); },
+        openPlaylist: (preview, record) => {
+          librarySection = "audio";
+          navigate("library");
+          audioLibrary.openArchivePlaylist(preview, () => {
+            librarySection = "archives";
+            navigate("library");
+            const action = document.querySelector<HTMLElement>(`[data-action="archive-match"][data-id="${CSS.escape(record)}"]`);
+            (action ?? document.getElementById("archive-title"))?.focus();
+          });
+        },
+        returnToHeading: () => { required("#main").scrollTop = 0; document.getElementById("archive-title")?.focus({ preventScroll: true }); },
+      });
+      archiveModuleFailed = false;
+    } catch (error) {
+      archiveModuleFailed = true;
+      if (showingPersonalArchives()) renderCurrent();
+      throw error;
+    }
+  }
+  await personalArchives.load();
+}
+
+function renderPersonalArchives(): string {
+  if (personalArchives) return personalArchives.render();
+  const message = archiveModuleFailed
+    ? t("No se pudo abrir Archivos personales. Vuelve a abrir nabnab.", "Could not open Personal archives. Reopen nabnab.")
+    : t("Cargando Archivos personales…", "Loading Personal archives…");
+  return `<h1>${t("Archivos personales", "Personal archives")}</h1><p class="field-note" role="status">${message}</p>`;
+}
 const organization=createOrganizationController({command,snapshot:()=>snapshot,refresh,render:renderCurrent,t});
 
 function required<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -554,7 +582,7 @@ function renderCurrent(): void {
     if(page==='library'){
       const container=required('#page-content');
       const navigation=`<nav class="library-navigation filter-tabs" aria-label="${t('Vistas de Biblioteca','Library views')}">${[['files',t('Archivos','Files')],['audio',t('Audio','Audio')],['collections',t('Colecciones','Collections')],['sources',t('Fuentes','Sources')],['later',t('Para después','For later')],['references',t('Referencias','References')],['archives',t('Archivos personales','Personal archives')]].map(([section,label])=>`<button data-action="library-section" data-section="${section}" aria-current="${librarySection===section?'page':'false'}">${label}</button>`).join('')}</nav>`;
-      if(librarySection!=='files')container.innerHTML=librarySection==='sources'?sources.render():librarySection==='later'?batches.renderLater():librarySection==='references'?personalServers.renderReferences():librarySection==='audio'?audioLibrary.render():librarySection==='archives'?personalArchives.render():libraryFeatures.collectionsView();
+      if(librarySection!=='files')container.innerHTML=librarySection==='sources'?sources.render():librarySection==='later'?batches.renderLater():librarySection==='references'?personalServers.renderReferences():librarySection==='audio'?audioLibrary.render():librarySection==='archives'?renderPersonalArchives():libraryFeatures.collectionsView();
       container.insertAdjacentHTML('afterbegin',navigation);
     }
     if(page==='settings'&&(preferences.section==='formats'||preferences.section==='organization'))required('.settings-content').innerHTML=`<h2 id="settings-title">${preferences.section==='formats'?t('Ajustes reutilizables','Reusable presets'):t('Organización','Organization')}</h2>${preferences.section==='formats'?batches.renderPresets():organization.render()}`;
@@ -721,7 +749,7 @@ function navigate(next: Page): void {
   if(next!=='downloads')courseDownloadOrigin=null;
   if(next!=='tools'){voice.deactivate();stemsTool.leave();}
   else if(localToolModule!=='stems')stemsTool.leave();
-  if(next!=='library'||librarySection!=='archives')personalArchives.leave();
+  if(next!=='library'||librarySection!=='archives')personalArchives?.leave();
   const changed=page!==next;cancelSurfaceMotion();
   if(page==='tools'){try{tools.options=readToolOptions();}catch{/* Keep the last valid options while a draft is incomplete. */}}
   if(next==='tools'&&(localToolModule!=='media'||tools.ids.size)){showToolCatalog=false;toolCategory="";}
@@ -731,7 +759,7 @@ function navigate(next: Page): void {
   if(next==='tools')void loadLocalTool().catch(showError);
   if(changed)enterSurface(required(next==='home'?'#home-content':'#page-content'));
   if(next==='settings')void loadSettingsSection().catch(showError);
-  if(next==='library'&&librarySection==='archives')void personalArchives.load();
+  if(showingPersonalArchives())void loadPersonalArchives().catch(showError);
   if(changed&&next==='library')void refreshLibraryFiles().catch(showError);
 }
 function showPlatformsCatalog():void{
@@ -1019,13 +1047,13 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   if(await automation.click(action,button)||await screenCapture.click(action,button)||await voice.click(action,button))return;
   if(await imageAssets.click(action,button)||await stickerTool.click(action)||await upscaleTool.click(action,event)||await backgroundTool.click(action)||await stemsTool.click(action,button)||await translationTool.click(action,button)||await fileOrganization.click(action,button)||await portable.click(action,button))return;
   if(await articles.click(action,button)||await ocr.click(action,button)||await documentEdits.click(action))return;
-  if(audioPlayer.click(action,button)||await audioLibrary.click(action,button)||await personalArchives.click(action,button))return;
+  if(audioPlayer.click(action,button)||await audioLibrary.click(action,button)||await personalArchives?.click(action,button))return;
   if(await personalServers.handleClick(action,button)||await fileSources.handleClick(action,button))return;
   if(await palettes.click(action)||await advancedFiles.handleClick(action)||await mediaEdits.click(action,button)||await sourceExports.handleClick(action)||await galleryExports.click(action)||await documents.click(action,button)||await telegram.handleClick(action)||await courses.handleClick(action,button)||await transcriptionManager.click(action,button)||await torrents.handleClick(action)||await platforms.handleClick(action,button)||await batches.handleClick(action,button)||await sources.handleClick(action,button)||await organization.handleClick(action,button)||await libraryFeatures.handleClick(button))return;
   switch(action){
     case 'open-library-collection':librarySection='files';library.collection=button.dataset.collection??'';library.offset=0;renderCurrent();break;
     case 'job-next':case 'job-up':case 'job-down':{const job=snapshot.jobs.find(j=>j.id===id);if(job)applySnapshot(await command<Snapshot>('configure_jobs',{ids:[id],priority:job.priority??'normal',schedule:job.schedule??{kind:'immediate'},orderAction:action.slice(4)}));break;}
-    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives.leave();if(section!==librarySection)arxivReaderId=null;librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await personalArchives.load();}break;}
+    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives?.leave();if(section!==librarySection)arxivReaderId=null;librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await loadPersonalArchives();}break;}
     case 'prepare-single':await batches.prepare(home.input,quickPreset||null);break;
     case 'save-single-later':await batches.prepare(home.input,quickPreset||null,true);break;
     case 'dismiss-message':notify("");break;
@@ -1289,7 +1317,7 @@ document.addEventListener('input',event=>{
   if(event.target instanceof HTMLElement&&event.target.id==='background-query'&&backgroundTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&['stems-query','stems-start','stems-position','stems-window'].includes(event.target.id)&&stemsTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&translationTool.input(event.target))return;
-  if(event.target instanceof HTMLElement&&personalArchives.input(event.target))return;
+  if(event.target instanceof HTMLElement&&personalArchives?.input(event.target))return;
   if(event.target instanceof HTMLElement&&(automation.change(event.target)||screenCapture.change(event.target)||voice.change(event.target)||imageAssets.input(event.target)||fileOrganization.input(event.target)||(event.target.id==='portable-query'&&portable.change(event.target))||audioPlayer.input(event.target)||audioLibrary.input(event.target)||personalServers.handleInput(event.target)||fileSources.handleInput(event.target)||advancedFiles.handleInput(event.target)||sourceExports.handleInput(event.target)||live.input(event.target)||telegram.handleInput(event.target)||courses.handleInput(event.target)||torrents.handleInput(event.target)||platforms.handleInput(event.target)||batches.handleInput(event.target)||sources.handleInput(event.target)||libraryFeatures.handleInput(event.target)))return;
   const target=event.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
   if(target.id==='url')updateSourceInput(target.value,false);
@@ -1305,7 +1333,7 @@ document.addEventListener('change',event=>{
   if(target instanceof HTMLElement&&target.id!=='background-query'&&backgroundTool.input(target))return;
   if(target instanceof HTMLElement&&stemsTool.change(target))return;
   if(target instanceof HTMLElement&&(target.id.startsWith('dub-')||['translation-source','translation-pair','translation-format','translation-bilingual','translation-draft'].includes(target.id))){void translationTool.change(target).catch(showError);return;}
-  if(target instanceof HTMLElement&&target.closest('.personal-archives')){void personalArchives.change(target).catch(showError);return;}
+  if(target instanceof HTMLElement&&target.closest('.personal-archives')){void personalArchives?.change(target).catch(showError);return;}
   if((target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement)&&(articles.change(target)||ocr.change(target)))return;
   if(target instanceof HTMLSelectElement&&target.id==='library-content-filter'){const value=target.value||'all';if(isLibraryFilter(value)){library.filter=value;library.offset=0;renderCurrent();}return;}
   if(target instanceof HTMLElement&&(automation.change(target)||screenCapture.change(target)||voice.change(target)||imageAssets.change(target)||portable.change(target)||documentEdits.change(target)))return;
@@ -1337,7 +1365,7 @@ async function submitForm(form: HTMLFormElement): Promise<void> {
   if(await automation.submit(form)||await screenCapture.submit(form)||await voice.submit(form))return;
   if(await imageAssets.submit(form)||await stickerTool.submit(form)||await upscaleTool.submit(form)||await backgroundTool.submit(form)||await stemsTool.submit(form)||await translationTool.submit(form)||await fileOrganization.submit(form)||await portable.submit(form))return;
   if(await articles.submit(form)||await ocr.submit(form)||await documentEdits.submit(form))return;
-  if(await audioLibrary.submit(form)||await personalArchives.submit(form))return;
+  if(await audioLibrary.submit(form)||await personalArchives?.submit(form))return;
   if(await personalServers.handleSubmit(form)||await fileSources.handleSubmit(form))return;
   if(await sources.handleSubmit(form)||await organization.handleSubmit(form)||await libraryFeatures.handleSubmit(form))return;
   if(await palettes.submit(form)||await advancedFiles.handleSubmit(form)||await mediaEdits.submit(form)||await captionEditor.submit(form)||await sourceExports.handleSubmit(form)||await documents.submit(form)||await live.submit(form)||await telegram.handleSubmit(form)||await courses.handleSubmit(form)||await torrents.handleSubmit(form)||await platforms.handleSubmit(form))return;
@@ -1363,7 +1391,7 @@ document.addEventListener('keydown',event=>{
   if(audioPlayer.isExpanded()||audioPlayer.isDetached())return;
   if(event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'){event.preventDefault();palette.open();return;}
   if(event.key==='Escape'&&document.querySelector('dialog[open]:not(#detail-dialog)'))return;
-  if(personalArchives.key(event)){event.preventDefault();return;}
+  if(personalArchives?.key(event)){event.preventDefault();return;}
   if(event.target instanceof HTMLTextAreaElement&&event.target.id==='url'&&event.key==='Enter'&&!event.shiftKey){event.preventDefault();void inspect().catch(showError);return;}
   if(event.key==='Escape'&&!required<HTMLDialogElement>('#detail-dialog').open){closeInspector();return;}
   if(!desktop||!event.ctrlKey||event.altKey||event.shiftKey)return;

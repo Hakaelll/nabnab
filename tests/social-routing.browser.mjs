@@ -1120,8 +1120,30 @@ try {
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").map(call => call.args.id)), ["clip"]);
 
   await page.goto(base + "?archive-playlist");
+  const archiveAsset = url => new URL(url).pathname.endsWith("/personal-archives-ui.ts");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(entry => new URL(entry.name).pathname.endsWith("/personal-archives-ui.ts"))), false);
   await page.locator('button[data-page="library"]').click();
-  await page.locator('[data-action="library-section"][data-section="archives"]').click();
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_list")), false);
+  const archiveTab = page.locator('[data-action="library-section"][data-section="archives"]');
+  let releaseModule;
+  const heldModule = new Promise(resolve => { releaseModule = resolve; });
+  const delayArchiveModule = async route => { await heldModule; await route.continue(); };
+  await page.route(archiveAsset, delayArchiveModule);
+  try {
+    const requested = page.waitForRequest(request => archiveAsset(request.url()));
+    await archiveTab.click();
+    const moduleUrl = (await requested).url();
+    await page.getByRole("status").getByText("Cargando Archivos personales…", { exact: true }).waitFor();
+    await page.locator('[data-action="library-section"][data-section="files"]').click();
+    releaseModule();
+    await page.evaluate(url => import(url).then(() => {}), moduleUrl);
+    assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_list")), false);
+  } finally {
+    releaseModule();
+    await page.unroute(archiveAsset, delayArchiveModule);
+  }
+  await archiveTab.click();
   await page.locator('[data-action="archive-open"][data-id="spotify"]').click();
   await page.locator('[data-action="archive-category"][data-id="playlists"]').click();
   const archivePlaylist = page.locator('[data-action="archive-match"][data-id="evening"]');
