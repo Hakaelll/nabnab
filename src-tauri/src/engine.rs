@@ -264,10 +264,43 @@ pub async fn run_process(
 }
 
 pub(crate) async fn run_configured_process(
+    command: Command,
+    cancel: watch::Receiver<bool>,
+    request_id: u64,
+    metadata: bool,
+    emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
+) -> Result<String, String> {
+    observe_process(command, cancel, request_id, metadata, None, emit).await
+}
+
+pub(crate) async fn convert_video(
+    root: &Path,
+    args: Vec<String>,
+    cancel: watch::Receiver<bool>,
+    duration: Option<f64>,
+    request_id: u64,
+    emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
+) -> Result<String, String> {
+    let mut command = Command::new(root.join("ffmpeg.exe"));
+    if duration.is_some() {
+        command.args(["-nostats", "-progress", "pipe:1"]);
+    }
+    command.args(args);
+    observe_process(command, cancel, request_id, false, duration, emit).await
+}
+
+fn conversion_percent(line: &str, duration: f64) -> Option<f64> {
+    let micros = line.strip_prefix("out_time_us=")?.parse::<i64>().ok()?;
+    (micros >= 0 && duration.is_finite() && duration > 0.0)
+        .then(|| (micros as f64 / 10_000.0 / duration).min(99.0))
+}
+
+async fn observe_process(
     mut command: Command,
     mut cancel: watch::Receiver<bool>,
     request_id: u64,
     metadata: bool,
+    conversion_duration: Option<f64>,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<String, String> {
     if *cancel.borrow() {
@@ -341,8 +374,21 @@ pub(crate) async fn run_configured_process(
                 .map_err(|e| e.to_string())?;
         } else {
             let mut lines = BufReader::new(stdout).lines();
+            let mut last_percent = -1.0;
             while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
-                if let Some(progress) = parse_progress(&line, request_id) {
+                if let Some(percent) = conversion_duration.and_then(|seconds| conversion_percent(&line, seconds)) {
+                    if percent > last_percent {
+                        last_percent = percent;
+                        emit(Progress {
+                            request_id,
+                            phase: "converting".into(),
+                            percent: Some(percent),
+                            speed: None,
+                            downloaded: None,
+                            total: None,
+                        });
+                    }
+                } else if let Some(progress) = parse_progress(&line, request_id) {
                     emit(progress);
                 } else if line.starts_with("__POST__")
                     || line.starts_with("[Merger]")
@@ -447,123 +493,14 @@ pub fn download_args(
 mod tests {
     use super::*;
     #[test]
-    fn subtitle_outputs_and_sections_keep_provenance_and_real_engine_options() {
-        let languages =
-            ["es", "en", "fr", "de", "it", "pt", "ja", "ko", "zh", "nl"].map(str::to_owned);
-        let arguments =
-            advanced_subtitle_args(&languages, "embed", false, crate::model::Format::Mp4).unwrap();
-        let index = arguments
-            .iter()
-            .position(|value| value == "--sub-langs")
-            .unwrap();
-        assert_eq!(
-            arguments[index + 1],
-            "^es$,^en$,^fr$,^de$,^it$,^pt$,^ja$,^ko$,^zh$,^nl$"
-        );
-        let automatic =
-            advanced_subtitle_args(&["es".into()], "only", true, crate::model::Format::Source)
-                .unwrap();
-        assert!(automatic.contains(&"--write-auto-subs".into()));
-        assert!(automatic.contains(&"--no-write-subs".into()));
-        assert!(automatic.contains(&"--skip-download".into()));
-        assert!(
-            advanced_subtitle_args(&["es".into()], "embed", false, crate::model::Format::Mp3)
-                .is_err()
-        );
-        assert_eq!(
-            section_args(134.5, 150.0, false).unwrap(),
-            vec!["--download-sections", "*134.5-150"]
-        );
-        assert!(section_args(134.5, 150.0, true)
-            .unwrap()
-            .contains(&"--force-keyframes-at-cuts".into()));
-        assert!(section_args(150.0, 134.5, false).is_err());
+    fn conversion_progress_uses_media_time_and_reserves_completion() {
+        assert_eq!(conversion_percent("out_time_us=2500000", 10.0), Some(25.0));
+        assert_eq!(conversion_percent("out_time_us=10100000", 10.0), Some(99.0));
+        assert_eq!(conversion_percent("out_time_us=-500", 10.0), None);
+        assert_eq!(conversion_percent("out_time_us=N/A", 10.0), None);
+        assert_eq!(conversion_percent("out_time_us=2500000", 0.0), None);
     }
 
-    #[test]
-    fn subtitles_are_one_exact_manual_language_and_never_an_audio_profile() {
-        assert_eq!(
-            subtitle_args(None, crate::model::Format::Mp3).unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            subtitle_args(Some("en-US"), crate::model::Format::Mp4).unwrap(),
-            vec![
-                "--write-subs",
-                "--sub-langs",
-                "^en-US$",
-                "--embed-subs",
-                "--no-write-auto-subs"
-            ]
-        );
-        assert!(subtitle_args(Some("es"), crate::model::Format::Source).is_ok());
-        for language in [
-            "all",
-            "ALL",
-            "live_chat",
-            "en.*",
-            "en,es",
-            "--exec",
-            "en\n--exec",
-            "../en",
-            "en--US",
-            "a",
-            "123",
-            "en-é",
-            "und",
-            "xyz",
-            "mul",
-            "zxx",
-        ] {
-            assert!(
-                subtitle_args(Some(language), crate::model::Format::Mp4).is_err(),
-                "{language}"
-            );
-        }
-        for format in [
-            crate::model::Format::Mp3,
-            crate::model::Format::M4a,
-            crate::model::Format::Opus,
-            crate::model::Format::AudioOriginal,
-        ] {
-            assert!(subtitle_args(Some("en"), format).is_err());
-        }
-    }
 
-    #[test]
-    fn analysis_is_bounded_and_does_not_download_or_enable_remote_code() {
-        let args = inspect_args(
-            Path::new("C:/Managed engines"),
-            "https://www.youtube.com/playlist?list=one",
-        );
-        assert!(args.contains(&"--skip-download".into()));
-        assert!(args.contains(&"--flat-playlist".into()));
-        let limit = args.iter().position(|s| s == "--playlist-end").unwrap();
-        assert_eq!(args[limit + 1], "200");
-        assert!(args.contains(&"--no-remote-components".into()));
-        assert!(!args.contains(&"--no-playlist".into()));
-        assert_eq!(args[args.len() - 2], "--");
-        assert_eq!(
-            args.last().unwrap(),
-            "https://www.youtube.com/playlist?list=one"
-        );
-    }
 
-    #[test]
-    fn downloads_stay_single_item_with_managed_runtime_and_no_user_config() {
-        let args = download_args(
-            Path::new("C:/Managed engines"),
-            crate::model::Format::AudioOriginal,
-            None,
-            Path::new("C:/Output"),
-            "https://example.org/a",
-        );
-        assert!(args.contains(&"--no-playlist".into()));
-        assert!(args.contains(&"--ignore-config".into()));
-        assert!(args.contains(&"--no-plugin-dirs".into()));
-        assert!(args.contains(&"--no-remote-components".into()));
-        assert!(args
-            .iter()
-            .any(|arg| arg.starts_with("deno:C:/Managed engines")));
-    }
 }

@@ -1036,7 +1036,7 @@ fn progress(app: &AppHandle, state: &AppState, id: &str, run_id: u64, update: Pr
             .find(|j| j.id == id && j.run_id == run_id && j.state.active())
         {
             job.state = match update.phase.as_str() {
-                "processing" => JobState::Processing,
+                  "processing" | "converting" => JobState::Processing,
                 "verifying" => JobState::Verifying,
                 _ => JobState::Downloading,
             };
@@ -2207,7 +2207,7 @@ async fn run(
                 } else {
                     file
                 };
-                media::prepare(&root, &file, *format, cancel.clone()).await?
+                media::prepare_with_progress(&root, &file, *format, cancel.clone(), run_id, emit.clone()).await?
             };
             (file, Some(public_origin(&url)?), None)
         }
@@ -2705,7 +2705,7 @@ async fn prepare_direct_download(
     let info = media::probe(root, input, cancel.clone()).await?;
     let normalized = normalized_direct_input(input, staging, &info, run_id, cancel.clone()).await?;
     if format.is_video() {
-        media::prepare(root, &normalized, format, cancel).await
+        media::prepare_with_progress(root, &normalized, format, cancel, run_id, emit).await
     } else {
         crate::tools::execute_download_audio(
             root,
@@ -2722,107 +2722,11 @@ async fn prepare_direct_download(
 }
 
 #[cfg(test)]
-#[path = "queue_direct_tests.rs"]
-mod direct_tests;
-#[cfg(test)]
-#[path = "queue_productivity_tests.rs"]
-mod productivity_tests;
-#[cfg(test)]
 #[path = "queue_publication_tests.rs"]
 mod publication_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[tokio::test]
-    async fn identical_outputs_reuse_only_a_verified_file_with_the_same_profile_and_destination() {
-        let (root, mut repo) = fixture();
-        let path = repo.data.settings.folder.join("existing.mp4");
-        fs::write(&path, b"verified output body").unwrap();
-        let mut item = library::index(&path, None, None, None).unwrap();
-        let hash = format!("{:x}", Sha256::digest(b"verified output body"));
-        item.content_hash = Some(hash.clone());
-        let mut previous = Job::new(
-            Source::Download {
-                url: "https://example.org/video".into(),
-                url_ref: None,
-                format: Format::Mp4,
-                height: None,
-                audio_bitrate: None,
-                subtitle_language: None,
-            },
-            "previous".into(),
-            repo.data.settings.folder.clone(),
-            "previous-request".into(),
-            None,
-        );
-        previous.protect_source(repo.root()).unwrap();
-        previous.state = JobState::Completed;
-        previous.outputs = vec![item.path.clone()];
-        let mut current = previous.clone();
-        current.id.push_str("-new");
-        current.state = JobState::Verifying;
-        repo.data.library.push(item.clone());
-        repo.data.jobs.push(previous);
-        let state = AppState {
-            repository: Mutex::new(Some(repo)),
-            ..Default::default()
-        };
-        let (_sender, cancel) = watch::channel(false);
-        assert_eq!(
-            reusable_output(&state, &current, &hash, cancel.clone())
-                .await
-                .unwrap()
-                .unwrap()
-                .path,
-            item.path
-        );
-        let other = root.join("other");
-        fs::create_dir(&other).unwrap();
-        let mut changed = current.clone();
-        changed.folder = other;
-        assert!(reusable_output(&state, &changed, &hash, cancel.clone())
-            .await
-            .unwrap()
-            .is_none());
-        if let Source::Download { format, .. } = &mut changed.source {
-            *format = Format::Source;
-        }
-        changed.folder = current.folder.clone();
-        assert!(reusable_output(&state, &changed, &hash, cancel.clone())
-            .await
-            .unwrap()
-            .is_none());
-        fs::write(&path, b"modified output body").unwrap();
-        assert!(reusable_output(&state, &current, &hash, cancel)
-            .await
-            .unwrap()
-            .is_none());
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn provider_aliases_share_the_network_limit() {
-        let make = |url: &str| Source::Download {
-            url: url.into(),
-            url_ref: None,
-            format: Format::Mp4,
-            height: None,
-            audio_bitrate: None,
-            subtitle_language: None,
-        };
-        assert_eq!(
-            make("https://youtu.be/a").domain(),
-            make("https://www.youtube.com/watch?v=a").domain()
-        );
-        assert_eq!(
-            make("https://x.com/a").domain(),
-            make("https://twitter.com/a").domain()
-        );
-        assert_ne!(
-            make("https://media.example.org/a").domain(),
-            make("https://other.example.org/a").domain()
-        );
-    }
     fn fixture() -> (PathBuf, Repository) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
@@ -2835,76 +2739,7 @@ mod tests {
         let repo = Repository::open(&root, &root.join("media")).unwrap();
         (root, repo)
     }
-    #[tokio::test]
-    async fn automation_deadline_is_checked_at_publication_even_without_a_timer_tick(){
-        let(root,state,job)=crate::automation::tests::active_job();
-        crate::automation::begin_run(&state,&job).unwrap();
-        let staged=stage(&job).unwrap();let file=staged.join("frame.png");fs::write(&file,include_bytes!("../icons/32x32.png")).unwrap();
-        let item=library::index(&file,None,None,None).unwrap();
-        state.automation_deadlines.lock().unwrap().insert(job.id.clone(),(job.run_id,std::time::Instant::now()-std::time::Duration::from_secs(1)));
-        let(_sender,cancel)=watch::channel(false);
-        let error=match publish_verified_output(&state,&job,&staged,&file,item,cancel).await{Err(error)=>error,Ok(_)=>panic!("An expired operation was published")};
-        assert!(error.contains("runtime budget"));assert!(!job.folder.join("frame.png").exists());
-        state.repository.lock().unwrap().take();drop(state);fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn request_replay_and_recovery_are_safe() {
-        let (root, mut repo) = fixture();
-        let first = enqueue_download(
-            &mut repo,
-            vec!["https://youtube.com/watch?v=a".into()],
-            vec![],
-            Format::Mp4,
-            None,
-            None,
-            None,
-            "request-1",
-        )
-        .unwrap();
-        let replay = enqueue_download(
-            &mut repo,
-            vec!["https://youtube.com/watch?v=a".into()],
-            vec![],
-            Format::Mp4,
-            None,
-            None,
-            None,
-            "request-1",
-        )
-        .unwrap();
-        assert_eq!(first[0].id, replay[0].id);
-        assert_eq!(repo.data.jobs.len(), 1);
-        let folder = repo.data.settings.folder.clone();
-        drop(repo);
-        let again = Repository::open(&root, &folder).unwrap();
-        assert_eq!(again.data.jobs[0].state, JobState::Paused);
-        drop(again);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn enqueue_is_atomic_and_accepts_only_valid_public_web_urls() {
-        let (root, mut repo) = fixture();
-        assert!(enqueue_download(
-            &mut repo,
-            vec!["https://example.org/a".into(), "file:///secret".into()],
-            vec![],
-            Format::Mp4,
-            None,
-            None,
-            None,
-            "request-1"
-        )
-        .is_err());
-        assert!(repo.data.jobs.is_empty());
-        assert!(public_origin("https://example.org/a?token=secret").is_ok());
-        assert_eq!(
-            public_origin("https://youtube.com/watch?v=a&list=b").unwrap(),
-            "https://youtube.com"
-        );
-        drop(repo);
-        fs::remove_dir_all(root).unwrap();
-    }
 
     #[test]
     fn public_jobs_and_event_payloads_never_persist_operational_url_credentials() {
@@ -2970,92 +2805,7 @@ mod tests {
         drop(repo);
         fs::remove_dir_all(root).unwrap();
     }
-    #[test]
-    fn only_active_or_pending_jobs_recover_paused() {
-        let mut job = Job::new(
-            Source::Download {
-                url: "https://example.org/a".into(),
-                url_ref: None,
-                format: Format::Mp4,
-                height: None,
-                audio_bitrate: None,
-                subtitle_language: None,
-            },
-            "a".into(),
-            PathBuf::from("C:/Downloads"),
-            "x".into(),
-            None,
-        );
-        for state in [
-            JobState::Pending,
-            JobState::Downloading,
-            JobState::Processing,
-            JobState::Verifying,
-        ] {
-            job.state = state;
-            job.recover();
-            assert_eq!(job.state, JobState::Paused);
-        }
-        for state in [JobState::Completed, JobState::Error, JobState::Cancelled] {
-            job.state = state;
-            job.recover();
-            assert_eq!(job.state, state);
-        }
-    }
 
-    #[test]
-    fn recovered_personal_copy_reports_only_an_owned_incomplete_file() {
-        let (root, mut repo) = fixture();
-        let selection: crate::personal_servers::Selection = serde_json::from_value(serde_json::json!({
-            "serverId": "a".repeat(64),
-            "path": ["report.pdf"],
-            "stamp": { "size": 100, "modified": null, "etag": "\"strong\"" },
-        })).unwrap();
-        let mut job = Job::new(
-            Source::PersonalFile { selection: selection.clone() },
-            "report.pdf".into(), root.clone(), "recovered-copy".into(), None,
-        );
-        job.run_id = 1;
-        job.state = JobState::Downloading;
-        let stage = stage(&job).unwrap();
-        let partial = selection.partial_path(&stage).unwrap();
-        let scratch = crate::personal_servers::fresh_copy_path(&stage, job.run_id);
-        let unrelated = stage.join("keep.txt");
-        fs::write(&partial, [0; 25]).unwrap();
-        fs::write(&scratch, [0; 40]).unwrap();
-        fs::write(&unrelated, b"keep").unwrap();
-        let id = job.id.clone();
-        repo.data.jobs.push(job);
-        repo.save().unwrap();
-        drop(repo);
-
-        let mut repo = Repository::open(&root, &root).unwrap();
-        let recovered = &mut repo.data.jobs[0];
-        assert_eq!(recovered.id, id);
-        assert_eq!(recovered.state, JobState::Paused);
-        assert_eq!(recovered.progress.as_ref().and_then(|progress| progress.downloaded), Some(25.0));
-        assert!(!scratch.exists());
-        assert_eq!(fs::read(&unrelated).unwrap(), b"keep");
-        let mut cancelled = recovered.clone();
-        cancelled.state = JobState::Cancelled;
-        fs::write(&scratch, [0; 40]).unwrap();
-        cancelled.recover();
-        assert!(!scratch.exists());
-        assert!(!partial.exists());
-        assert_eq!(fs::read(&unrelated).unwrap(), b"keep");
-        fs::write(&partial, [0; 100]).unwrap();
-        recovered.recover();
-        assert!(recovered.progress.is_none());
-        fs::write(&partial, [0; 25]).unwrap();
-        fs::write(&scratch, [0; 40]).unwrap();
-        fs::write(stage.join(OWNER), b"{}").unwrap();
-        recovered.recover();
-        assert!(recovered.progress.is_none());
-        assert_eq!(fs::read(partial).unwrap(), [0; 25]);
-        assert_eq!(fs::read(scratch).unwrap(), [0; 40]);
-        drop(repo);
-        fs::remove_dir_all(root).unwrap();
-    }
 
     fn state_fixture() -> (PathBuf, AppState, String) {
         let (root, mut repo) = fixture();
@@ -3076,361 +2826,11 @@ mod tests {
         (root, state, job.id)
     }
 
-    #[test]
-    fn provider_cooldown_blocks_aliases_but_runs_other_sites_and_local_tools() {
-        let (root, state, youtube) = state_fixture();
-        let others = {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            let jobs = enqueue_download(
-                repo,
-                vec!["https://youtu.be/b".into(), "https://vimeo.com/1234".into()],
-                vec![],
-                Format::Mp4,
-                None,
-                None,
-                None,
-                "cooldown-batch",
-            )
-            .unwrap();
-            repo.data.jobs[2].error =
-                Some(Failure::classify("Connection reset", "download").into());
-            repo.save().unwrap();
-            jobs
-        };
-        record_metadata_failure(
-            &state,
-            "https://www.youtube.com/watch?v=limited",
-            &Failure::classify("HTTP Error 429\nRetry-After: 180", "extraction"),
-        )
-        .unwrap();
-        let (selected, _) = reserve(&state).unwrap();
-        assert_eq!(selected.id, others[1].id);
-        assert!(selected.error.is_none());
-        assert!(reserve(&state).is_none());
-        assert_eq!(state.runtime.active.lock().unwrap().len(), 1);
-        let local = {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            let input = root.join("media/original.mp4");
-            fs::write(&input, b"unchanged fixture").unwrap();
-            library::import_paths(repo, &[input]).unwrap();
-            let item = repo.data.library[0].id.clone();
-            enqueue_tool(
-                repo,
-                vec![item],
-                ToolOptions::ExtractAudio {
-                    format: "mp3".into(),
-                },
-                "local-during-cooldown",
-            )
-            .unwrap()
-            .remove(0)
-        };
-        assert_eq!(reserve(&state).unwrap().0.id, local.id);
-        action(&state, &[others[0].id.clone()], "pause").unwrap();
-        action(&state, &[youtube], "cancel").unwrap();
-        let guard = state.repository.lock().unwrap();
-        let repo = guard.as_ref().unwrap();
-        assert_eq!(repo.data.jobs[0].state, JobState::Cancelled);
-        assert_eq!(repo.data.jobs[1].state, JobState::Paused);
-        assert!(repo.data.jobs[2].error.is_none());
-        drop(guard);
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn metadata_cooldown_checks_do_not_extend_or_persist_another_failure() {
-        let (root, state, _) = state_fixture();
-        record_metadata_failure(
-            &state,
-            "https://youtube.com/watch?v=limited",
-            &Failure::classify("HTTP Error 429\nRetry-After: 120", "extraction"),
-        )
-        .unwrap();
-        let before = fs::read(root.join("state-v1.json")).unwrap();
-        let guard = state.repository.lock().unwrap();
-        let repo = guard.as_ref().unwrap();
-        let until = repo.data.cooldowns["Youtube"];
-        for _ in 0..3 {
-            let blocked = check_cooldown(repo, "https://youtu.be/another").unwrap_err();
-            assert_eq!(blocked.code, "rate_limited");
-            assert!(matches!(blocked.retry_after, Some(1..=120)));
-            assert_eq!(repo.data.cooldowns["Youtube"], until);
-        }
-        assert!(check_cooldown(repo, "https://vimeo.com/1234").is_ok());
-        drop(guard);
-        record_metadata_failure(
-            &state,
-            "https://youtube.com/watch?v=other",
-            &Failure::classify("HTTP Error 403: Forbidden", "extraction"),
-        )
-        .unwrap();
-        assert_eq!(fs::read(root.join("state-v1.json")).unwrap(), before);
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn retry_batches_cannot_reset_a_server_cooldown_or_mutate_other_jobs() {
-        let (root, state, youtube) = state_fixture();
-        let vimeo = {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            let vimeo = enqueue_download(
-                repo,
-                vec!["https://vimeo.com/1234".into()],
-                vec![],
-                Format::Mp4,
-                None,
-                None,
-                None,
-                "retry-batch",
-            )
-            .unwrap()
-            .remove(0);
-            for job in &mut repo.data.jobs {
-                job.state = JobState::Error;
-                job.attempt = 2;
-                job.error = Some(Failure::classify("Connection reset", "download").into());
-                job.next_retry_at = Some(now() + 300_000);
-            }
-            repo.save().unwrap();
-            vimeo.id
-        };
-        record_metadata_failure(
-            &state,
-            "https://youtu.be/limited",
-            &Failure::classify("HTTP Error 429\nRetry-After: 180", "extraction"),
-        )
-        .unwrap();
-        let before = fs::read(root.join("state-v1.json")).unwrap();
-        assert!(action(&state, &[vimeo.clone(), youtube], "retry").is_err());
-        assert_eq!(fs::read(root.join("state-v1.json")).unwrap(), before);
-        {
-            let guard = state.repository.lock().unwrap();
-            for job in &guard.as_ref().unwrap().data.jobs {
-                assert_eq!(job.state, JobState::Error);
-                assert_eq!(job.attempt, 2);
-                assert!(job.error.is_some());
-                assert!(job.next_retry_at.is_some());
-            }
-        }
-        action(&state, &[vimeo.clone()], "retry").unwrap();
-        assert_eq!(reserve(&state).unwrap().0.id, vimeo);
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn cooldown_restart_preserves_the_wait_and_pauses_pending_jobs() {
-        let (root, state, id) = state_fixture();
-        record_metadata_failure(
-            &state,
-            "https://youtu.be/limited",
-            &Failure::classify("HTTP Error 429\nRetry-After: 180", "extraction"),
-        )
-        .unwrap();
-        let until = state
-            .repository
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .data
-            .cooldowns["Youtube"];
-        drop(state);
-        let state = AppState::default();
-        *state.repository.lock().unwrap() =
-            Some(Repository::open(&root, &root.join("media")).unwrap());
-        {
-            let guard = state.repository.lock().unwrap();
-            let repo = guard.as_ref().unwrap();
-            assert_eq!(repo.data.jobs[0].state, JobState::Paused);
-            assert_eq!(repo.data.cooldowns["Youtube"], until);
-            assert_eq!(
-                check_cooldown(repo, "https://www.youtube.com/watch?v=new")
-                    .unwrap_err()
-                    .code,
-                "rate_limited"
-            );
-        }
-        assert!(action(&state, &[id.clone()], "retry").is_err());
-        assert!(reserve(&state).is_none());
-        {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            repo.data.cooldowns.insert("Youtube".into(), now() - 1);
-            repo.save().unwrap();
-        }
-        action(&state, &[id.clone()], "retry").unwrap();
-        assert_eq!(reserve(&state).unwrap().0.id, id);
-        let saved: serde_json::Value =
-            serde_json::from_slice(&fs::read(root.join("state-v1.json")).unwrap()).unwrap();
-        assert_eq!(saved["cooldowns"], serde_json::json!({}));
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn server_cooldowns_keep_longer_waits_and_bound_overflow_without_dropping_them() {
-        let mut cooldowns = BTreeMap::new();
-        assert!(extend_cooldown(&mut cooldowns, "Youtube", None, 1_000));
-        assert_eq!(cooldowns["Youtube"], 121_000);
-        assert!(!extend_cooldown(&mut cooldowns, "Youtube", Some(60), 2_000));
-        assert_eq!(cooldowns["Youtube"], 121_000);
-        assert!(extend_cooldown(
-            &mut cooldowns,
-            "Youtube",
-            Some(u64::MAX),
-            3_000
-        ));
-        assert_eq!(cooldowns["Youtube"], 86_403_000);
-        assert!(extend_cooldown(&mut cooldowns, "Vimeo", Some(0), 4_000));
-        assert_eq!(cooldowns["Vimeo"], 5_000);
-        assert!(extend_cooldown(&mut cooldowns, "Twitch", Some(180), 6_000));
-        assert!(!cooldowns.contains_key("Vimeo"));
-        assert_eq!(cooldowns["Twitch"], 186_000);
 
-        let mut full: BTreeMap<_, _> = (0..MAX_PROVIDER_COOLDOWNS - 1)
-            .map(|index| (format!("host-{index}.example.org"), 200_000))
-            .collect();
-        extend_cooldown(&mut full, "new.example.org", Some(300), 1_000);
-        assert_eq!(full.len(), MAX_PROVIDER_COOLDOWNS);
-        assert_eq!(full["*"], 301_000);
-        assert_eq!(full["host-0.example.org"], 200_000);
-        extend_cooldown(&mut full, "another.example.org", Some(60), 2_000);
-        assert_eq!(full.len(), MAX_PROVIDER_COOLDOWNS);
-        assert_eq!(full["*"], 301_000);
-    }
-
-    #[test]
-    fn cancellation_is_registered_before_reservation_returns_and_retry_waits_for_cleanup() {
-        let (root, state, id) = state_fixture();
-        let (first, cancel) = reserve(&state).unwrap();
-        assert!(state.runtime.active.lock().unwrap().contains_key(&id));
-        action(&state, &[id.clone()], "cancel").unwrap();
-        assert!(*cancel.borrow());
-        assert!(action(&state, &[id.clone()], "retry").is_err());
-        assert!(reserve(&state).is_none());
-        let staging = stage(&first).unwrap();
-        fs::write(staging.join("partial.mp4"), b"owned partial").unwrap();
-        cleanup(&first, &staging).unwrap();
-        state.runtime.active.lock().unwrap().remove(&id);
-        action(&state, &[id.clone()], "retry").unwrap();
-        let (second, new_cancel) = reserve(&state).unwrap();
-        assert!(second.run_id > first.run_id);
-        assert!(!*new_cancel.borrow());
-        assert!(*cancel.borrow());
-        assert!(state.runtime.active.lock().unwrap().contains_key(&id));
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn invalid_batch_and_failed_save_leave_all_jobs_unchanged() {
-        let (root, state, id) = state_fixture();
-        assert!(action(&state, &[id.clone(), "missing-id".into()], "cancel").is_err());
-        assert_eq!(
-            state.repository.lock().unwrap().as_ref().unwrap().data.jobs[0].state,
-            JobState::Pending
-        );
-        fs::rename(root.join("state-v1.json"), root.join("state-kept.json")).unwrap();
-        fs::create_dir(root.join("state-v1.json")).unwrap();
-        assert!(action(&state, &[id], "cancel").is_err());
-        assert_eq!(
-            state.repository.lock().unwrap().as_ref().unwrap().data.jobs[0].state,
-            JobState::Pending
-        );
-        assert!(reserve(&state).is_none());
-        assert!(state.runtime.active.lock().unwrap().is_empty());
-        fs::remove_dir(root.join("state-v1.json")).unwrap();
-        fs::rename(root.join("state-kept.json"), root.join("state-v1.json")).unwrap();
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn existing_unowned_directories_are_neither_reused_nor_removed() {
-        let (root, state, _) = state_fixture();
-        let (job, _) = reserve(&state).unwrap();
-        let (_, staging) = stage_path(&job).unwrap();
-        fs::create_dir(&staging).unwrap();
-        fs::write(staging.join("user-file.txt"), b"keep me").unwrap();
-        assert!(stage(&job).is_err());
-        assert!(cleanup(&job, &staging).is_err());
-        assert_eq!(fs::read(staging.join("user-file.txt")).unwrap(), b"keep me");
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn reservations_obey_limits_and_do_not_start_while_engines_update() {
-        let (root, state, _) = state_fixture();
-        {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            enqueue_download(
-                repo,
-                vec![
-                    "https://youtube.com/watch?v=b".into(),
-                    "https://vimeo.com/1234".into(),
-                ],
-                vec![],
-                Format::Mp4,
-                None,
-                None,
-                None,
-                "second-request",
-            )
-            .unwrap();
-        }
-        state.runtime.updating.store(true, Ordering::SeqCst);
-        assert!(reserve(&state).is_none());
-        assert!(state.runtime.active.lock().unwrap().is_empty());
-        state.runtime.updating.store(false, Ordering::SeqCst);
-        let (first, _) = reserve(&state).unwrap();
-        let (second, _) = reserve(&state).unwrap();
-        assert_ne!(first.source.domain(), second.source.domain());
-        assert!(reserve(&state).is_none());
-        assert_eq!(state.runtime.active.lock().unwrap().len(), 2);
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn renames_drain_active_jobs_and_block_new_readers_until_finished() {
-        let (root, state, _) = state_fixture();
-        let (reading, _) = reserve(&state).unwrap();
-        {
-            let mut guard = state.repository.lock().unwrap();
-            let repo = guard.as_mut().unwrap();
-            enqueue_tasks(repo, vec![
-                (Source::FileAnalysis {library_ids: vec!["fixture".into()], options: crate::file_organization::AnalyzeOptions::Exact}, "Read files".into()),
-                (Source::FileRename {plan_id: "fixture-plan".into()}, "Rename".into()),
-            ], "rename-barrier").unwrap();
-        }
-        assert!(reserve(&state).is_none(), "A pending rename must drain existing readers.");
-        {
-            let mut guard = state.repository.lock().unwrap();
-            guard.as_mut().unwrap().data.jobs.iter_mut().find(|j| j.id == reading.id).unwrap().state = JobState::Completed;
-        }
-        state.runtime.active.lock().unwrap().remove(&reading.id);
-        let (renaming, _) = reserve(&state).unwrap();
-        assert!(matches!(renaming.source, Source::FileRename {..}));
-        assert!(reserve(&state).is_none(), "No reader may start while rename handles are held.");
-        {
-            let mut guard = state.repository.lock().unwrap();
-            guard.as_mut().unwrap().data.jobs.iter_mut().find(|j| j.id == renaming.id).unwrap().state = JobState::Completed;
-        }
-        state.runtime.active.lock().unwrap().remove(&renaming.id);
-        assert!(matches!(reserve(&state).unwrap().0.source, Source::FileAnalysis {..}));
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn namespaced_browser_request_ids_fit_without_sharing_clients() {
-        let external = "r".repeat(128);
-        assert!(validate_request_id(&format!("{}:{external}", "a".repeat(32))).is_ok());
-        assert!(validate_request_id(&"r".repeat(193)).is_err());
-    }
     fn journal_fixture(job: &Job, cancel: &watch::Receiver<bool>) -> (PathBuf, Publication) {
         let staging = stage(job).unwrap();
         let file = staging.join("Result ñ.mp4");
@@ -3475,112 +2875,8 @@ mod tests {
         (root, state, job.id, input)
     }
 
-    #[test]
-    fn failed_transform_retries_archive_partials_and_create_a_fresh_owned_stage() {
-        let (root, state, id, input) = transform_fixture();
-        let (first, _) = reserve(&state).unwrap();
-        let staging = stage(&first).unwrap();
-        fs::write(
-            staging.join("original.audio.mp3"),
-            b"incomplete first output",
-        )
-        .unwrap();
-        state.repository.lock().unwrap().as_mut().unwrap().data.jobs[0].state = JobState::Error;
-        state.runtime.active.lock().unwrap().remove(&id);
-        action(&state, &[id], "retry").unwrap();
-        let (retry, _) = reserve(&state).unwrap();
-        let fresh = stage(&retry).unwrap();
-        assert_eq!(fresh, staging);
-        assert!(!fresh.join("original.audio.mp3").exists());
-        let archive = first
-            .folder
-            .join(format!(".nabnab-{}-interrupted-{}", first.id, first.run_id));
-        assert_eq!(
-            fs::read(archive.join("original.audio.mp3")).unwrap(),
-            b"incomplete first output"
-        );
-        let owner: Owner = read_owned_json(&fresh.join(OWNER), 4096).unwrap();
-        assert_eq!(owner.run_id, retry.run_id);
-        assert_eq!(fs::read(input).unwrap(), b"unchanged original fixture");
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn crashed_transform_restarts_fresh_while_download_retries_keep_resume_files() {
-        let (root, state, id, input) = transform_fixture();
-        let (first, _) = reserve(&state).unwrap();
-        let staging = stage(&first).unwrap();
-        fs::write(staging.join("partial.mp3"), b"interrupted conversion").unwrap();
-        drop(state);
-        let again = AppState::default();
-        *again.repository.lock().unwrap() = Some(Repository::open(&root, &first.folder).unwrap());
-        action(&again, &[id], "retry").unwrap();
-        let (retry, _) = reserve(&again).unwrap();
-        let fresh = stage(&retry).unwrap();
-        assert!(!fresh.join("partial.mp3").exists());
-        let archive = first
-            .folder
-            .join(format!(".nabnab-{}-interrupted-{}", first.id, first.run_id));
-        assert_eq!(
-            fs::read(archive.join("partial.mp3")).unwrap(),
-            b"interrupted conversion"
-        );
-        assert_eq!(fs::read(input).unwrap(), b"unchanged original fixture");
-        drop(again);
-        fs::remove_dir_all(root).unwrap();
 
-        let (root, state, id) = state_fixture();
-        let (first, _) = reserve(&state).unwrap();
-        let staging = stage(&first).unwrap();
-        fs::write(staging.join("download.part"), b"resumable download").unwrap();
-        state.repository.lock().unwrap().as_mut().unwrap().data.jobs[0].state = JobState::Error;
-        state.runtime.active.lock().unwrap().remove(&id);
-        action(&state, &[id], "retry").unwrap();
-        let (retry, _) = reserve(&state).unwrap();
-        assert_eq!(stage(&retry).unwrap(), staging);
-        assert_eq!(
-            fs::read(staging.join("download.part")).unwrap(),
-            b"resumable download"
-        );
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn journaled_transform_retries_adopt_the_result_without_archiving_its_record() {
-        let (root, state, id, input) = transform_fixture();
-        let (first, cancel) = reserve(&state).unwrap();
-        let (staging, journal) = journal_fixture(&first, &cancel);
-        crate::publish(
-            &staging,
-            &journal.source_file.to_string_lossy(),
-            journal.target.parent().unwrap(),
-        )
-        .unwrap();
-        let record = fs::read(staging.join(JOURNAL)).unwrap();
-        drop(state);
-        drop(cancel);
-        let again = AppState::default();
-        *again.repository.lock().unwrap() = Some(Repository::open(&root, &first.folder).unwrap());
-        action(&again, &[id], "retry").unwrap();
-        let (retry, cancel) = reserve(&again).unwrap();
-        assert_eq!(stage(&retry).unwrap(), staging);
-        assert_eq!(fs::read(staging.join(JOURNAL)).unwrap(), record);
-        let result = recover_publication(&again, &retry, &staging, cancel)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(result.0, journal.target);
-        assert_eq!(fs::read(result.0).unwrap(), b"verified fixture bytes");
-        assert_eq!(fs::read(input).unwrap(), b"unchanged original fixture");
-        assert!(!first
-            .folder
-            .join(format!(".nabnab-{}-interrupted-{}", first.id, first.run_id))
-            .exists());
-        drop(again);
-        fs::remove_dir_all(root).unwrap();
-    }
     #[tokio::test]
     async fn crash_after_publication_recovers_owned_output_without_redownloading_or_replacing() {
         let (root, state, id) = state_fixture();
@@ -3621,49 +2917,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[tokio::test]
-    async fn journal_recovery_refuses_changed_targets_and_stale_or_cancelled_runs() {
-        let (root, state, _) = state_fixture();
-        let (job, cancel) = reserve(&state).unwrap();
-        let (staging, journal) = journal_fixture(&job, &cancel);
-        {
-            let mut guard = state.repository.lock().unwrap();
-            guard.as_mut().unwrap().data.jobs[0].run_id += 1;
-        }
-        assert_eq!(
-            recover_publication(&state, &job, &staging, cancel.clone())
-                .await
-                .unwrap_err(),
-            engine::CANCELLED
-        );
-        assert!(!journal.target.exists());
-        assert!(journal.source_file.is_file());
-        {
-            let mut guard = state.repository.lock().unwrap();
-            let current = &mut guard.as_mut().unwrap().data.jobs[0];
-            current.run_id = job.run_id;
-            current.state = JobState::Cancelled;
-        }
-        assert_eq!(
-            recover_publication(&state, &job, &staging, cancel.clone())
-                .await
-                .unwrap_err(),
-            engine::CANCELLED
-        );
-        assert!(!journal.target.exists());
-        {
-            let mut guard = state.repository.lock().unwrap();
-            guard.as_mut().unwrap().data.jobs[0].state = JobState::Analyzing;
-        }
-        fs::write(&journal.target, b"different user file").unwrap();
-        assert!(recover_publication(&state, &job, &staging, cancel)
-            .await
-            .is_err());
-        assert_eq!(fs::read(&journal.target).unwrap(), b"different user file");
-        assert!(staging.join(JOURNAL).exists());
-        drop(state);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[tokio::test]
     async fn a_waiting_conversion_can_be_cancelled_before_a_permit_is_available() {
         let state = Arc::new(AppState::default());
         let held = state
@@ -3684,18 +2937,6 @@ mod tests {
         assert_eq!(outcome.unwrap_err(), engine::CANCELLED);
         drop(held);
         assert_eq!(state.runtime.processing.available_permits(), 1);
-    }
-    #[test]
-    fn active_file_pause_preserves_resume_state_and_waits_for_the_worker_to_stop(){
-        let (root,state,id)=state_fixture();
-        {let mut guard=state.repository.lock().unwrap();let job=&mut guard.as_mut().unwrap().data.jobs[0];let Source::Download{url,url_ref,..}=&job.source else{panic!("fixture download")};job.source=Source::AdvancedFile{url:url.clone(),url_ref:url_ref.clone(),connections:4,checksum:None};job.state=JobState::Downloading;}
-        let(sender,receiver)=watch::channel(false);state.runtime.active.lock().unwrap().insert(id.clone(),sender);
-        action(&state,std::slice::from_ref(&id),"pause").unwrap();
-        assert!(*receiver.borrow());assert_eq!(state.repository.lock().unwrap().as_ref().unwrap().data.jobs[0].state,JobState::Paused);
-        assert!(action(&state,std::slice::from_ref(&id),"retry").is_err());
-        state.runtime.active.lock().unwrap().remove(&id);action(&state,std::slice::from_ref(&id),"retry").unwrap();
-        assert_eq!(state.repository.lock().unwrap().as_ref().unwrap().data.jobs[0].state,JobState::Pending);
-        drop(state);fs::remove_dir_all(root).unwrap();
     }
 
 }

@@ -69,6 +69,7 @@ export interface LibraryItem {
   id: string; path: string; name: string; kind: "video" | "audio" | "image" | "subtitle" | "file" | "document" | "article"; size: number; duration: number | null;
   width: number | null; height: number | null; videoCodec: string | null; audioCodec: string | null;
   container: string | null; addedAt: number; source: string | null; parentId: string | null; collections: string[]; tags: string[]; missing?: boolean;
+  contentHash?: string | null;
   details?: import('./library-types').LibraryDetails;
 }
 export interface Snapshot { settings: Settings; jobs: Job[]; library: LibraryItem[]; collections: string[]; presets?: import('./options').Preset[]; rules?: import('./options').Rule[]; drafts?:import('./batch-types').Draft[]; sources?:import('./source-types').FollowedSource[]; smartCollections?:import('./library-types').SmartCollection[];courses?:import("./courses-ui").Course[]; audioPlaylists?:import("./library-types").AudioPlaylist[] }

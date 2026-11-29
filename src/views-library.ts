@@ -65,5 +65,8 @@ function sourceMetadata(item: LibraryItem, t: Copy): string {
     [t("Idioma", "Language"), chapter?.language],
   ];
   return fields.filter(([, value]) => value).map(([label, value]) =>
-    `<div><dt>${h(label ?? "")}</dt><dd class="path">${h(value ?? "")}</dd></div>`).join("");
+    `<div><dt>${h(label ?? "")}</dt><dd class="path">${h(value ?? "")}</dd></div>`).join("")
+    + (item.contentHash ? `<div><dt>${t("SHA-256 al guardar", "SHA-256 at save time")}</dt><dd>
+      ${action("copy-saved-sha256", t("Copiar SHA-256", "Copy SHA-256"), "copy", "quiet", `data-id="${h(item.id)}"`)}
+      </dd></div>` : "");
 }

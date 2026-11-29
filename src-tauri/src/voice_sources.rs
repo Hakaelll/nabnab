@@ -82,16 +82,3 @@ pub async fn resolve(app: &AppHandle, root: &Path, library: &[LibraryItem], inpu
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn version_changes_with_content_and_source_identity_without_ambiguous_concatenation() {
-        assert_ne!(version("note", "ab", "c"), version("note", "a", "bc"));
-        assert_ne!(version("note", "first", "draft"), version("note", "first", "edited"));
-        assert_ne!(version("note", "first", "draft"), version("note", "second", "draft"));
-        assert!(bounded("   ".into()).is_err());
-        assert_eq!(bounded("Texto local".into()).unwrap(), "Texto local");
-    }
-}

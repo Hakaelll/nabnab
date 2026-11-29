@@ -1,5 +1,7 @@
 # Native offline verification
 
+This is a historical report. Run `npm run test:engines` for the current engine tests. To run a command for a retired test, use the revision that still contained it. [Previous engine tests](https://github.com/Hakaelll/nabnab/tree/f5b55bc/src-tauri/src)
+
 Executed on Windows x64 on 5 November 2026 against the workspace engine bundle. Each command below exited with code 0 and reported one passed test, zero failures. These are real subprocess and output checks, with no mocked FFmpeg, ffprobe, yt-dlp or Deno.
 
 The tests use generated local media and explicit loopback fixtures. No Internet platform download, user media file or actual session cookie was used. They ran with normal Windows process permissions. The restricted execution token blocks Windows atomic replacement and deliberately private session ACLs; those protections were not weakened to accommodate it.

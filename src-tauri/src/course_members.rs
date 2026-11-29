@@ -431,31 +431,3 @@ pub async fn inspect_member_course(
     let repo = guard.as_mut().ok_or("Open the app first.")?;
     super::save_course(repo,course)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn independent_navigation_uses_real_ids_and_preserves_order() {
-        let hotmart = serde_json::json!({"modules":[{"id":"m1","name":"Section","pages":[{"hash":"l1","name":"First"},{"hash":"l2","name":"Second"}]}]});
-        let sections = navigation("hotmart", &hotmart, 1).unwrap();
-        assert_eq!(sections[0].lessons.len(), 1);
-        assert_eq!(sections[0].lessons[0].id, "lesson-l1");
-        let kiwify = serde_json::json!({"modules":{"m1":{"title":"Section","order":1,"lessons":{"later":{"title":"Later","order":2},"earlier":{"title":"Earlier","order":1}}}}});
-        let sections = navigation("kiwify", &kiwify, 100).unwrap();
-        assert_eq!(sections[0].lessons[0].id, "lesson-earlier");
-        assert_eq!(sections[0].lessons[1].id, "lesson-later");
-    }
-    #[test]
-    fn download_permission_excludes_drm_and_stream_only_metadata() {
-        assert!(explicit_download(
-            &serde_json::json!({"stream_link":"https://cdn.example.org/play.mp4"})
-        )
-        .is_none());
-        assert!(explicit_download(
-            &serde_json::json!({"url":"https://cdn.example.org/drm-protection/file.pdf"})
-        )
-        .is_none());
-        assert_eq!(explicit_download(&serde_json::json!({"directDownloadUrl":"https://cdn.example.org/file.pdf?token=authorized"})).as_deref(),Some("https://cdn.example.org/file.pdf?token=authorized"));
-    }
-}

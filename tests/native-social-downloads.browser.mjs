@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -50,6 +51,7 @@ try {
   const maximumHeight = Math.max(...metadata.heights);
   assert(Number.isFinite(maximumHeight) && maximumHeight > 0);
   const results = [];
+  await page.locator('button[data-page="downloads"]').click();
   for (const height of [null, maximumHeight]) {
     const start = Date.now();
     const jobs = await rpc("queue_download", {urls: [url], titles: ["TikTok public test"], format: "mp4",
@@ -57,10 +59,18 @@ try {
     assert.equal(jobs.length, 1);
     created.push(jobs[0].id);
     const stages = new Set();
+    const conversion = [];
     const job = await wait(async () => {
       const snapshot = await rpc("get_snapshot");
       const current = snapshot.jobs.find(job => job.id === jobs[0].id);
       stages.add(current.state);
+      if (current.progress?.phase === "converting") {
+        conversion.push(current.progress.percent);
+        const bar = page.getByRole("progressbar", { name: /Conversion|Conversión/ });
+        if (await bar.count() && conversion.length <= 3) {
+          await page.screenshot({path: path.join(directory, "tiktok-converting.png")});
+        }
+      }
       assert.notEqual(current.state, "error", JSON.stringify(current.error));
       assert.notEqual(current.state, "cancelled");
       return current.state === "completed" ? current : null;
@@ -73,13 +83,19 @@ try {
     assert.equal(item.audioCodec, "aac");
     assert(item.duration > 0);
     assert((await stat(item.path)).size > 0);
+    assert.equal(item.contentHash, createHash("sha256").update(await readFile(item.path)).digest("hex"));
     assert.equal(path.dirname(item.path), path.toNamespacedPath(output));
     if (height !== null) assert.equal(item.height, height);
+    if (height !== null && !process.env.NABNAB_TEST_TIKTOK_URL) {
+      assert(conversion.some(percent => percent > 0 && percent < 99), "The HEVC conversion reported intermediate progress.");
+    }
     results.push({height, state: job.state, seconds: (Date.now() - start) / 1000,
-      stages: [...stages], bytes: item.size, videoCodec: item.videoCodec, audioCodec: item.audioCodec});
+      stages: [...stages], conversion, bytes: item.size, videoCodec: item.videoCodec, audioCodec: item.audioCodec});
   }
-  await page.locator('[data-page="downloads"]').click();
   await page.screenshot({path: path.join(directory, "tiktok-completed.png")});
+  await page.locator('[data-action="inspect-job"]').first().click();
+  await page.locator('[data-action="inspect-media"]').first().click();
+  await page.getByRole("button", {name: /Copiar SHA-256|Copy SHA-256/}).waitFor();
   await writeFile(path.join(directory, "native-verification.json"), JSON.stringify({url, profile, results}, null, 2));
   console.log(JSON.stringify({profile, results}));
 } finally {

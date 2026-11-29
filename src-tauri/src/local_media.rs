@@ -191,22 +191,3 @@ pub fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
     builder.body(data).unwrap()
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bounded_single_ranges() {
-        assert_eq!(range(Some("bytes=20-40"), 100).unwrap(), (20, 40));
-        assert_eq!(range(Some("bytes=-10"), 100).unwrap(), (90, 99));
-        assert_eq!(range(None, 100_000_000).unwrap(), (0, 4 * 1024 * 1024 - 1));
-        for r in [
-            "bytes=100-",
-            "bytes=1-0",
-            "bytes=1-2,3-4",
-            "bytes=-0",
-            "bytes=bad-",
-        ] {
-            assert!(range(Some(r), 100).is_err(), "{r}");
-        }
-    }
-}

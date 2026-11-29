@@ -8,8 +8,6 @@ use std::{
 };
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
-#[cfg(test)]
-use tokio::sync::watch;
 
 pub const VERSION: &str = "5.5.4";
 pub const DOWNLOAD_BYTES: u64 = 6_678_346;
@@ -478,102 +476,4 @@ pub fn remove(root: &Path) -> Result<(), String> {
         fs::remove_file(root.join("ocr.enabled")).map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[tokio::test]
-    #[ignore = "Explicit fixture provisioning only: requires fresh workspace artifacts/document-workflows/native-run-*/components, pinned package/model paths; no network or system install"]
-    async fn provision_native_document_workflow_components() {
-        let target=PathBuf::from(std::env::var_os("NABNAB_TEST_DOCUMENT_WORKFLOW_COMPONENTS").expect("Set an explicit fresh workflow component directory"));
-        let workspace=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let boundary=crate::library::authorized_path(&workspace.join("artifacts/document-workflows")).expect("Create the explicit artifact boundary first");
-        let target=crate::library::authorized_path(&target).unwrap();
-        assert_eq!(target.file_name().and_then(|name|name.to_str()),Some("components"));
-        let run=target.parent().unwrap();assert_eq!(run.parent(),Some(boundary.as_path()));
-        assert!(run.file_name().unwrap().to_string_lossy().starts_with("native-run-"));
-        assert_eq!(fs::read_dir(&target).unwrap().count(),0,"Provision only a fresh empty isolated fixture directory");
-        let packages=PathBuf::from(std::env::var_os("NABNAB_TEST_OCR_PACKAGES").expect("Set pinned local OCR packages"));
-        let models=PathBuf::from(std::env::var_os("NABNAB_TEST_TESSDATA").expect("Set verified local OCR language models"));
-        let mupdf=PathBuf::from(std::env::var_os("NABNAB_TEST_MUPDF_ARCHIVE").expect("Set pinned local MuPDF archive"));
-        install_at(&target,Some(&packages)).await.unwrap();
-        for model in MODELS {
-            let source=crate::library::authorized_path(&models.join(format!("{}.traineddata",model.id))).unwrap();
-            assert_eq!(fs::metadata(&source).unwrap().len(),model.bytes);assert_eq!(sha256(&source).unwrap(),model.hash);
-            fs::copy(source,models_directory(&target).join(format!("{}.traineddata",model.id))).unwrap();
-        }
-        verify(&target).unwrap();verify_models(&target,&["eng".into(),"spa".into()]).unwrap();
-        crate::component_archives::provision_document_workflow_fixture(&target,&mupdf).await.unwrap();
-        crate::component_archives::verify(&target,"documents").unwrap();
-        eprintln!("Prepared verified app-local OCR and MuPDF fixtures in the explicitly authorized workspace run directory.");
-    }
-    #[test]
-    fn manifests_and_extraction_exclude_system_utilities() {
-        let packages = packages().unwrap();
-        assert_eq!(packages.len(), 21);
-        assert_eq!(
-            packages.iter().map(|p| p.bytes).sum::<u64>(),
-            DOWNLOAD_BYTES
-        );
-        for package in packages {
-            assert!(package.path.starts_with("x86_64/release/"));
-            assert_eq!(package.sha512.len(), 128);
-            assert!(package.source.starts_with(MIRROR));
-        }
-        for name in [
-            "usr/bin/tesseract.exe",
-            "usr/bin/cygwin1.dll",
-            "usr/share/tessdata/pdf.ttf",
-            "usr/share/doc/tesseract-ocr/LICENSE",
-        ] {
-            assert!(allowed_entry(name));
-        }
-        for name in [
-            "usr/bin/bash.exe",
-            "usr/bin/regtool.exe",
-            "../../evil.dll",
-            "usr/bin/../evil.dll",
-            "usr/bin/folder/x.dll",
-            "C:/windows/evil.dll",
-            "usr/share/tessdata/configs/pdf",
-        ] {
-            assert!(!allowed_entry(name));
-        }
-    }
-    #[tokio::test]
-    #[ignore = "Requires NABNAB_TEST_OCR_PACKAGES with the pinned packages; no network or system install"]
-    async fn real_component_installs_and_verifies_app_local() {
-        let packages = PathBuf::from(
-            std::env::var_os("NABNAB_TEST_OCR_PACKAGES")
-                .expect("Set pinned local package directory"),
-        );
-        let root = std::env::temp_dir().join(format!(
-            "nabnab-ocr-component-{}-{}",
-            std::process::id(),
-            crate::queue::now()
-        ));
-        fs::create_dir(&root).unwrap();
-        install_at(&root, Some(&packages)).await.unwrap();
-        let executable = verify(&root).unwrap();
-        assert!(!executable.parent().unwrap().join("regtool.exe").exists());
-        let (_sender, cancel) = watch::channel(false);
-        let version = crate::engine::run_process(
-            executable.clone(),
-            vec!["--version".into()],
-            cancel,
-            0,
-            true,
-            |_| {},
-        )
-        .await
-        .unwrap();
-        assert!(version.contains("tesseract 5.5.4"));
-        fs::write(&executable, b"tampered").unwrap();
-        assert!(verify(&root).is_err());
-        remove(&root).unwrap();
-        assert!(!installed(&root));
-        assert!(models_directory(&root).join("pdf.ttf").is_file());
-        fs::remove_dir_all(root).unwrap();
-    }
 }

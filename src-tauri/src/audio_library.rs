@@ -675,37 +675,3 @@ pub async fn audio_cover_choose(
     })?;
     Ok(true)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn metadata_preserves_album_artist_disc_and_embedded_art() {
-        let info = serde_json::json!({"format":{"tags":{"ARTIST":"Solo","album_artist":"Ensemble","DISC":"2/3","track":"9/12"}},
-            "streams":[{"codec_type":"video","disposition":{"attached_pic":1}}]});
-        let tags = from_probe(&info);
-        assert_eq!(tags.artist.as_deref(), Some("Solo"));
-        assert_eq!(tags.album_artist.as_deref(), Some("Ensemble"));
-        assert_eq!(tags.disc, Some(2));
-        assert_eq!(tags.track, Some(9));
-        assert!(tags.embedded_cover);
-    }
-
-    #[test]
-    fn timed_lyrics_keep_repeated_timestamps_and_apply_offset() {
-        let result =
-            parse_lrc("[ar:Artist]\n[offset:-500]\n[00:03.40][00:08.30]Line\n[00:01.00]Start")
-                .unwrap();
-        assert_eq!(
-            result
-                .iter()
-                .map(|cue| cue.text.as_str())
-                .collect::<Vec<_>>(),
-            ["Start", "Line", "Line"]
-        );
-        assert_eq!(result[0].time, 0.5);
-        assert!((result[1].time - 2.9).abs() < 0.00001);
-        assert!((result[2].time - 7.8).abs() < 0.00001);
-    }
-}

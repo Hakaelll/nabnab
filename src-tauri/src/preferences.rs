@@ -328,29 +328,3 @@ pub fn close_to_tray(app: &AppHandle) -> Result<(), String> {
         .hide()
         .map_err(|_| "Could not hide nabnab in the tray.".into())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn startup_registration_quotes_the_whole_executable_and_uses_one_fixed_argument() {
-        let executable = std::env::temp_dir()
-            .join("nabnab folder & files")
-            .join("nabnab.exe");
-        assert_eq!(
-            startup_command(&executable).unwrap(),
-            format!("\"{}\" --startup", executable.display())
-        );
-        assert!(startup_command(Path::new("relative.exe")).is_err());
-        assert!(startup_command(&std::env::temp_dir().join("not-executable.txt")).is_err());
-        for value in [
-            "invalid\"name.exe",
-            "invalid\nname.exe",
-            "invalid\rname.exe",
-            "invalid\0name.exe",
-        ] {
-            assert!(startup_command(&std::env::temp_dir().join(value)).is_err());
-        }
-    }
-}

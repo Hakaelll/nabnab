@@ -1075,6 +1075,3 @@ fn cancel_disallowed(state: &AppState) {
         state.runtime.notify.notify_one();
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

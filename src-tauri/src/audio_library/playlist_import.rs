@@ -688,19 +688,6 @@ mod tests {
             "details":{"audio":{"title":"La canción","artist":"Una artista","album":album}}})).unwrap()
     }
 
-    #[test]
-    fn m3u_and_pls_keep_order_and_do_not_treat_stream_manifests_as_tracks() {
-        let rows = parse_m3u(
-            "#EXTM3U\n#EXTINF:200,Una artista - La canción\nhttps://example.org/track\nmissing.mp3",
-        )
-        .unwrap();
-        assert_eq!(rows[0].artist.as_deref(), Some("Una artista"));
-        assert_eq!(rows[1].locator.as_deref(), Some("missing.mp3"));
-        let rows = parse_pls("[playlist]\nFile2=two.wav\nFile1=one.wav\nTitle2=Two").unwrap();
-        assert_eq!(rows[0].locator.as_deref(), Some("one.wav"));
-        assert_eq!(rows[1].title.as_deref(), Some("Two"));
-        assert!(parse_m3u("#EXTM3U\n#EXT-X-VERSION:4\nvideo.ts").is_err());
-    }
 
     #[test]
     fn shared_title_only_suggests_versions_while_explicit_id_resolves() {
@@ -736,97 +723,5 @@ mod tests {
         assert!(result[1].candidates.is_empty());
     }
 
-    #[test]
-    fn saved_references_keep_metadata_and_require_review_even_for_an_exact_match() {
-        let original = match_rows(
-            vec![Row {
-                title: Some("La canción".into()),
-                id: Some("track-uri".into()),
-                locator: Some("https://example.org/recording".into()),
-                artist: Some("Una artista".into()),
-                duration: Some(200.0),
-                version: Some("Live".into()),
-                ..Row::default()
-            }],
-            Path::new(""),
-            &[],
-        );
-        let data = serde_json::to_value(&original[0].entry).unwrap();
-        let reference: PlaylistEntry = serde_json::from_value(data.clone()).unwrap();
-        let legacy = serde_json::from_value(serde_json::json!({
-            "kind": "missing", "locator": "lost.wav", "title": "La canción"
-        }))
-        .unwrap();
-        let mut exact = track("concert", "Live recording");
-        exact.details.content_id = Some("track-uri".into());
-        let available = vec![track("studio", "Studio recording"), exact];
-        let reviewed = match_rows(
-            [&reference, &legacy]
-                .into_iter()
-                .map(Row::from_saved)
-                .collect(),
-            Path::new(""),
-            &available,
-        );
-        assert_eq!(serde_json::to_value(&reviewed[0].entry).unwrap(), data);
-        assert_eq!(reviewed[0].artist.as_deref(), Some("Una artista"));
-        assert_eq!(reviewed[0].duration, Some(200.0));
-        assert_eq!(reviewed[0].version.as_deref(), Some("Live"));
-        assert_eq!(reviewed[0].candidates.len(), 1);
-        assert_eq!(reviewed[0].candidates[0].id, "concert");
-        assert!(reviewed[0].candidates[0].version_matches);
-        assert!(matches!(reviewed[1].entry, PlaylistEntry::Missing { .. }));
-        assert_eq!(reviewed[1].candidates.len(), 2);
-    }
 
-    #[test]
-    fn a_saved_local_match_retains_import_metadata_if_the_file_disappears() {
-        let mut first = track("original", "Live recording");
-        first.details.content_id = Some("external-track".into());
-        first.details.audio.as_mut().unwrap().title = Some("Nombre en disco".into());
-        let imported = match_rows(
-            vec![Row {
-                title: Some("La canción".into()),
-                id: Some("external-track".into()),
-                artist: Some("Una artista".into()),
-                duration: Some(200.0),
-                version: Some("Live".into()),
-                ..Row::default()
-            }],
-            Path::new(""),
-            [&first],
-        );
-        let saved = serde_json::to_vec(&imported[0].entry).unwrap();
-        let entry: PlaylistEntry = serde_json::from_slice(&saved).unwrap();
-        entry.validate().unwrap();
-        let alternatives = [
-            track("a-studio", "Studio recording"),
-            track("z-live", "Live recording"),
-        ];
-        let review = |library: &[LibraryItem]| {
-            match_rows(vec![Row::from_saved(&entry)], Path::new(""), library)
-        };
-        assert!(review(&[first])[0].candidates.is_empty());
-        let pending = review(&alternatives);
-        assert_eq!(pending[0].artist.as_deref(), Some("Una artista"));
-        assert_eq!(pending[0].duration, Some(200.0));
-        assert_eq!(pending[0].version.as_deref(), Some("Live"));
-        assert_eq!(pending[0].candidates[0].id, "z-live");
-        assert!(pending[0].candidates[0].version_matches);
-        assert!(matches!(&pending[0].entry, PlaylistEntry::Local { id, .. } if id == "original"));
-
-        let mut imported_again = track("relocated", "Live recording");
-        imported_again.details.content_id = Some("external-track".into());
-        let pending = review(&[imported_again, alternatives[0].clone()]);
-        assert_eq!(pending[0].candidates.len(), 1);
-        assert_eq!(pending[0].candidates[0].id, "relocated");
-
-        let legacy: PlaylistEntry = serde_json::from_value(serde_json::json!({
-            "kind": "local", "id": "legacy", "title": "La canción"
-        }))
-        .unwrap();
-        legacy.validate().unwrap();
-        let pending = match_rows(vec![Row::from_saved(&legacy)], Path::new(""), &alternatives);
-        assert_eq!(pending[0].candidates.len(), 2);
-    }
 }

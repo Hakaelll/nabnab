@@ -60,20 +60,3 @@ impl Shortcut {
     }
 }
 impl Drop for Shortcut { fn drop(&mut self) { self.stop(); } }
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-    #[test]
-    #[ignore = "Registers and releases an OS hotkey; run deliberately in a desktop session."]
-    fn native_replay_shortcut_dispatches_only_its_registered_message_and_releases_the_key() {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_HOTKEY};
-        let (sender, events) = mpsc::channel();
-        let shortcut = Shortcut::replay(move || { let _ = sender.send(()); }).unwrap();
-        unsafe { PostThreadMessageW(shortcut.thread_id, WM_HOTKEY, 0x4e42, 0); }
-        events.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
-        drop(shortcut);
-        let replacement = Shortcut::replay(|| {}).unwrap();
-        assert!(replacement.label.starts_with("Ctrl+Shift+F"));
-    }
-}

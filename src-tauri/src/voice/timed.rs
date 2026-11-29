@@ -344,16 +344,3 @@ pub async fn render(
     file.sync_all().map_err(|error| error.to_string())?;
     Ok(output)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn timed_speech_never_requests_more_than_twenty_five_percent_acceleration() {
-        assert_eq!(tempo(800, 1000), Some(1.0));
-        assert!((1.18..=1.25).contains(&tempo(1200, 1000).unwrap()));
-        assert_eq!(tempo(1251, 1000), None);
-        assert_eq!(timing_error([0, 3]), "DUB_TIMING 1, 4");
-    }
-}

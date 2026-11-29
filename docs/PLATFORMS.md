@@ -38,6 +38,8 @@ Al pegar una publicación de X en Inicio, nabnab consulta sus metadatos para det
 
 El perfil MP4 reconoce las dos denominaciones de H.264 (`avc1` y `h264`) y AAC (`mp4a` y `aac`). TikTok usa `h264` y `aac`, por lo que ahora puede elegirse su archivo compatible antes de recurrir a HEVC y convertirlo. La resolución elegida se conserva en el selector de formatos. Si esa resolución solo tiene un códec incompatible, sigue siendo necesaria la conversión local.
 
+Cuando FFmpeg convierte un vídeo a MP4 compatible, Descargas muestra el porcentaje calculado con el tiempo de vídeo procesado. El trabajo pasa a **Verificando** antes de guardarlo. En **Biblioteca → Detalles**, **Copiar SHA-256** copia la huella calculada cuando nabnab guardó el resultado. Si el archivo se editó después, la huella guardada sigue correspondiendo a la versión original de ese resultado.
+
 La prueba nativa descargó un vídeo público de diez segundos del conjunto de pruebas de yt-dlp con el perfil MP4 y con su resolución máxima anunciada, de 1280 píxeles de alto. Los dos trabajos llegaron a Completado, publicaron archivos H.264/AAC y aparecieron en Biblioteca. La comprobación usó un perfil aislado sin sesiones. Esto acredita esa muestra y esos dos perfiles. [Muestra del extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/tiktok.py) · [Prueba nativa](../tests/native-social-downloads.browser.mjs)
 
 La prueba de interfaz comprueba Inicio y Plataformas, el paso de una publicación sin vídeo a sus adjuntos, los errores de acceso y la sustitución del enlace durante un análisis. Sus respuestas IPC son simuladas. [Prueba de enrutado](../tests/social-routing.browser.mjs)

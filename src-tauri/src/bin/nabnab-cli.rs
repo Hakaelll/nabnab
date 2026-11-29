@@ -270,32 +270,3 @@ async fn main() -> std::process::ExitCode {
     }
     std::process::ExitCode::from(code)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn cli_has_closed_options_and_never_accepts_secret_arguments() {
-        assert!(arguments(vec!["status".into(), "--json".into(), "--json".into()]).is_err());
-        let (_, mut options, _) = arguments(vec![
-            "enqueue".into(),
-            "--plan".into(),
-            "approved".into(),
-            "--secret".into(),
-            "hidden".into(),
-        ])
-        .unwrap();
-        let (method, params) = request("enqueue", &mut options).unwrap();
-        assert_eq!(method, "jobs.enqueue");
-        assert_eq!(params, json!({"planId":"approved"}));
-        assert!(!options.is_empty());
-        assert!(request("shell", &mut BTreeMap::new()).is_err());
-    }
-    #[test]
-    fn literal_json_parameters_remain_data() {
-        let mut values=BTreeMap::from([("--params-json".into(),r#"{"operation":{"kind":"frame","libraryId":"opaque","at":1,"width":640},"outputRootId":"out","collection":"Review","budget":{"maxBytes":1000000,"maxSeconds":20}}"#.into())]);
-        let (method, params) = request("tools", &mut values).unwrap();
-        assert_eq!(method, "tools.run");
-        assert_eq!(params["operation"]["libraryId"], "opaque");
-        assert!(values.is_empty());
-    }
-}

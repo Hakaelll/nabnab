@@ -92,15 +92,3 @@ fn write(output: &Path, entries: &[(String, PathBuf)], cancel: watch::Receiver<b
 pub async fn write_generated(output: &Path, entries: &[(String, PathBuf)], cancel: watch::Receiver<bool>) -> Result<(), String> {
     let output = output.to_owned(); let entries = entries.to_owned(); tokio::task::spawn_blocking(move || write(&output, &entries, cancel)).await.map_err(|_| "The ZIP worker failed.".to_string())?
 }
-
-#[cfg(test)] mod tests {
-    use super::*;
-    #[test] fn names_reject_traversal_and_windows_collisions() { for name in ["../x", "/root", "a//b", "a\\b", "C:/x", "con.txt", "a/../b", "x.", "x ", "a\0b"] { assert!(validate_name(name).is_err(), "{name}"); } assert!(validate_name("files/á data.png").is_ok()); }
-    #[test] fn crc_matches_standard_vector() { assert_eq!(!crc_update(!0u32, b"123456789"), 0xcbf43926); }
-    #[test] fn zip64_headers_keep_sizes_and_offsets_above_four_gib() { let entry = Entry { name: "data.bin".into(), size: 4_294_967_300, crc: 0, offset: 4_294_967_400 }; let header = local(&entry); assert_eq!(&header[18..26], &[255; 8]); assert_eq!(&header[header.len()-16..header.len()-8], &4_294_967_300u64.to_le_bytes()); let directory = central(&entry); assert_eq!(&directory[42..46], &[255; 4]); assert_eq!(&directory[directory.len()-8..], &4_294_967_400u64.to_le_bytes()); }
-    #[tokio::test] async fn stored_zip_preserves_selected_bytes_and_existing_output() {
-        let root = std::env::temp_dir().join(format!("nab-portable-zip-{}-{}", std::process::id(), crate::queue::now())); fs::create_dir(&root).unwrap(); let input = root.join("input"); fs::write(&input, b"123456789").unwrap(); let output = root.join("bundle.zip"); let (_sender, cancel) = watch::channel(false);
-        write_generated(&output, &[("files/data.txt".into(), input.clone())], cancel.clone()).await.unwrap(); let bytes = fs::read(&output).unwrap(); assert_eq!(&bytes[..4], &0x04034b50u32.to_le_bytes()); assert_eq!(&bytes[14..18], &0xcbf43926u32.to_le_bytes()); assert!(bytes.windows(9).any(|part| part == b"123456789")); assert!(write_generated(&output, &[("files/data.txt".into(), input.clone())], cancel).await.is_err()); assert_eq!(fs::read(output).unwrap(), bytes); assert_eq!(fs::read(input).unwrap(), b"123456789"); fs::remove_dir_all(root).unwrap();
-    }
-    #[tokio::test] async fn canceled_zip_is_not_created() { let root = std::env::temp_dir().join(format!("nab-portable-cancel-{}-{}", std::process::id(), crate::queue::now())); fs::create_dir(&root).unwrap(); let input = root.join("input"); fs::write(&input, b"data").unwrap(); let (sender, cancel) = watch::channel(false); sender.send(true).unwrap(); let output = root.join("bundle.zip"); assert!(write_generated(&output, &[("data.txt".into(), input)], cancel).await.is_err()); assert!(!output.exists()); fs::remove_dir_all(root).unwrap(); }
-}

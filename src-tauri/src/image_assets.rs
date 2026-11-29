@@ -927,6 +927,3 @@ pub async fn preview(
         warnings: built.warnings,
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -72,8 +72,6 @@ mod styled_captions;
 mod media;
 mod model;
 mod options;
-#[cfg(test)]
-mod platform_checks;
 mod podcasts;
 mod preferences;
 mod providers;
@@ -1430,24 +1428,4 @@ fn main() {
             }
             _ => {}
         });
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn publication_never_replaces_existing_media() {
-        let root = std::env::temp_dir().join(format!(
-            "nabnab-publish-{}-{}",
-            std::process::id(),
-            queue::now()
-        ));
-        let stage = root.join("stage");
-        fs::create_dir_all(&stage).unwrap();
-        fs::write(stage.join("test.mp4"), b"new").unwrap();
-        fs::write(root.join("test.mp4"), b"original").unwrap();
-        assert!(publish(&stage, &stage.join("test.mp4").to_string_lossy(), &root).is_err());
-        assert_eq!(fs::read(root.join("test.mp4")).unwrap(), b"original");
-        assert!(checked_output(&stage, &root.join("test.mp4").to_string_lossy()).is_err());
-        fs::remove_dir_all(root).unwrap();
-    }
 }

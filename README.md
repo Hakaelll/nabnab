@@ -105,6 +105,8 @@ cargo clean --profile dev --manifest-path src-tauri/Cargo.toml
 
 ## Verification and compatibility
 
+Run `npm test` for the JavaScript checks, `npm run test:native` for Rust, and `npm run test:engines` for the optional engine checks. The retained browser scripts cover general navigation, playback, research sources, and social downloads. Older verification reports describe the tests available in the revision they record. [Previous test suite](https://github.com/Hakaelll/nabnab/tree/f5b55bc/tests) · [Previous Rust tests](https://github.com/Hakaelll/nabnab/tree/f5b55bc/src-tauri/src)
+
 The verification guides distinguish mocked interface tests, Windows tests with local fixtures, and live provider checks. Course accounts still require authorized validation. KDE Connect tests cover the CLI handoff, and receipt on a physical phone remains to be verified. [Verification record](docs/NABNAB-VERIFICATION.md) · [Platform matrix](docs/PLATFORMS.md) · [Research provider checks](docs/RESEARCH-SOURCES.md)
 
 The Windows application ID `com.ytnabber.desktop` preserves compatibility with earlier installations. [Architecture](docs/IMPLEMENTATION.md) · [Third-party licenses and notices](THIRD_PARTY_NOTICES.md)

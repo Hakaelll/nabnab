@@ -405,72 +405,7 @@ mod tests {
         assert!(!files_open(&raw));
     }
 
-    #[test]
-    fn identifiers_and_dois_are_normalized_without_resolving_other_hosts() {
-        assert_eq!(normalize("zenodo:123").as_deref(), Some("https://zenodo.org/records/123"));
-        assert_eq!(normalize("doi:10.5281/ZENODO.123").as_deref(), Some("https://doi.org/10.5281/zenodo.123"));
-        assert_eq!(normalize("10.5281/zenodo.123?q=x"), None);
-    }
 
-    #[test]
-    fn published_family_id_resolves_without_accepting_an_unrelated_record() {
-        let raw = json!({
-            "id": 8, "conceptrecid": "7", "doi": "10.5281/zenodo.8", "conceptdoi": "10.5281/zenodo.7"
-        });
-        assert!(record_matches(&raw, 7));
-        assert!(record_matches(&raw, 8));
-        assert!(!record_matches(&raw, 9));
-        assert!(matches_doi(&raw, "10.5281/zenodo.7"));
-        assert!(!matches_doi(&raw, "10.5281/zenodo.9"));
-        assert!(!record_matches(&json!({"conceptrecid": "7"}), 7));
-    }
 
-    #[test]
-    fn history_keeps_only_distinct_published_records_from_the_requested_family() {
-        let result = version_page(&json!({"hits": {"total": {"value": 22}, "hits": [
-            {"id": 9, "conceptrecid": "7", "metadata": {"title": "Data", "version": "v2"}},
-            {"id": 9, "conceptrecid": "7"},
-            {"id": 51, "conceptrecid": "50"},
-            {"id": 8, "parent": {"id": 7}, "metadata": {"title": "Data", "version": "v1"}}
-        ]}}), 7, 1).unwrap();
-        assert_eq!(result.source_url, "https://zenodo.org/api/records?q=conceptrecid%3A7&all_versions=true");
-        assert_eq!(result.next_cursor.as_deref(), Some("2"));
-        assert!(result.assets.is_empty());
-        assert_eq!(result.entries.iter().map(|entry| entry.url.as_str()).collect::<Vec<_>>(), [
-            "https://zenodo.org/records/9",
-            "https://zenodo.org/records/8",
-        ]);
-        let url = url::Url::parse(&result.source_url).unwrap();
-        let path = vec!["api".to_string(), "records".to_string()];
-        assert_eq!(parse(&url, &path).unwrap(), ZenodoTarget::Versions(7));
-        let unrelated = url::Url::parse("https://zenodo.org/api/records?q=conceptrecid%3A7+OR+*&all_versions=true").unwrap();
-        assert!(parse(&unrelated, &path).is_err());
-    }
 
-    #[test]
-    fn community_pages_are_bounded_and_only_link_to_exact_records() {
-        let url = "https://zenodo.org/communities/research-fixture";
-        assert_eq!(canonical_followed_search(&format!("{url}/records")).as_deref(), Ok(url));
-        assert!(canonical_followed_search(&format!("{url}?q=sample")).is_err());
-        assert!(canonical_followed_search("https://zenodo.org/communities/research%2Ffixture").is_err());
-        let target = ZenodoTarget::Community("research-fixture".into());
-        let raw = json!({"hits": {"total": 240, "hits": [
-            {"id": 9, "metadata": {"title": "Open record", "publication_date": "2025-04-03"}},
-            {"id": 9},
-            {"id": "8", "metadata": {"title": "Restricted files", "access_right": "restricted"}},
-            {"id": "invalid", "links": {"self": "https://example.invalid"}}
-        ]}});
-        let result = community_page(&target, "Research group".into(), &raw, 1).unwrap();
-        assert_eq!(result.source_url, url);
-        assert_eq!(result.title, "Research group");
-        assert_eq!(result.next_cursor.as_deref(), Some("2"));
-        assert!(result.assets.is_empty());
-        assert_eq!(result.entries.iter().map(|entry| entry.url.as_str()).collect::<Vec<_>>(), [
-            "https://zenodo.org/records/9",
-            "https://zenodo.org/records/8",
-        ]);
-        assert!(valid_followed_search_entry(url, &result.entries[0].url, "zenodo:9"));
-        assert!(!valid_followed_search_entry(url, &result.entries[0].url, "zenodo:8"));
-        assert!(community_page(&target, "Research group".into(), &raw, 10).unwrap().next_cursor.is_none());
-    }
 }

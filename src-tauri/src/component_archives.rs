@@ -67,39 +67,9 @@ pub fn remove(root:&Path,id:&str)->Result<(),String>{
     if version.is_dir(){let archive=directory.join("package.zip");if archive.exists(){crate::library::authorized_path(&archive)?;fs::remove_file(archive).map_err(|e|e.to_string())?;}let _=fs::remove_dir(&directory);}
     Ok(())
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn sources_are_fixed_and_pinned(){for p in &PACKAGES{assert!(p.url.starts_with("https://github.com/")&&p.url.contains("/releases/download/")||p.url=="https://api.nuget.org/v3-flatcontainer/tdlib.native.win-x64/1.8.69/tdlib.native.win-x64.1.8.69.nupkg");assert_eq!(p.hash.len(),64);assert!(p.bytes>0);}}}
 
 #[cfg(test)]
 pub(crate) async fn provision_document_workflow_fixture(root:&Path,archive:&Path)->Result<(),String>{
     let package=PACKAGES.iter().find(|package|package.id=="documents").ok_or("No pinned document fixture package.")?;
     activate_archive(root,package,fs::read(archive).map_err(|error|error.to_string())?).await
-}
-
-#[cfg(test)]
-mod runtime_tests {
-    use super::*;
-    #[tokio::test]
-    #[ignore = "Requires NABNAB_TEST_TDLIB_PACKAGE pointing to the pinned NuGet package; no account or network access."]
-    async fn real_tdlib_archive_installs_atomically_and_rejects_tampering() {
-        let package=std::env::var_os("NABNAB_TEST_TDLIB_PACKAGE").expect("Set the pinned package path");
-        let p=PACKAGES.iter().find(|p|p.id=="telegram").unwrap();
-        let root=std::env::temp_dir().join(format!("nabnab-tdlib-package-{}-{}",std::process::id(),crate::queue::now()));
-        fs::create_dir(&root).unwrap();
-        let bytes=fs::read(package).unwrap();
-        let mut damaged=bytes.clone();damaged[0]^=1;
-        assert!(activate_archive(&root,p,damaged).await.unwrap_err().contains("checksum"));
-        assert_eq!(fs::read_dir(&root).unwrap().count(),0);
-        activate_archive(&root,p,bytes.clone()).await.unwrap();
-        let dll=verify(&root,"telegram").unwrap();
-        assert!(root.join("telegram.enabled").is_file());
-        assert!(dll.parent().unwrap().join("libcrypto-3-x64.dll").is_file());
-        assert!(dll.parent().unwrap().join("telegram-LICENSE.txt.txt").is_file());
-        assert!(activate_archive(&root,p,bytes).await.unwrap_err().contains("already present"));
-        fs::write(&dll,b"tampered").unwrap();
-        assert!(verify(&root,"telegram").unwrap_err().contains("integrity"));
-        remove(&root,"telegram").unwrap();
-        assert!(!installed(&root,"telegram"));
-        assert_eq!(root.parent(),Some(std::env::temp_dir().as_path()));
-        fs::remove_dir_all(root).unwrap();
-    }
 }

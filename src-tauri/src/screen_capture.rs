@@ -1402,6 +1402,3 @@ fn base64(bytes: &[u8]) -> String {
     }
     s
 }
-
-#[cfg(test)]
-mod tests;

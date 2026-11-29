@@ -969,6 +969,11 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     }
     case 'reveal-media':await command('open_media',{id,folder:true});break;
     case 'copy-path':{const item=snapshot.library.find(item=>item.id===id);if(item)await copyText(item.path);break;}
+    case 'copy-saved-sha256': {
+      const hash = snapshot.library.find(item => item.id === id)?.contentHash;
+      if (hash) await copyText(hash);
+      break;
+    }
     case 'locate-media':await locateMedia(id);break;
     case 'remove-media':applySnapshot(await command<Snapshot>('remove_library',{id}));notify(t("Quitado de la biblioteca. El archivo se conserva en el disco.", "Removed from library. The file is kept on disk."),'success');break;
     case 'tool-media':setToolInput([id]);break;

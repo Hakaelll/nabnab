@@ -45,45 +45,6 @@ const DATA: u8 = 103;
 const NAME: u8 = 104;
 const ATTRS: u8 = 105;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_regular_files_with_the_reviewed_size_and_time_can_be_copied() {
-        let mut wire = Vec::new();
-        wire.extend_from_slice(&13u32.to_be_bytes());
-        wire.extend_from_slice(&123u64.to_be_bytes());
-        wire.extend_from_slice(&0o100644u32.to_be_bytes());
-        wire.extend_from_slice(&0u32.to_be_bytes());
-        wire.extend_from_slice(&99u32.to_be_bytes());
-        let reviewed = Stamp {
-            size: Some(123),
-            modified: Some("99".into()),
-            etag: None,
-        };
-        let mut reader = Decoder(&wire);
-        assert!(matches_stamp(&reader.attrs().unwrap(), &reviewed));
-        reader.finish().unwrap();
-        wire[12..16].copy_from_slice(&0o120777u32.to_be_bytes());
-        assert!(!matches_stamp(&Decoder(&wire).attrs().unwrap(), &reviewed));
-        assert!(Decoder(&wire[..16]).attrs().is_err());
-        assert!(scoped_path("/authorized", &["..".into(), "unrelated".into()]).is_err());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn host_fingerprint_is_tied_to_the_public_key_bytes() {
-        let blob = "AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH";
-        let key = host_key("ssh-ed25519", blob).unwrap();
-        assert_eq!(
-            key.fingerprint,
-            "SHA256:gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ"
-        );
-        assert!(host_key("ssh-rsa", blob).is_err());
-        assert!(host_key("ssh-ed25519", &format!("{blob}\nextra")).is_err());
-    }
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Config {

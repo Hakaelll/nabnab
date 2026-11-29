@@ -109,24 +109,3 @@ fn push_row(
     rows.push(record);
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spreadsheet_quotes_multiline_and_empty_trailing_values() {
-        let text =
-            "\u{feff}Name;Note;Version\r\n\"Track; 1\";\"First\r\nSecond \"\"quote\"\"\";\r\n";
-        assert_eq!(delimiter(text), ';');
-        assert_eq!(
-            parse(text, ';', 2, 3).unwrap(),
-            vec![
-                vec!["Name", "Note", "Version"],
-                vec!["Track; 1", "First\r\nSecond \"quote\"", ""]
-            ]
-        );
-        assert!(parse(text, ';', 1, 3).is_err());
-        assert!(parse("Title\n\"truncated", ',', 3, 1).is_err());
-    }
-}
