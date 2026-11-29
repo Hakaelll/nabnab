@@ -685,6 +685,30 @@ function applySnapshot(next: Snapshot, removedLibraryId?: string): void {
   renderCurrent();
 }
 async function refresh(): Promise<void> { applySnapshot(await command<Snapshot>("get_snapshot")); }
+let checkingLibraryFiles = false;
+async function refreshLibraryFiles(): Promise<void> {
+  if (!desktop || page !== "library" || checkingLibraryFiles || !snapshot.library.length) return;
+  checkingLibraryFiles = true;
+  const current = snapshot.library;
+  try {
+    const { library: checked } = await command<Snapshot>("get_snapshot");
+    if (snapshot.library !== current) return;
+    const missingById = new Map(checked.map(item => [item.id, Boolean(item.missing)]));
+    let changed = false;
+    const updated = current.map(item => {
+      const missing = missingById.get(item.id);
+      if (missing === undefined || missing === Boolean(item.missing)) return item;
+      changed = true;
+      thumbnailUrls.delete(item.id);
+      return { ...item, missing };
+    });
+    if (!changed) return;
+    snapshot.library = updated;
+    if (page === "library") renderCurrent();
+  } finally {
+    checkingLibraryFiles = false;
+  }
+}
 async function locateMedia(id: string): Promise<void> {
   const next = await command<Snapshot>("locate_media", { id });
   thumbnailUrls.delete(id);
@@ -708,6 +732,7 @@ function navigate(next: Page): void {
   if(changed)enterSurface(required(next==='home'?'#home-content':'#page-content'));
   if(next==='settings')void loadSettingsSection().catch(showError);
   if(next==='library'&&librarySection==='archives')void personalArchives.load();
+  if(changed&&next==='library')void refreshLibraryFiles().catch(showError);
 }
 function showPlatformsCatalog():void{
   platformModule='catalog';platforms.showCatalog();navigate('platforms');
@@ -1390,7 +1415,18 @@ if(desktop){
     await listen<boolean>('playback-mini-restored',({payload})=>audioPlayer.nativeMiniRestored(payload),{target:{kind:"Webview",label:"main"}});
     await listen('playback-mini-open',audioPlayer.openFloatingMini,{target:{kind:"Webview",label:"main"}});
     await listen<WheelAction>('quick-skip-action',({payload})=>audioPlayer.wheelAction(payload),{target:{kind:"Webview",label:"main"}});
-    await nativeWindow.onResized(async()=>{if(await nativeWindow.isMinimized())audioPlayer.detachMini(true);await updateMaximize();});
+    let wasMinimized = await nativeWindow.isMinimized();
+    await nativeWindow.onResized(async () => {
+      const minimized = await nativeWindow.isMinimized();
+      const restored = wasMinimized && !minimized;
+      wasMinimized = minimized;
+      if (minimized) audioPlayer.detachMini(true);
+      if (restored) void refreshLibraryFiles().catch(showError);
+      await updateMaximize();
+    });
+    await nativeWindow.onFocusChanged(({ payload: focused }) => {
+      if (focused) void refreshLibraryFiles().catch(showError);
+    });
     await updateMaximize();
     await nativeWindow.onDragDropEvent(event=>{
       if(event.payload.type==='drop') { void receivePaths(event.payload.paths).catch(showError); return; }

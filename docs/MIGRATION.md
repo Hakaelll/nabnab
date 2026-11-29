@@ -64,7 +64,7 @@ Apply these preferences after explicit settings changes or from a previously sav
 
 Imports reference selected local files. They do not copy, move, transcode, open or delete them. Folder import examines at most 10,000 entries per operation, skips unsupported file types, and rejects symlinks and Windows reparse points. It never scans the computer automatically. Canonical paths deduplicate repeated imports; IDs remain stable when a missing file is explicitly located again.
 
-Collections and tags are organization metadata. Removing an item removes only its library record. A missing original remains listed until the user removes it or chooses its replacement. The original's organization and identity survive relocation.
+Collections and tags are organization metadata. Removing an item removes only its library record. The library checks the availability of known paths when it opens or regains focus. A missing original remains listed and becomes available again if its path returns. Use Locate file to point the same record at a new location and keep its organization and identity.
 
 FFprobe metadata is optional during import. Without a probe, codec and duration fields stay unknown. Verified download and tool outputs can supply actual probe results when indexing. Sources persist only their public HTTP/HTTPS origin, with credentials, path, signed query parameters and fragments removed. No cookies, tokens or credentials belong in this repository.
 

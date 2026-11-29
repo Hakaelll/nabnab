@@ -1447,6 +1447,10 @@ async function verifyPlayback(initial) {
     await page.screenshot({ path: path.join(output, "desktop-mini-settings.png"), animations: "disabled" });
   }
   await page.locator('[data-page="library"]').click();
+  if (process.env.NABNAB_PLAYBACK_LIBRARY_FOCUS === "1") {
+    await verifyLibraryFocus(item(missing).id);
+    return;
+  }
   if (windowsMedia) await verifyWindowsMedia(item(music), item(audioSamples[1].file));
   await page.locator(`.media-details[data-id="${videoId}"]`).click();
   await page.locator('[data-action="close-inspector"]:visible').click();
@@ -2154,6 +2158,29 @@ async function verifyVideoChapters(initial) {
   assert.equal(await stage().locator(".stage-chapter-mark").count(), 0);
   assert.doesNotMatch(await seek.getAttribute("aria-valuetext"), /Apertura|Recorrido|Cierre/);
   console.log("Native chapter previews, shortcuts in the compact and mini players, and source changes passed at 900 and 1180 px.");
+}
+
+async function verifyLibraryFocus(id) {
+  const open = page.locator(`.media-open[data-id="${id}"]`);
+  await open.waitFor();
+  const missingLabel = open.locator(".missing-label");
+  assert.equal(await missingLabel.count(), 0);
+  async function changePathWhileMinimized(from, to) {
+    windowCommand("minimize");
+    await wait(mainMinimized);
+    await rename(from, to);
+    windowCommand("restore");
+    await wait(async () => !await mainMinimized());
+  }
+  const moved = `${missing}.moved`;
+  await changePathWhileMinimized(missing, moved);
+  await missingLabel.waitFor();
+  await open.click();
+  await page.locator('.inspector-body [data-action="locate-media"]:visible').first().waitFor();
+  await changePathWhileMinimized(moved, missing);
+  await missingLabel.waitFor({ state: "detached" });
+  await page.locator('.inspector-body [data-action="play-media"]:visible').waitFor();
+  console.log("Windows restore refreshed a moved and returned file in both the library and its details.");
 }
 
 try {
