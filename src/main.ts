@@ -65,7 +65,7 @@ let analysisRequest = 0;
 let analysisUrl = "";
 let debounce: ReturnType<typeof setTimeout> | undefined;
 let pendingRender: ReturnType<typeof setTimeout> | undefined;
-let disposeGraphics: (() => void) | null = null;
+let homeGraphics: ReturnType<typeof startGraphics> | null = null;
 let inspectorKey = "";
 let arxivReaderId: string | null = null;
 let compactHome = false;
@@ -201,12 +201,7 @@ const audioPlayer=createAudioPlayer({
   convert: id => setToolInput([id]),
   timeChanged: (id,time)=>{libraryFeatures.playbackChanged(id,time);audioLibrary.playbackChanged(id,time);},
   playlists: () => snapshot.audioPlaylists ?? [], thumbnails: observePlaybackCovers,
-  windowVisible: async () => {
-    if(!desktop)return true;
-    const window=getCurrentWindow();
-    const [minimized,visible]=await Promise.all([window.isMinimized(),window.isVisible()]);
-    return minimized!==true&&visible!==false;
-  },
+  windowVisible: desktopWindowVisible,
 });
 const courses=createCoursesController({command,getSnapshot:()=>snapshot,refresh,render:renderCurrent,notify,showError,t,player:audioPlayer,locateFile:locateMedia,openLibrary:id=>{librarySection='files';library.detailId=id;navigate('library');if(snapshot.library.some(i=>i.id===id&&i.kind==='document'))void documents.open(id);}});
 const audioLibrary=createAudioLibrary({
@@ -381,13 +376,16 @@ function updateNavigation(): void {
   required("#notification [data-action='dismiss-message']").setAttribute("aria-label",t("Cerrar aviso", "Dismiss notice"));
   required("#drop-indicator span").textContent=t("Suelta para importar", "Drop to import");
 }
+async function desktopWindowVisible(): Promise<boolean> {
+  if (!desktop) return true;
+  const window = getCurrentWindow();
+  const [minimized, visible] = await Promise.all([window.isMinimized(), window.isVisible()]);
+  return minimized !== true && visible !== false;
+}
 function graphics(): void {
-  const visible=page==='home'&&!document.documentElement.classList.contains('has-playback-stage');
-  if(visible&&disposeGraphics&&!snapshot.settings.reducedMotion)return;
-  disposeGraphics?.(); disposeGraphics=null;
-  if (!visible) return;
-  disposeGraphics=startGraphics(required<HTMLCanvasElement>("#field"),required<HTMLCanvasElement>("#emblem"));
-  if(snapshot.settings.reducedMotion){disposeGraphics();disposeGraphics=null;}
+  const visible = page === "home" && !document.documentElement.classList.contains("has-playback-stage");
+  if (homeGraphics) homeGraphics.setActive(visible);
+  else if (visible) homeGraphics = startGraphics(required<HTMLCanvasElement>("#field"), required<HTMLCanvasElement>("#emblem"), desktop ? desktopWindowVisible : undefined);
 }
 function sizeSourceInput(): void {
   const input=document.getElementById('url');if(!(input instanceof HTMLTextAreaElement))return;
@@ -487,7 +485,7 @@ function renderCurrent(): void {
     updateNavigation();required("#home-page").hidden=page!=="home";required("#page-content").hidden=page==='home';
     if(page==='home')renderHome();
     else {
-      disposeGraphics?.();disposeGraphics=null;
+      homeGraphics?.setActive(false);
       const content = required("#page-content");
       if (page === "downloads") renderDownloads(content);
       else content.innerHTML=page==='library'?libraryView(snapshot,library,t):page==='tools'?toolsView(snapshot,tools,t,showToolCatalog):page==='platforms'?(platformModule==='torrent'?torrents.render():platformModule==='courses'?courses.render():platformModule==='telegram'?telegram.render():platformModule==='live'?live.render():platformModule==='exports'?sourceExports.render():platformModule==='files'?advancedFiles.render():platformModule==='fileSources'?fileSources.render():platforms.render()):settingsView(snapshot,preferences,t,desktop);
@@ -1321,4 +1319,4 @@ if(desktop){
   }catch(error){showError(error);}
 }else{for(const button of document.querySelectorAll<HTMLButtonElement>('.window-actions button'))button.disabled=true;}
 required<HTMLTextAreaElement>('#url').focus({preventScroll:true});
-window.addEventListener('beforeunload',()=>{audioPlayer.persist();voice.dispose();disposeGraphics?.();clearTimeout(debounce);clearTimeout(pendingRender);});
+window.addEventListener('beforeunload',()=>{audioPlayer.persist();voice.dispose();homeGraphics?.dispose();clearTimeout(debounce);clearTimeout(pendingRender);});

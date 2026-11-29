@@ -23,6 +23,7 @@ function libraryTile(item:LibraryItem,view:LibraryView,t:Copy):string{
       <span class="media-info"><strong title="${h(item.name)}">${h(item.name)}</strong><span>${itemKindLabel(item,t)}${item.duration!==null?' · '+durationLabel(item.duration):''} · ${bytesLabel(item.size)}</span>${item.missing?`<small class="missing-label">${t("No encontrado","Not found")}</small>`:labels?`<small class="media-annotations" title="${h(labels)}">${h(labels)}</small>`:""}</span>
     </button>
     ${playable ? `<button type="button" class="icon-button media-details" data-action="inspect-media" data-id="${h(item.id)}" aria-pressed="${view.detailId===item.id}" aria-label="${h(t("Detalles de ", "Details for ") + item.name)}" title="${t("Detalles", "Details")}">${icon("info")}</button><button type="button" class="icon-button media-play" data-action="play-media" data-id="${h(item.id)}" aria-label="${h(t("Reproducir ", "Play ") + item.name)}" title="${t("Reproducir", "Play")}">${icon("play")}</button>` : ""}
+    <button type="button" class="icon-button media-remove" data-action="remove-media" data-id="${h(item.id)}" aria-haspopup="dialog" aria-label="${h(t(`Quitar ${item.name} de la biblioteca`, `Remove ${item.name} from library`))}" title="${t("Quitar de la biblioteca…", "Remove from library…")}">${icon("close")}</button>
   </article>`;
 }
 function inspectorBookmarks(item:LibraryItem,t:Copy):string{

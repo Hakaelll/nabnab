@@ -68,3 +68,5 @@ The emblem now sits 28px above its original idle position and makes continuous r
 The folded-character background now varies sheet angle, fold breadth and crossing-current phase slowly. Glyph dimensions, density, palette and resource/visibility handling are unchanged. GPU and Canvas equations remain aligned. Time samples at 0, 30, 60 and 90 seconds are saved under `artifacts/motion/`.
 
 Motion follow-up checks passed in the four reference sizes and at DPR 1/1.5/2. Entry, exit on URL clearing, sliding format selection, quality feedback and reduced-motion behavior were exercised. A rapid clear/reload correctly reverses the pending transition. The emblem was sampled through a complete turn; background samples rendered without WebGL errors. The final README was shortened and updated for this release.
+
+Home pauses its drawing when another section is open or the Windows window is minimized. Returning resumes the same pattern and color transition. Reduced motion keeps a still frame. Resizing the window or changing the color mode refreshes that frame when Home is visible.

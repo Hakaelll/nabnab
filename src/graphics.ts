@@ -6,9 +6,8 @@ export { handleEmblemClick } from "./graphics-color";
 type Point = { x: number; y: number; z: number; edge: boolean; face: number; hue: number };
 const TAU = Math.PI * 2;
 const alphabet = "01aexz{}[]<>/+=:;*";
-let graphicsTime=0;
 
-export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasElement): () => void {
+export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasElement, windowVisible?: () => Promise<boolean>) {
   let gpu: ReturnType<typeof createFieldRenderer> = null;
   try { gpu = createFieldRenderer(background); }
   catch (error) {
@@ -18,7 +17,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   }
   const field = gpu ? null : background.getContext("2d", { alpha: false, willReadFrequently: true });
   const mark = emblem.getContext("2d", { willReadFrequently: true });
-  if ((!gpu && !field) || !mark) return () => {};
+  if ((!gpu && !field) || !mark) return { setActive() {}, dispose() { gpu?.dispose(); } };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const forcedColors = matchMedia("(forced-colors: active)");
   const motionReduced = () => reduced.matches || forcedColors.matches || document.documentElement.classList.contains("reduced-motion");
@@ -70,7 +69,10 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       points.push({ x, y, z: thickness * fraction, edge: true, face: 0, hue });
     }
   }
-  let width = 0, height = 0, frame = 0, previous = 0, elapsed = graphicsTime;
+  let width = 0, height = 0, frame = 0, previous = 0, elapsed = 0;
+  let active = true, nativeVisible = true, reduceMotion = motionReduced();
+  let visibilityGeneration = 0, visibilityPoll = 0;
+  const canDraw = () => active && nativeVisible && !document.hidden;
   let ratio = 0, pixelWidth = 0, pixelHeight = 0;
   let fieldInterval = 1 / 20;
   let nextWave = elapsed + (isFullColor()?0:waveDelay(false,.5));
@@ -212,6 +214,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
     drawEmblem(elapsed);
   }
   function resize() {
+    if (!canDraw()) return;
     // CPU fallback keeps CSS glyph size and density, with a lower physical-resolution budget.
     const nextRatio = Math.min(gpu ? 2 : 1.25, Math.max(1, window.devicePixelRatio || 1));
     if (width === background.clientWidth && height === background.clientHeight && ratio === nextRatio) return;
@@ -243,11 +246,10 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
     draw();
   }
   function tick(now: number) {
-    if (document.hidden || motionReduced()) { frame = 0; previous = 0; return; }
+    if (!canDraw() || reduceMotion) { frame = 0; previous = 0; return; }
     frame = requestAnimationFrame(tick);
     if (now - previous < 1000 / 30) return;
     if (previous) elapsed += Math.min(0.1, (now - previous) / 1000);
-    graphicsTime=elapsed;
     previous = now;
     if (elapsed > nextWave) {
       waves.push({ x: width * (0.12 + random() * 0.76), y: height * random(),
@@ -260,30 +262,63 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   function resume() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0; previous = 0;
-    if (!document.hidden && !motionReduced()) frame = requestAnimationFrame(tick);
-    else if (!document.hidden) draw();
+    if (!canDraw()) return;
+    resize();
+    if (!reduceMotion) frame = requestAnimationFrame(tick);
+    else draw();
+  }
+
+  function updateVisibility() {
+    const generation = ++visibilityGeneration;
+    clearTimeout(visibilityPoll);
+    reduceMotion = motionReduced();
+    if (!windowVisible || reduceMotion || !active || document.hidden) {
+      nativeVisible = true;
+      resume();
+      return;
+    }
+    const isVisible = windowVisible;
+    async function poll(first = false) {
+      const visible = await isVisible().catch(() => !document.hidden);
+      if (generation !== visibilityGeneration) return;
+      const changed = visible !== nativeVisible;
+      nativeVisible = visible;
+      if (first || changed) resume();
+      visibilityPoll = window.setTimeout(poll, 420);
+    }
+    void poll(true);
   }
   const observer = new ResizeObserver(resize);
   function contextLost(event: Event) { event.preventDefault(); }
-  function contextRestored() { gpu = createFieldRenderer(background); ratio = 0; resize(); resume(); }
+  function contextRestored() { gpu = createFieldRenderer(background); ratio = 0; resume(); }
   background.addEventListener("webglcontextlost", contextLost);
   background.addEventListener("webglcontextrestored", contextRestored);
   observer.observe(background);
   window.addEventListener("resize", resize);
-  document.addEventListener("visibilitychange", resume);
-  reduced.addEventListener("change", resume);
-  forcedColors.addEventListener("change", resume);
-  const unsubscribeColor=onColorModeChange(()=>{nextWave=elapsed+(isFullColor()?0:waveDelay(false,random()));lastField=-1;if(!document.hidden)draw();});
-  resize(); resume();
-  return () => {
-    cancelAnimationFrame(frame); observer.disconnect();
-    gpu?.dispose();
-    background.removeEventListener("webglcontextlost", contextLost);
-    background.removeEventListener("webglcontextrestored", contextRestored);
-    window.removeEventListener("resize", resize);
-    document.removeEventListener("visibilitychange", resume);
-    reduced.removeEventListener("change", resume);
-    forcedColors.removeEventListener("change", resume);
-    unsubscribeColor();
+  document.addEventListener("visibilitychange", updateVisibility);
+  reduced.addEventListener("change", updateVisibility);
+  forcedColors.addEventListener("change", updateVisibility);
+  const unsubscribeColor=onColorModeChange(()=>{nextWave=elapsed+(isFullColor()?0:waveDelay(false,random()));lastField=-1;if(canDraw())draw();});
+  resize(); updateVisibility();
+  return {
+    setActive(next: boolean) {
+      if (active === next && reduceMotion === motionReduced()) return;
+      active = next;
+      updateVisibility();
+    },
+    dispose() {
+      active = false;
+      visibilityGeneration++;
+      clearTimeout(visibilityPoll);
+      cancelAnimationFrame(frame); observer.disconnect();
+      gpu?.dispose();
+      background.removeEventListener("webglcontextlost", contextLost);
+      background.removeEventListener("webglcontextrestored", contextRestored);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", updateVisibility);
+      reduced.removeEventListener("change", updateVisibility);
+      forcedColors.removeEventListener("change", updateVisibility);
+      unsubscribeColor();
+    },
   };
 }

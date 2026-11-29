@@ -8,6 +8,21 @@ const page = await browser.newPage();
 page.setDefaultTimeout(15_000);
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
+await page.addInitScript(() => {
+  if (location.search !== "?home-motion") return;
+  window.homeFrames = 0;
+  window.homeRendererStarts = 0;
+  const originalContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (this.id === "field") window.homeRendererStarts++;
+    return originalContext.apply(this, args);
+  };
+  const originalUpload = CanvasRenderingContext2D.prototype.putImageData;
+  CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+    if (this.canvas.id === "emblem") window.homeFrames++;
+    return originalUpload.apply(this, args);
+  };
+});
 const fixture = `
   import { mockIPC, mockWindows } from "/node_modules/@tauri-apps/api/mocks.js";
   globalThis.isTauri = true;
@@ -15,6 +30,11 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?home-motion") {
+    state.settings.reducedMotion = false;
+    fixture.homeWindowPolls = 0;
+    fixture.homeMinimized = false;
+  }
   if (location.search === "?zenodo-copy") {
     state.library.push({id: "zenodo-local", path: "C:/Downloads/large.csv", kind: "file", name: "large.csv",
       duration: null, size: 1610612736, collections: [], tags: [],
@@ -158,7 +178,12 @@ const fixture = `
       state.library = state.library.filter(item => item.id !== args.id);
       return state;
     }
-    if (cmd === "plugin:window|is_minimized" && fixture.visibilityPolls) {
+    if (cmd === "plugin:window|is_minimized" && typeof fixture.homeWindowPolls === "number") {
+      fixture.homeWindowPolls++;
+      return fixture.homeMinimized;
+    }
+    if (cmd === "plugin:window|is_minimized" && fixture.visibilityPolls &&
+        document.documentElement.classList.contains("has-playback-stage")) {
       return new Promise(resolve => fixture.visibilityPolls.push(resolve));
     }
     if (cmd === "locate_media") {
@@ -326,7 +351,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -909,9 +934,15 @@ try {
   await page.goto(base + "?thumbnail");
   await page.locator('button[data-page="library"]').click();
   const libraryClip = page.locator(".media-item").filter({hasText: "clip.mp4"});
-  await libraryClip.getByRole("checkbox").check();
-  const removeSelection = page.locator(".selection-toolbar").getByRole("button", {name: "Quitar de la biblioteca…"});
+  const removeClip = libraryClip.getByRole("button", {name: "Quitar clip.mp4 de la biblioteca"});
   const confirmation = page.getByRole("dialog", {name: "¿Quitar de la biblioteca?"});
+  await removeClip.press("Enter");
+  await confirmation.getByText("clip.mp4", {exact: true}).waitFor();
+  await page.keyboard.press("Escape");
+  await confirmation.waitFor({state: "hidden"});
+  assert.equal(await removeClip.evaluate(button => button === document.activeElement), true);
+  await libraryClip.getByRole("checkbox").press("Space");
+  const removeSelection = page.locator(".selection-toolbar").getByRole("button", {name: "Quitar de la biblioteca…"});
   await removeSelection.click();
   await confirmation.getByText("clip.mp4", {exact: true}).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancelar");
@@ -919,8 +950,8 @@ try {
   await confirmation.waitFor({state: "hidden"});
   assert.equal(await libraryClip.count(), 1);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").length), 0);
-  await libraryClip.getByRole("button", {name: "Detalles de clip.mp4"}).click();
-  await page.locator(".inspector-body").getByRole("button", {name: "Quitar de la biblioteca…"}).click();
+  await page.getByRole("button", {name: "Lista", exact: true}).click();
+  await page.locator(".media-list").getByRole("button", {name: "Quitar clip.mp4 de la biblioteca"}).click();
   await confirmation.getByRole("button", {name: "Quitar de la biblioteca", exact: true}).click();
   await libraryClip.waitFor({state: "detached"});
   await page.getByText("Quitado de la biblioteca. El archivo se conserva en el disco.", {exact: true}).waitFor();
@@ -1107,8 +1138,34 @@ try {
   assert.equal(await verifyCopy.evaluate(button => button === document.activeElement), true);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
 
+  await page.goto(base + "?home-motion");
+  await page.waitForFunction(() => homeFrames > 3 && fixture.homeWindowPolls > 0);
+  const rendererStarts = await page.evaluate(() => homeRendererStarts);
+  const lastVisiblePoll = await page.evaluate(() => {
+    fixture.homeMinimized = true;
+    return fixture.homeWindowPolls;
+  });
+  await page.waitForFunction(polls => fixture.homeWindowPolls > polls, lastVisiblePoll);
+  const pausedFrames = await page.evaluate(() => homeFrames);
+  await page.waitForFunction(polls => fixture.homeWindowPolls >= polls + 3, lastVisiblePoll);
+  assert.equal(await page.evaluate(() => homeFrames), pausedFrames);
+  await page.evaluate(() => { fixture.homeMinimized = false; });
+  await page.waitForFunction(frames => homeFrames > frames + 2, pausedFrames);
+  await page.locator('button[data-page="library"]').click();
+  const backgroundFrames = await page.evaluate(() => homeFrames);
+  await page.waitForFunction(start => performance.now() - start > 550, await page.evaluate(() => performance.now()));
+  assert.equal(await page.evaluate(() => homeFrames), backgroundFrames);
+  await page.locator('button[data-page="home"]').click();
+  await page.waitForFunction(frames => homeFrames > frames + 2, backgroundFrames);
+  assert.equal(await page.evaluate(() => homeRendererStarts), rendererStarts);
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.waitForFunction(start => performance.now() - start > 100, await page.evaluate(() => performance.now()));
+  const staticFrames = await page.evaluate(() => homeFrames);
+  await page.waitForFunction(start => performance.now() - start > 550, await page.evaluate(() => performance.now()));
+  assert.equal(await page.evaluate(() => homeFrames), staticFrames);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, arXiv reading, Zenodo checksum cancellation, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
+  console.log("Social downloads, source and archive reviews, arXiv reading, Zenodo checksum cancellation, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, dubbing cancellation, and home motion passed.");
 } finally {
   await browser.close();
 }
