@@ -69,7 +69,16 @@ export function createSourcesController(hooks: SourceHooks) {
     const count = source.items.filter(item => stateOf(item) === "review").length;
     return t(`${count} pendiente${count === 1 ? "" : "s"} de revisión`, `${count} awaiting review`);
   };
-  const visibleItems = (source: FollowedSource, stateOf = effectiveState) => source.items.filter(item => (itemFilter === "all" || stateOf(item) === itemFilter) && `${item.title} ${item.creator ?? ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  function visibleItems(source: FollowedSource, stateOf = effectiveState) {
+    const needle = query.toLocaleLowerCase();
+    const items = source.items.filter(item => (itemFilter === "all" || stateOf(item) === itemFilter)
+      && `${item.title} ${item.creator ?? ""} ${source.kind === "publicSearch" ? item.contentId : ""}`.toLocaleLowerCase().includes(needle));
+    if (source.kind === "publicSearch" && source.url.startsWith("https://arxiv.org/abs/")) {
+      const revision = (id: string) => Number(/v(\d+)$/.exec(id)?.[1] ?? 0);
+      items.sort((a, b) => revision(b.contentId) - revision(a.contentId));
+    }
+    return items;
+  }
   const validSelection = (source: FollowedSource) => source.items.filter(item => selected.has(item.contentId) && !["queued", "downloaded", "unavailable"].includes(effectiveState(item)));
 
   function editFields(value: Editor): string {

@@ -328,6 +328,13 @@ try {
         assert.deepEqual(refreshed.items.map(item => item.contentId).sort(), followed.items.map(item => item.contentId).sort());
         const exact = followed.items.find(item => item.contentId.endsWith("v2"));
         assert.equal(exact.url, `${source.sourceUrl}v2`);
+        const versionRows = page.locator(".source-item");
+        assert.match(await versionRows.first().innerText(), /2506\.08399v2/);
+        const search = page.getByRole("searchbox", { name: "Buscar en esta fuente" });
+        await search.fill("2506.08399v1");
+        assert.equal(await versionRows.count(), 1);
+        assert.match(await versionRows.first().innerText(), /2506\.08399v1/);
+        await search.fill("");
         const chooseVersion = page.locator(`[data-action="source-release-files"][data-id="${exact.contentId}"]`);
         for (const [width, height] of [[900, 620], [1180, 780]]) {
           await page.setViewportSize({ width, height });

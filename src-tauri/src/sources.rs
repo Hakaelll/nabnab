@@ -563,6 +563,18 @@ fn apply_page(
 ) -> Vec<String> {
     let initial = source.last_check.is_none();
     let baseline_complete = source.baseline.complete;
+    let arxiv_family = source.kind == SourceKind::PublicSearch
+        && crate::public_sources::followed_arxiv_family(&source.url);
+    let keep_arxiv_position = arxiv_family && !continuation
+        && source.baseline.cursor > 0
+        && page.next_arxiv_version.is_some_and(|next| {
+            let revisions: HashSet<u32> = page.items.iter().filter_map(arxiv_revision).collect();
+            let oldest = next.saturating_add(1);
+            let newest = next.saturating_add(page.inspected as u32);
+            (oldest..=newest).all(|revision| revisions.contains(&revision))
+                && source.items.iter().filter_map(arxiv_revision).max()
+                    .is_some_and(|known| revisions.contains(&known))
+        });
     let mut automatic = Vec::new();
     for mut item in page.items {
         if let Some(known) = source
@@ -652,18 +664,20 @@ fn apply_page(
     } else {
         0
     };
-    source.baseline.cursor = offset + page.inspected;
-    source.baseline.next_arxiv_version = page.next_arxiv_version;
+    if !keep_arxiv_position {
+        source.baseline.cursor = offset + page.inspected;
+        source.baseline.next_arxiv_version = page.next_arxiv_version;
+        source.baseline.total = page.total.or(source.baseline.total);
+        source.baseline.has_more = page.has_more
+            || source.baseline.total.is_some_and(|total| total > source.baseline.cursor);
+    }
     source.baseline.inspected = source.baseline.inspected.max(source.baseline.cursor);
-    source.baseline.total = page.total.or(source.baseline.total);
-    source.baseline.has_more = page.has_more
-        || source
-            .baseline
-            .total
-            .is_some_and(|total| total > source.baseline.cursor);
+    if arxiv_family {
+        source.baseline.inspected = source.baseline.inspected.max(source.items.len());
+    }
     // A later complete page can finish the baseline, but never retroactively authorizes its history.
-    if !source.baseline.has_more {
-        source.baseline.complete = true;
+    if arxiv_family || !source.baseline.has_more {
+        source.baseline.complete = !source.baseline.has_more;
     }
     if source.name == source.url {
         if let Some(name) = page.name.filter(|name| !name.trim().is_empty()) {
@@ -679,6 +693,62 @@ fn apply_page(
     source.failures = 0;
     source.error = None;
     automatic
+}
+
+fn arxiv_revision(item: &SourceItem) -> Option<u32> {
+    item.content_id.strip_prefix("arxiv:")?.rsplit_once('v')?.1.parse().ok()
+}
+
+#[cfg(test)]
+#[test]
+fn arxiv_refresh_keeps_review_position_until_a_version_gap() {
+    use crate::public_sources::{Entry, Provider};
+
+    let url = "https://arxiv.org/abs/2506.08399";
+    let page = |oldest: u32, newest: u32| {
+        let entries = (oldest..=newest).rev().map(|revision| Entry {
+            id: format!("arxiv:2506.08399v{revision}"),
+            title: "Research article".into(),
+            url: format!("{url}v{revision}"),
+            prerelease: false,
+            published_at: None,
+        }).collect();
+        public_search_page(url, crate::public_sources::Page {
+            provider: Provider::Arxiv, source_url: url.into(), title: "Research article".into(),
+            description: None, rights: None, entries, assets: Vec::new(),
+            next_cursor: (oldest > 1).then(|| (oldest - 1).to_string()),
+            warnings: Vec::new(), zenodo: None,
+        }, 10).unwrap()
+    };
+    let mut source = FollowedSource {
+        id: public_search_id(url), name: url.into(), url: url.into(),
+        url_ref: None, public_feed_url: None, kind: SourceKind::PublicSearch, status: SourceStatus::Ready,
+        created_at: 1, last_check: None, next_check: None, error: None, failures: 0,
+        settings: SourceSettings { page_size: 10, history: History::ReviewHistory, ..Default::default() },
+        baseline: Baseline::default(), items: Vec::new(),
+    };
+    assert!(apply_page(&mut source, page(22, 31), false, 2).is_empty());
+    assert!(apply_page(&mut source, page(12, 21), true, 3).is_empty());
+    assert_eq!(source.baseline.next_arxiv_version, Some(11));
+    assert!(apply_page(&mut source, page(23, 32), false, 4).is_empty());
+    assert_eq!(source.baseline.next_arxiv_version, Some(11));
+    assert_eq!(source.baseline.cursor, 20);
+    assert_eq!(source.baseline.inspected, 21);
+    let mut source: FollowedSource = serde_json::from_value(serde_json::to_value(source).unwrap()).unwrap();
+    source.validate().unwrap();
+    assert!(apply_page(&mut source, page(2, 11), true, 5).is_empty());
+    assert!(apply_page(&mut source, page(1, 1), true, 6).is_empty());
+    assert!(source.baseline.complete);
+    assert!(!source.baseline.has_more);
+    assert!(apply_page(&mut source, page(23, 32), false, 7).is_empty());
+    assert!(!source.baseline.has_more);
+    assert_eq!(source.items.iter().filter_map(arxiv_revision).collect::<HashSet<_>>(), (1..=32).collect());
+    assert_eq!(source.items.len(), 32);
+    assert!(apply_page(&mut source, page(36, 45), false, 8).is_empty());
+    assert_eq!(source.baseline.next_arxiv_version, Some(35));
+    assert!(source.baseline.has_more);
+    assert!(!source.baseline.complete);
+    assert_eq!(source.next_check, None);
 }
 
 fn reconcile(source: &mut FollowedSource, jobs: &[queue::Job]) {
