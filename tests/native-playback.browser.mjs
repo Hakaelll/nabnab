@@ -97,15 +97,25 @@ async function prepareFixtures() {
   await writeFile(handout, "Material de estudio de prueba.\n");
 }
 
-let child, browser, page, nativeHandle, log = "";
-async function wait(check, timeout = 30_000) {
+let child, browser, page, nativeHandle, browserPid, log = "";
+async function wait(check, timeout = 30_000, reason = "playback") {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
     const value = await check();
     if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 90));
   }
-  throw Error("Timed out waiting for playback.");
+  throw Error(`Timed out waiting for ${reason}.`);
+}
+
+function processAlive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { if (error.code === "ESRCH") return false; throw error; }
+}
+
+async function debuggerReady() {
+  try { return (await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(400) })).ok; }
+  catch { return false; }
 }
 
 function rpc(command, args = {}) {
@@ -116,6 +126,7 @@ function rpc(command, args = {}) {
 }
 
 async function launch() {
+  assert.ok(!await debuggerReady(), `A DevTools endpoint already owns ${endpoint}`);
   child = spawn(process.env.NABNAB_PLAYBACK_TEST_EXE ?? path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
     cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, NABNAB_TEST_DATA_DIR: data, WEBVIEW2_USER_DATA_FOLDER: webviewProfile,
@@ -123,32 +134,36 @@ async function launch() {
   });
   for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => { log = (log + chunk).slice(-6000); });
   browser = await wait(async () => {
-    if (child.exitCode !== null) throw Error(`Native app exited ${child.exitCode}`);
-    try {
-      const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(400) });
-      if (response.ok) return await chromium.connectOverCDP(endpoint, { timeout: 2000 });
-    } catch { /* WebView2 can recycle its debugging endpoint during restart. */ }
+    if (child.exitCode !== null || child.signalCode !== null) throw Error(`Native app exited ${child.exitCode ?? child.signalCode}`);
+    if (await debuggerReady()) {
+      try { return await chromium.connectOverCDP(endpoint, { timeout: 2000 }); }
+      catch { /* The endpoint can answer before it accepts a CDP session. */ }
+    }
     return null;
-  });
-  page = await wait(() => browser.contexts()[0]?.pages().find(tab => /:1420\/$/.test(tab.url())));
-  return wait(async () => { try { return await rpc("get_snapshot"); } catch { return null; } });
+  }, 30_000, "a WebView2 DevTools connection");
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+    browserPid = processInfo.find(process => process.type === "browser")?.id;
+    assert.ok(Number.isSafeInteger(browserPid) && browserPid > 0, "WebView2 did not report its browser PID.");
+  } finally { await cdp.detach(); }
+  page = await wait(() => browser.contexts()[0]?.pages().find(tab => /:1420\/$/.test(tab.url())), 30_000, "the nabnab WebView2 page");
+  return wait(async () => { try { return await rpc("get_snapshot"); } catch { return null; } }, 30_000, "the isolated nabnab library");
 }
 
 async function shutdown() {
   try { await page?.evaluate(async () => { const { getCurrentWindow } = await import("/node_modules/@tauri-apps/api/window.js"); await getCurrentWindow().close(); }); } catch {}
-  if (child?.exitCode === null) {
+  if (child?.exitCode === null && child.signalCode === null) {
     await Promise.race([new Promise(resolve => child.once("exit", resolve)), new Promise(resolve => setTimeout(resolve, 4000))]);
-    if (child.exitCode === null) {
+    if (child.exitCode === null && child.signalCode === null) {
       child.kill();
       await new Promise(resolve => child.once("exit", resolve));
     }
   }
   await browser?.close().catch(() => {});
-  if (child) await wait(async () => {
-    try { return !(await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(250) })).ok; }
-    catch { return true; }
-  }, 6000).catch(() => {});
-  child = browser = page = null;
+  if (browserPid) await wait(() => !processAlive(browserPid), 25_000, `WebView2 process ${browserPid} to release its profile`);
+  if (child) await wait(async () => !await debuggerReady(), 6000, "the WebView2 DevTools endpoint to close");
+  child = browser = page = browserPid = nativeHandle = null;
 }
 
 function playing() {
