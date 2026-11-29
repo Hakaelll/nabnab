@@ -161,7 +161,7 @@ async function shutdown() {
     }
   }
   await browser?.close().catch(() => {});
-  if (browserPid) await wait(() => !processAlive(browserPid), 25_000, `WebView2 process ${browserPid} to release its profile`);
+  if (browserPid) await wait(() => !processAlive(browserPid), 60_000, `WebView2 process ${browserPid} to release its profile`);
   if (child) await wait(async () => !await debuggerReady(), 6000, "the WebView2 DevTools endpoint to close");
   child = browser = page = browserPid = nativeHandle = null;
 }
@@ -1311,7 +1311,35 @@ async function verifySceneRotation() {
       const resumed = step(20_000, 0.8);
       host.querySelector("#scene-lock").click();
       const locked = step(20_000, 0.8);
-      return {staleAttack, nextAttack, ambient, resumed, locked};
+      const canvas = host.querySelector("canvas");
+      const gl = canvas.getContext("webgl2");
+      const pixels = () => {
+        const bytes = new Uint8Array(canvas.width * canvas.height * 4);
+        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+        return bytes;
+      };
+      const distance = (before, after) => {
+        let sum = 0;
+        for (let offset = 0; offset < before.length; offset += 4) {
+          for (let channel = 0; channel < 3; channel++) sum += Math.abs(before[offset + channel] - after[offset + channel]);
+        }
+        return sum / (before.length * .75);
+      };
+      controls.playing(false);
+      host.querySelector("#scene-pick-0").click();
+      step(40, 0);
+      controls.playing(true);
+      Object.assign(signal, {bass: .56, mids: .42, highs: .25, level: .73});
+      step(40, 0);
+      host.querySelector("#scene-pick-5").click();
+      for (let frame = 0; frame < 12; frame++) step(40, 0);
+      const before = pixels();
+      host.querySelector("#scene-pick-9").click();
+      step(40, 0);
+      const interrupted = distance(before, pixels());
+      for (let frame = 0; frame < 36; frame++) step(100, 0);
+      const completed = distance(before, pixels());
+      return {staleAttack, nextAttack, ambient, resumed, locked, interrupted, completed, glError: gl.getError()};
     } finally {
       controls.release();
       window.requestAnimationFrame = raf;
@@ -1321,8 +1349,12 @@ async function verifySceneRotation() {
       else localStorage.setItem(settingsKey, saved);
     }
   });
-  assert.deepEqual(scenesAtCheckpoints, {staleAttack: [0, 0], nextAttack: 1, ambient: [1, 2], resumed: 2, locked: 2});
+  const { interrupted, completed, glError, ...rotation } = scenesAtCheckpoints;
+  assert.deepEqual(rotation, {staleAttack: [0, 0], nextAttack: 1, ambient: [1, 2], resumed: 2, locked: 2});
+  assert.equal(glError, 0, "Scene transitions must not leave the renderer in a WebGL error state");
+  assert.ok(interrupted < 1 && completed > 2, `Frame distance immediately after interruption: ${interrupted.toFixed(2)}. After the fade: ${completed.toFixed(2)}.`);
   console.log("Native scene rotation waited for a new attack, advanced after two quiet seconds, and respected scene lock.");
+  console.log(`Native fade interruption changed the next frame by ${interrupted.toFixed(2)} RGB levels on average, and finished ${completed.toFixed(2)} levels away from the starting frame.`);
 }
 
 async function verifyPlayback(initial) {

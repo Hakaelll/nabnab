@@ -19,6 +19,7 @@ void main() {
 }`;
 
 const quiet: PlaybackSignal = { bass: 0, mids: 0, highs: 0, level: 0, attack: 0, stereo: 0, waveform: new Float32Array(48) };
+const transitionSeconds = 3.6;
 
 function programFor(gl: WebGL2RenderingContext): WebGLProgram {
   const program = gl.createProgram();
@@ -52,12 +53,14 @@ function renderer(canvas: HTMLCanvasElement) {
   const uniforms = {
     size: location("size"), signal: location("signal"), dynamics: location("dynamics"), wave: location("wave[0]"),
     clock: location("clock"), drive: location("drive"), delta: location("delta"), blend: location("blend"), color: location("colorMode"),
-    scene: location("scene"), previous: location("previous"),
+    scene: location("scene"), previous: location("previous"), transitionFrame: location("transitionFrame"),
   };
   const textures = [gl.createTexture(), gl.createTexture()];
   const buffers = [gl.createFramebuffer(), gl.createFramebuffer()];
   let current = 0;
   let allocated = false;
+  let transitionFrame: WebGLTexture | null = null;
+  let capturedWidth = 0, capturedHeight = 0;
 
   function clear() {
     for (const buffer of buffers) {
@@ -87,7 +90,38 @@ function renderer(canvas: HTMLCanvasElement) {
     clear();
   }
 
+  function captureFrame() {
+    if (!allocated) return;
+    transitionFrame ??= gl.createTexture();
+    if (!transitionFrame) return;
+    const { width, height } = canvas;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, transitionFrame);
+    if (width !== capturedWidth || height !== capturedHeight) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      capturedWidth = width;
+      capturedHeight = height;
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buffers[current]);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    gl.uniform1i(uniforms.transitionFrame, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  function discardFrame() {
+    if (!transitionFrame) return;
+    gl.deleteTexture(transitionFrame);
+    gl.uniform1i(uniforms.transitionFrame, 0);
+    transitionFrame = null;
+    capturedWidth = capturedHeight = 0;
+  }
+
   function draw(scene: number, previous: number, blend: number, color: boolean, intensity: number, clock: number, drive: number, dt: number, signal: PlaybackSignal) {
+    if (blend === 1) discardFrame();
     const next = 1 - current;
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffers[next]);
     gl.bindTexture(gl.TEXTURE_2D, textures[current]);
@@ -100,7 +134,7 @@ function renderer(canvas: HTMLCanvasElement) {
     gl.uniform1f(uniforms.blend, blend);
     gl.uniform1f(uniforms.color, Number(color));
     gl.uniform1i(uniforms.scene, scene);
-    gl.uniform1i(uniforms.previous, previous);
+    gl.uniform1i(uniforms.previous, transitionFrame ? -1 : previous);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -108,12 +142,13 @@ function renderer(canvas: HTMLCanvasElement) {
   }
 
   function release() {
+    discardFrame();
     for (const texture of textures) gl.deleteTexture(texture);
     for (const buffer of buffers) gl.deleteFramebuffer(buffer);
     gl.deleteProgram(program);
   }
 
-  return { resize, draw, clear, release };
+  return { resize, draw, clear, captureFrame, discardFrame, release };
 }
 
 export interface VisualSettings { scene: number; color: boolean; intensity: number; quality: Quality }
@@ -121,14 +156,21 @@ export interface VisualSettings { scene: number; color: boolean; intensity: numb
 export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: number, playing: boolean) => PlaybackSignal | undefined,
   reducedMotion: () => boolean, failure: (failed: boolean) => void, tick: (seconds: number, attack: number) => void) {
   let surface: ReturnType<typeof renderer> | undefined;
-  let frame = 0, last = 0, nextDue = 0, clock = 0, drive = 0, elapsed = 4, tail = 0, previous = 0, slowFrames = 0;
+  let frame = 0, last = 0, nextDue = 0, clock = 0, drive = 0, elapsed = transitionSeconds, tail = 0, previous = 0, slowFrames = 0;
   let active = false, playing = false, blocked = false, adaptive = false, windowVisible = true;
+  let capturePending = false;
   let bounds = { width: 0, height: 0 };
   let settings: VisualSettings = { scene: 0, color: false, intensity: 0.78, quality: "auto" };
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const still = () => motion.matches || reducedMotion();
 
   function stop() { if (frame) cancelAnimationFrame(frame); frame = last = nextDue = 0; }
+
+  function finishTransition() {
+    capturePending = false;
+    elapsed = transitionSeconds;
+    surface?.discardFrame();
+  }
 
   function schedule() {
     if (active && windowVisible && !blocked && !frame && !document.hidden) frame = requestAnimationFrame(draw);
@@ -149,6 +191,8 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
 
     try {
       surface ??= renderer(canvas);
+      if (capturePending && !staticFrame) surface.captureFrame();
+      capturePending = false;
       const maxWidth = staticFrame || saving ? 700 : settings.quality === "high" ? 1536 : 960;
       const maxHeight = staticFrame || saving ? 420 : settings.quality === "high" ? 864 : 540;
       const scale = Math.min(1, maxWidth / bounds.width, maxHeight / bounds.height);
@@ -156,8 +200,8 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
       const input = staticFrame ? quiet : read(dt, playing) ?? quiet;
       clock += staticFrame ? 0 : dt * (playing ? .24 + .56 * input.level + .20 * input.mids : tail * .30);
       drive += staticFrame || !playing ? 0 : dt * settings.intensity * (.75 * input.level + 2.1 * input.bass);
-      elapsed = Math.min(3.6, elapsed + dt);
-      const progress = staticFrame ? 1 : elapsed / 3.6;
+      elapsed = Math.min(transitionSeconds, elapsed + dt);
+      const progress = staticFrame ? 1 : elapsed / transitionSeconds;
       surface.draw(settings.scene, progress === 1 ? settings.scene : previous,
         progress * progress * (3 - 2 * progress), settings.color, settings.intensity, clock, drive, dt, input);
       failure(false);
@@ -174,37 +218,40 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
 
   new ResizeObserver(entries => { bounds = entries[0].contentRect; schedule(); }).observe(canvas);
   canvas.addEventListener("webglcontextlost", event => {
-    event.preventDefault(); stop(); blocked = true; surface = undefined; failure(true);
+    event.preventDefault(); stop(); blocked = true; surface = undefined; finishTransition(); failure(true);
   });
   canvas.addEventListener("webglcontextrestored", () => { blocked = false; schedule(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else schedule(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { stop(); finishTransition(); } else schedule(); });
   motion.addEventListener("change", schedule);
 
   return {
     update(next: VisualSettings) {
       if (next.scene !== settings.scene) {
         previous = settings.scene;
-        elapsed = playing && !still() ? 0 : 3.6;
+        if (playing && !still()) {
+          capturePending = elapsed < transitionSeconds;
+          elapsed = 0;
+        } else finishTransition();
       }
       if (next.quality !== settings.quality) { slowFrames = 0; adaptive = false; nextDue = 0; }
       settings = { ...next };
       schedule();
     },
     show() { active = true; schedule(); },
-    hide() { active = false; stop(); },
-    release() { active = false; stop(); surface?.release(); surface = undefined; },
+    hide() { active = false; stop(); finishTransition(); },
+    release() { active = false; stop(); finishTransition(); surface?.release(); surface = undefined; },
     visibility(visible: boolean) {
       if (visible === windowVisible) return;
       windowVisible = visible;
-      if (visible) schedule(); else stop();
+      if (visible) schedule(); else { stop(); finishTransition(); }
     },
     playing(next: boolean) {
       if (next === playing) return;
       playing = next;
       last = nextDue = 0;
-      if (!next) { tail = 0.55; elapsed = 3.6; }
+      if (!next) { tail = 0.55; finishTransition(); }
       schedule();
     },
-    reset() { if (surface) surface.clear(); tail = 0; schedule(); },
+    reset() { finishTransition(); surface?.clear(); tail = 0; schedule(); },
   };
 }
