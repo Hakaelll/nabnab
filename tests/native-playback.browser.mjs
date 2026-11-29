@@ -1304,6 +1304,7 @@ async function verifySceneRotation() {
       };
       const staleAttack = [step(33, 0.8), step(15_100, 0.8)];
       step(40, 0.1);
+      host.querySelector("#scene-view-options").click();
       const interval = host.querySelector("#scene-interval");
       interval.focus();
       interval.value = "120";
@@ -1656,13 +1657,30 @@ async function verifyPlayback(initial) {
       && panel.scrollWidth <= panel.clientWidth + 1 && getComputedStyle(panel).overflowY === "auto";
   }));
   assert.equal(await page.locator(".music-scene-pick").count(), 13);
+  await page.locator("#stage-panel-scenes").evaluate(panel => { panel.scrollTop = panel.scrollHeight; });
+  const sceneOptions = page.locator("#scene-view-options");
+  assert.ok(await sceneOptions.evaluate(button => {
+    const drawer = button.closest(".music-scenes").getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    return bounds.top >= drawer.top && bounds.bottom <= drawer.bottom;
+  }), "Scene settings should stay visible at the end of the gallery.");
+  await sceneOptions.press("Enter");
+  assert.equal(await page.locator("#scene-gallery").isVisible(), false);
+  assert.equal(await sceneOptions.getAttribute("aria-pressed"), "true");
+  await sceneOptions.press("Tab");
+  assert.equal(await page.locator("#scene-color").evaluate(select => select === document.activeElement), true);
+  assert.ok(await page.locator("#stage-panel-scenes").evaluate(panel => panel.scrollHeight <= panel.clientHeight + 1));
+  await page.screenshot({ path: path.join(output, "music-scene-settings-900.png"), animations: "disabled" });
+  await page.locator("#scene-view-gallery").click();
   await wait(async () => page.locator(".music-scene-pick img").evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)));
   await page.locator("#scene-favorite-4").click();
   assert.equal(await page.locator("#scene-favorite-4").getAttribute("aria-pressed"), "true");
   await page.locator("#scene-pick-4").click();
   await wait(async () => { const state = await graphics(); return state.blend > 0 && state.blend < 0.98; });
+  await sceneOptions.click();
   await page.locator("#scene-color").selectOption("color");
   await wait(async () => (await graphics()).blend === 1);
+  await page.locator("#scene-view-gallery").click();
   await page.screenshot({ path: path.join(output, "music-scenes-900.png"), animations: "disabled" });
   const pixels = () => page.locator(".music-surface canvas").evaluate(canvas => {
     const gl = canvas.getContext("webgl2");
@@ -1691,6 +1709,7 @@ async function verifyPlayback(initial) {
   }
   assert.equal(signatures.size, 5);
   await page.locator("#scene-pick-4").click();
+  await sceneOptions.click();
   async function measure(quality) {
     await page.locator("#scene-quality").selectOption(quality);
     await wait(async () => (await graphics()).blend === 1);
