@@ -27,10 +27,25 @@ const fixture = `
     state.library.push({id: "audio", path: "C:/Downloads/fixture.wav", kind: "audio", name: "fixture.wav", duration: 8});
     fixture.pendingSamples = [];
   }
+  if (location.search === "?translation") {
+    const selection = {input: {libraryId: "subtitles", trackId: "source"}, pair: "en-es", sourceHash: "fixture"};
+    state.jobs.push({id: "draft", title: "Draft fixture", state: "completed", outputs: [],
+      source: {kind: "captionTranslation", selection}});
+    fixture.translation = {id: "draft", revision: 1, name: "Draft fixture", selection, contextualBlocks: 0, edited: [],
+      original: [{identifier: "second", start: 12.25, end: 15.75, text: "Original cue"}], translated: ["Texto previo"]};
+  }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "translation_drafts") return fixture.translation ? [fixture.translation.id] : [];
+    if (cmd === "translation_read") return fixture.translation;
+    if (cmd === "translation_edit") {
+      for (const {index, text} of args.edits) fixture.translation.translated[index] = text;
+      fixture.translation.revision++;
+      return fixture.translation;
+    }
+    if (cmd === "queue_translation_export") return [];
     if (cmd === "optional_components" && location.search === "?upscale") {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
@@ -92,7 +107,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || url.href === base + "?thumbnail" || url.href === base + "?upscale", async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -316,6 +331,32 @@ try {
   assert.ok(calls.some(call => call.cmd === "cancel_file_source_inspection" && call.args.requestId === previewId));
   assert.equal(await page.locator(".stems-lane, .stems-tool [role=alert]").count(), 0);
   assert.ok(!calls.some(call => call.cmd === "job_action"));
+
+  await page.goto(base + "?translation");
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="subtitles"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="translation"]').click();
+  await page.locator("#translation-draft").selectOption("draft");
+  const cue = page.getByRole("textbox", { name: "Traducción del segmento 1", exact: true });
+  await cue.waitFor();
+  await page.getByRole("button", { name: "Retirar borrador", exact: true }).press("Enter");
+  const remove = page.getByRole("button", { name: "Eliminar borrador", exact: true });
+  await remove.waitFor();
+  await cue.fill("Texto corregido");
+  assert.equal(await remove.isEnabled(), false);
+  assert.equal(await page.locator("#translation-confirm-remove").isEnabled(), false);
+  assert.equal(await page.locator("#translation-export-button").isEnabled(), false);
+  assert.equal(await page.locator("#translation-edit-status").innerText(), "1 segmento con cambios sin guardar");
+  await page.getByRole("button", { name: "Guardar edición", exact: true }).press("Enter");
+  await page.locator("#translation-export-button").waitFor();
+  assert.equal(await cue.inputValue(), "Texto corregido");
+  assert.equal(await remove.count(), 0);
+  assert.equal(await page.locator(".translation-time time").innerText(), "00:00:12.250 – 00:00:15.750");
+  await page.locator("#translation-export-button").click();
+  const editCalls = await page.evaluate(() => fixture.calls);
+  assert.deepEqual(editCalls.find(call => call.cmd === "translation_edit").args.edits, [{index: 0, text: "Texto corregido"}]);
+  assert.equal(editCalls.find(call => call.cmd === "queue_translation_export").args.options.revision, 2);
+  assert.ok(!editCalls.some(call => call.cmd === "translation_remove"));
   assert.deepEqual(errors, []);
   console.log("Social downloads, source review, image comparisons and sample cancellation passed.");
 } finally {

@@ -12,6 +12,8 @@ El motor agrupa segmentos cercanos cuando puede recuperar cada traducción en or
 
 **Siguiente aviso** abre la página del próximo segmento y enfoca su traducción. Cada aviso distingue una línea larga de una lectura demasiado rápida y se actualiza al editar. Las correcciones que hagas en páginas distintas se guardan juntas al pulsar **Guardar edición**.
 
+El editor indica cuántos segmentos tienen cambios sin guardar. Guarda la edición para exportar o retirar el borrador.
+
 **Buscar segmentos** encuentra texto del original o de la traducción, identificadores y horas de inicio o fin. Puedes escribir una parte del tiempo, como `01:44`. Las marcas de tiempo y el orden se conservan al filtrar. Las ediciones pendientes siguen disponibles al cambiar de búsqueda. Si saltas a un aviso de longitud o doblaje, el editor limpia la búsqueda y enfoca el segmento. **Exportar borrador completo** incluye todos los segmentos.
 
 ![Búsqueda por tiempo en un borrador sintético a 900 píxeles](translation-cue-search.png)

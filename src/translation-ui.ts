@@ -104,6 +104,9 @@ export function createTranslationTool(hooks: Hooks) {
     return Boolean(job && !["completed", "cancelled", "error"].includes(job.state));
   };
   const warningCountLabel = () => `${warnings.size} ${warnings.size === 1 ? t("aviso de longitud", "length warning") : t("avisos de longitud", "length warnings")}`;
+  const pendingEditLabel = () => edits.size === 0 ? "" : edits.size === 1
+    ? t("1 segmento con cambios sin guardar", "1 cue with unsaved changes")
+    : t(`${edits.size} segmentos con cambios sin guardar`, `${edits.size} cues with unsaved changes`);
 
   function searchCues(value: string, pageOffset = 0) {
     cueQuery = value;
@@ -222,7 +225,7 @@ export function createTranslationTool(hooks: Hooks) {
     const directionsAvailable = available().map(directionLabel).join(" · ");
     const job = working();
     return `<form id="translation-setup" class="translation-setup">
-      <fieldset class="translation-fields" ${disabled ? "disabled" : ""}><legend>${t("Entrada y par de idiomas", "Input and language pair")}</legend>
+      <fieldset id="translation-setup-fields" class="translation-fields" ${disabled ? "disabled" : ""}><legend>${t("Entrada y par de idiomas", "Input and language pair")}</legend>
         <label for="translation-search">${t("Buscar en Biblioteca", "Find in Library")}<input id="translation-search" type="search" value="${h(query)}"></label>
         <label for="translation-source">${t("Pista local", "Local track")}<select id="translation-source">
           ${option("", t("Selecciona una pista", "Select a track"), sourceKey)}${matches.map(track => option(track.key, track.label, sourceKey)).join("")}
@@ -244,7 +247,7 @@ export function createTranslationTool(hooks: Hooks) {
       <div class="asset-submit"><p class="field-note">${job && job.state !== "completed"
         ? `<span role="status">${stateLabel(job.state, t)}</span>` : t("El resultado se guarda como borrador editable con los tiempos del original.", "The result is saved as an editable draft with the source timing.")}</p>
         <div class="button-group">${active() ? action("translation-cancel", t("Cancelar traducción", "Cancel translation"), "close", "quiet") : ""}
-        <button type="submit" class="button primary" ${!pair || !selected || !sourcePreview || disabled ? "disabled" : ""}>${t("Traducir en local", "Translate locally")}</button></div></div>
+        <button id="translation-queue" type="submit" class="button primary" ${!pair || !selected || !sourcePreview || disabled ? "disabled" : ""}>${t("Traducir en local", "Translate locally")}</button></div></div>
     </form>`;
   }
 
@@ -282,6 +285,7 @@ export function createTranslationTool(hooks: Hooks) {
             "audio", "quiet", `id="dub-open" ${busy || edits.size ? "disabled" : ""}`)}
         </div>
       </div>
+      <p id="translation-edit-status" class="field-note" role="status">${pendingEditLabel()}</p>
       <div class="translation-review-status"><p class="field-note">${current.contextualBlocks
         ? t(`Se usó contexto en ${current.contextualBlocks} bloques.`, `Context used in ${current.contextualBlocks} blocks.`)
         : t("Los segmentos se tradujeron por separado.", "Cues were translated individually.")}</p>
@@ -304,7 +308,7 @@ export function createTranslationTool(hooks: Hooks) {
       </div>` : ""}
       ${confirmRemoval ? `<div class="translation-confirm"><p>${t("¿Eliminar este borrador y sus ediciones?", "Delete this draft and its edits?")}</p>
         <div class="button-group">${action("translation-keep", t("Conservar", "Keep"), undefined, "quiet")}
-        ${action("translation-remove", t("Eliminar borrador", "Delete draft"), "close", "secondary")}</div></div>` : ""}
+        ${action("translation-remove", t("Eliminar borrador", "Delete draft"), "close", "secondary", `id="translation-remove" ${busy || edits.size ? "disabled" : ""}`)}</div></div>` : ""}
     </section>`;
   }
 
@@ -327,7 +331,7 @@ export function createTranslationTool(hooks: Hooks) {
       <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
         ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", busy ? "disabled" : "")}</div>
       <div class="asset-submit">
-        ${action("translation-confirm-remove", t("Retirar borrador", "Remove draft"), undefined, "quiet", busy || edits.size ? "disabled" : "")}
+        ${action("translation-confirm-remove", t("Retirar borrador", "Remove draft"), undefined, "quiet", `id="translation-confirm-remove" ${busy || edits.size ? "disabled" : ""}`)}
         <button id="translation-export-button" class="button primary" type="submit" ${busy || edits.size ? "disabled" : ""}>${t("Exportar subtítulos", "Export subtitles")}</button>
       </div>
     </form>${exported ? translationOutput(exported, t("Última exportación", "Latest export"), t) : ""}`;
@@ -390,7 +394,7 @@ export function createTranslationTool(hooks: Hooks) {
           draft = await hooks.command<Draft>("translation_edit", {
             draftId: draft?.id, revision: draft?.revision, edits: Array.from(edits, ([index, text]) => ({ index, text })),
           });
-          edits.clear(); updateWarnings(draft); searchCues(cueQuery, offset);
+          edits.clear(); confirmRemoval = false; updateWarnings(draft); searchCues(cueQuery, offset);
           hooks.notify(t("Cambios guardados en el borrador.", "Changes saved to the draft."));
         });
         return true;
@@ -414,10 +418,12 @@ export function createTranslationTool(hooks: Hooks) {
         document.getElementById(`translation-cue-${index}`)?.focus();
         return true;
       }
-      case "translation-confirm-remove": confirmRemoval = true; hooks.render(); return true;
+      case "translation-confirm-remove":
+        if (!busy && !edits.size) { confirmRemoval = true; hooks.render(); }
+        return true;
       case "translation-keep": confirmRemoval = false; hooks.render(); return true;
       case "translation-remove":
-        if (draft && confirmRemoval) await run(async () => {
+        if (draft && confirmRemoval && !edits.size) await run(async () => {
           const id = draft?.id;
           await hooks.command("translation_remove", { draftId: id });
           draftIds = draftIds?.filter(entry => entry !== id) ?? []; clearDraft();
@@ -447,12 +453,22 @@ export function createTranslationTool(hooks: Hooks) {
       hint.hidden = !details;
       hint.textContent = details ? warning(details) : "";
     }
-    for (const id of ["translation-save", "translation-export-button", "translation-draft", "translation-source", "dub-open"]) {
+    const locked = busy || edits.size > 0;
+    for (const id of ["translation-export-button", "translation-draft", "translation-confirm-remove", "translation-remove", "dub-open"]) {
       const control = document.getElementById(id);
       if (control instanceof HTMLButtonElement || control instanceof HTMLSelectElement) {
-        control.disabled = id === "translation-save" ? edits.size === 0 : edits.size > 0;
+        control.disabled = locked;
       }
     }
+    const save = document.getElementById("translation-save");
+    if (save instanceof HTMLButtonElement) save.disabled = busy || !edits.size;
+    const setup = document.getElementById("translation-setup-fields");
+    if (setup instanceof HTMLFieldSetElement) setup.disabled = locked || active();
+    const queue = document.getElementById("translation-queue");
+    if (queue instanceof HTMLButtonElement) queue.disabled = locked || active() || !pair || !source() || !sourcePreview;
+    const editStatus = document.getElementById("translation-edit-status");
+    const pending = pendingEditLabel();
+    if (editStatus && editStatus.textContent !== pending) editStatus.textContent = pending;
     const warningCount = document.getElementById("translation-warning-count");
     const label = warningCountLabel();
     if (warningCount && warningCount.textContent !== label) warningCount.textContent = label;

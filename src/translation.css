@@ -21,6 +21,7 @@
 .translation-review-status, .translation-warning-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .translation-review-status { justify-content: space-between; margin-top: 8px; }
 .translation-review-status .field-note { margin: 0; }
+#translation-edit-status:empty { margin: 0; }
 .translation-cue-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-block: 12px; }
 .translation-cue-filter .search-control { flex: 1 1 210px; min-width: 0; max-width: none; }
 .translation-cue-filter svg { flex: none; }
