@@ -102,7 +102,7 @@ npm run desktop:build
 
 The installer is written to `src-tauri/target/release/bundle/nsis/`. For frontend development, run `npm run dev` to serve the interface in a browser. Launch the desktop app for native operations. [Native test setup](docs/NATIVE-TESTS.md)
 
-Development builds keep file and line numbers in Rust backtraces. If you need to inspect Rust types and variables in a debugger, run `$env:CARGO_PROFILE_DEV_DEBUG = '2'` in PowerShell before building. This creates larger debug files. [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html#debug)
+Development builds keep file and line numbers for nabnab in Rust backtraces. Cargo omits debug symbols for dependencies to reduce the size of the build cache. If you need to inspect nabnab's Rust types and variables in a debugger, run `$env:CARGO_PROFILE_DEV_DEBUG = '2'` in PowerShell before building. [Cargo profiles and overrides](https://doc.rust-lang.org/cargo/reference/profiles.html#overrides)
 
 To see how much space you can reclaim, run the dry run first. Close the development app before cleaning. The next development build recreates `src-tauri/target/debug/`. Manage app caches separately in **Settings → Sessions and privacy**.
 
