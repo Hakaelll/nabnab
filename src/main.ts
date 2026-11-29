@@ -1020,7 +1020,12 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       if (hash) await copyText(hash);
       break;
     }
-    case 'locate-media':await locateMedia(id);break;
+    case 'locate-media': {
+      const fromBook = button.closest(".audio-continue") !== null;
+      await locateMedia(id);
+      if (fromBook) document.querySelector<HTMLElement>(".audio-continue button")?.focus({preventScroll:true});
+      break;
+    }
     case 'remove-media':applySnapshot(await command<Snapshot>('remove_library',{id}));notify(t("Quitado de la biblioteca. El archivo se conserva en el disco.", "Removed from library. The file is kept on disk."),'success');break;
     case 'tool-media':setToolInput([id]);break;
     case 'tools-selected':setToolInput([...library.selected]);break;

@@ -361,6 +361,13 @@ export function createAudioLibrary(hooks: Hooks) {
       }).join("")}</ul></section>`;
   }
 
+  function continuationCard(item: LibraryItem, caption: string, detail: string, control: string) {
+    const title = item.details?.audiobook?.bookTitle ?? audioTitle(item);
+    return `<section class="audio-continue" aria-label="${h(caption)}">
+      ${cover(item, "book")}<div class="audio-continue-copy"><span>${h(caption)}</span><h2>${h(title)}</h2><small>${h(detail)}</small></div>
+      ${control}</section>`;
+  }
+
   function continueBook(items: LibraryItem[]) {
     if (category !== "books") return "";
     const chapters = items.filter(item => !book || bookKey(item) === book).sort(compareChapters);
@@ -370,7 +377,7 @@ export function createAudioLibrary(hooks: Hooks) {
       const group = books.get(key);
       if (group) group.push(chapter); else books.set(key, [chapter]);
     }
-    const recent = chapters.filter(item => !item.missing && (item.details?.playbackPosition ?? 0) > 0)
+    const recent = chapters.filter(item => (item.details?.playbackPosition ?? 0) > 0)
       .sort((left, right) => (right.details?.lastPlayedAt ?? 0) - (left.details?.lastPlayedAt ?? 0));
     const reviewed = new Set<string>();
     for (const last of recent) {
@@ -379,6 +386,15 @@ export function createAudioLibrary(hooks: Hooks) {
       reviewed.add(key);
       const group = books.get(key) ?? [];
       const completed = audiobookChapterComplete(last.details?.playbackPosition ?? 0, last.duration);
+      if (last.missing && !completed) {
+        const position = last.details?.playbackPosition ?? 0;
+        const chapter = last.details?.audiobook?.chapter;
+        const embedded = chapter === undefined ? chapterAt(detailsFor(last).chapters, position) : undefined;
+        const label = chapter === undefined ? embedded?.title ?? last.name : `${t("Capítulo", "Chapter")} ${chapter}`;
+        const point = `${label} · ${durationLabel(position - (embedded?.start ?? 0))}`;
+        return continuationCard(last, t("Archivo de audio no encontrado", "Audio file not found"), point,
+          action("locate-media", t("Localizar archivo", "Locate file"), "folder", "secondary", `data-id="${h(last.id)}"`));
+      }
       const adjacent = completed ? adjacentChapters(group, last) : [last];
       const next = completed
         ? adjacent.slice(adjacent.indexOf(last) + 1).find(item => !audiobookChapterComplete(item.details?.playbackPosition ?? 0, item.duration))
@@ -409,10 +425,7 @@ export function createAudioLibrary(hooks: Hooks) {
         }
         const review = source ? action("open-audiobook-catalog", t("Ver capítulos sin copia", "View chapters without a copy"), "arrow", "secondary", `data-id="${source}" data-missing-chapters="true"`) : "";
         if (book) return `<div class="audio-edition-gap"><p role="status">${h(missing)}</p>${review}</div>`;
-        return `<section class="audio-continue" aria-label="${t("Audiolibro incompleto", "Incomplete audiobook")}">
-          ${cover(last, "book")}<div class="audio-continue-copy"><span>${t("Audiolibro incompleto", "Incomplete audiobook")}</span>
-          <h2>${h(last.details?.audiobook?.bookTitle ?? audioTitle(last))}</h2><small>${h(missing)}</small></div>
-          ${review}</section>`;
+        return continuationCard(last, t("Audiolibro incompleto", "Incomplete audiobook"), missing, review);
       }
       const chapter = next.details?.audiobook;
       const title = chapter?.bookTitle ?? audioTitle(next);
@@ -421,9 +434,8 @@ export function createAudioLibrary(hooks: Hooks) {
       const label = chapter ? `${t("Capítulo", "Chapter")} ${chapter.chapter}` : embedded?.title;
       const elapsed = position - (embedded?.start ?? 0);
       const detail = [label, elapsed ? durationLabel(elapsed) : t("Desde el principio", "From the start")].filter(Boolean).join(" · ");
-      return `<section class="audio-continue" aria-label="${t("Continuar audiolibro", "Continue audiobook")}">
-        ${cover(next, "book")}<div class="audio-continue-copy"><span>${t("Continuar audiolibro", "Continue audiobook")}</span><h2>${h(title)}</h2><small>${h(detail)}</small></div>
-        ${action("audio-continue-book", t("Continuar", "Continue"), "play", "primary", `data-id="${h(next.id)}" aria-label="${h(t("Continuar · ", "Continue · ") + title + " · " + detail)}"`)}</section>`;
+      return continuationCard(next, t("Continuar audiolibro", "Continue audiobook"), detail,
+        action("audio-continue-book", t("Continuar", "Continue"), "play", "primary", `data-id="${h(next.id)}" aria-label="${h(t("Continuar · ", "Continue · ") + title + " · " + detail)}"`));
     }
     return "";
   }

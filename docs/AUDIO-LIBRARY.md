@@ -16,6 +16,8 @@ En **Ajustes → Sesiones y privacidad → Caché de miniaturas** puedes ver cu�
 
 La **Estantería** de audiolibros agrupa capítulos de LibriVox y reconoce archivos M4B. **Continuar** recupera el punto guardado del capítulo o abre el siguiente si el anterior llegó al final. La cola de capítulos se limita al libro que estás escuchando. El minirreproductor ofrece velocidad, retroceso de 15 segundos y temporizador por minutos o al final del capítulo. Los marcadores se guardan en Biblioteca. Si hay capítulos incrustados, se puede saltar a ellos.
 
+Si moviste el archivo del capítulo que estabas escuchando, la Estantería muestra el capítulo y el punto guardado. Pulsa **Localizar archivo** y elige el archivo original en su nueva carpeta. **Continuar** vuelve a estar disponible desde el mismo punto.
+
 Abre una edición de LibriVox para ver cuántos capítulos tienes disponibles frente al total publicado, cuando ese dato acompañe a la descarga. La ficha distingue los archivos indexados que faltan y mantiene los recuentos al buscar por título, lector o idioma. **Ver edición en LibriVox** abre el catálogo en nabnab para revisar qué capítulos quedan por guardar. Las ediciones guardadas sin el total muestran el número de capítulos disponibles.
 
 ![Ficha de una edición con tres de cinco capítulos disponibles, con datos de prueba](audio-librivox-edition.png)

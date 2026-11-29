@@ -31,6 +31,14 @@ const fixture = `
     state.library.push({id: "local", path: "C:/Downloads/example.pdf", kind: "document", name: "example.pdf",
       duration: null, size: 4096, collections: [], details: {contentId: "personal:proof"}});
   }
+  if (location.search === "?audiobook") {
+    for (const [chapter, playbackPosition, missing] of [[1, 20, false], [2, 45, true]]) {
+      state.library.push({id: "book-" + chapter, path: "C:/Downloads/chapter-" + chapter + ".mp3",
+        name: "Chapter " + chapter + ".mp3", kind: "audio", size: 4096, duration: 100, missing, collections: [],
+        details: {audiobook: {bookId: "librivox:123", bookTitle: "Relocated book", chapter, editionFiles: 2},
+          playbackPosition, lastPlayedAt: chapter, chapters: [], bookmarks: []}});
+    }
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -54,6 +62,12 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "locate_media") {
+      const item = state.library.find(item => item.id === args.id);
+      item.path = "C:/Moved/chapter-2.mp3";
+      item.missing = false;
+      return state;
+    }
     if (cmd === "personal_servers_status") return fixture.server ?? {servers: [], references: []};
     if (cmd === "personal_server_browse") {
       if (fixture.serverMode === "offline") throw "Folder unavailable in fixture";
@@ -145,7 +159,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -502,6 +516,18 @@ try {
   await returnToReferences.click();
   await copyReference.click();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy").map(call => call.args.referenceId)), ["reference"]);
+
+  await page.goto(base + "?audiobook");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="audio"]').click();
+  await page.locator('[data-action="audio-category"][data-id="books"]').click();
+  const missingBook = page.getByRole("region", {name: "Archivo de audio no encontrado"});
+  await missingBook.getByText("Capítulo 2 · 0:45", {exact: true}).waitFor();
+  await missingBook.getByRole("button", {name: "Localizar archivo"}).press("Enter");
+  const resumeBook = page.getByRole("button", {name: "Continuar · Relocated book · Capítulo 2 · 0:45"});
+  await resumeBook.waitFor();
+  assert.equal(await resumeBook.evaluate(node => node === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2"]);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");
