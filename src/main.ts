@@ -67,6 +67,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let pendingRender: ReturnType<typeof setTimeout> | undefined;
 let disposeGraphics: (() => void) | null = null;
 let inspectorKey = "";
+let arxivReaderId: string | null = null;
 let compactHome = false;
 let renderedPreviewRequest = 0;
 let pointerInput = false;
@@ -420,21 +421,30 @@ function renderHome(): void {
 function renderInspector(force=false): void {
   if(deviceShare.isOpen())return;
   const job=page==='downloads'?snapshot.jobs.find(item=>item.id===downloads.detailId):null;
-  const item=page==='library'&&librarySection==='files'?snapshot.library.find(item=>item.id===library.detailId):null;
+  const itemId = arxivReaderId ?? (page === "library" && librarySection === "files" ? library.detailId : null);
+  const item = itemId ? snapshot.library.find(item => item.id === itemId) : null;
+  const readingArxiv = Boolean(item && item.id === arxivReaderId);
   const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}`:item?`media:${item.id}:${item.path}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
+  dialog.classList.toggle("is-arxiv-reader", readingArxiv);
+  if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");
+  else dialog.removeAttribute("aria-labelledby");
   if(!key){aside.hidden=true;if(dialog.open)dialog.close();inspectorKey="";required(".content-layout").classList.remove("has-inspector");return;}
   if(force||key!==inspectorKey){inspectorBody.innerHTML=job?jobInspector(job,snapshot,t):item?mediaInspector(item,snapshot,t):"";inspectorKey=key;
+    if (readingArxiv) {
+      const title = inspectorBody.querySelector("h2");
+      if (title) { title.id = "arxiv-reader-heading"; title.tabIndex = -1; }
+    }
     if(job&&job.id===courseDownloadOrigin?.jobId){inspectorBody.querySelector('.inspector-heading')?.insertAdjacentHTML('afterend',`<button type="button" class="button quiet" data-action="return-to-course">${icon('back')}${t('Volver al material','Back to material')}</button>`);}
     if(item?.kind==='article')inspectorBody.insertAdjacentHTML("beforeend",articles.renderInspector(item));
     if(item?.details?.ocrRef)inspectorBody.insertAdjacentHTML("beforeend",ocr.renderInspector(item));
     if(item&&(item.kind==='article'||item.details?.ocrRef||item.kind==='document'&&/\.(pdf|epub|txt|md)$/i.test(item.name)))inspectorBody.insertAdjacentHTML('beforeend',`<section class="local-narration-action"><button class="button secondary" data-action="voice-from-library" data-id="${h(item.id)}">${icon('audio')}${t('Preparar narración local','Prepare local narration')}</button></section>`);
     if(job&&['pending','paused'].includes(job.state))inspectorBody.insertAdjacentHTML('beforeend',`<form id="job-scheduling" class="settings-form" data-id="${h(job.id)}"><h3>${t('Prioridad y programación','Priority and schedule')}</h3>${schedulingFields('job',job.priority??'normal',job.schedule??{kind:'immediate'},localTimezone,t)}<button type="submit" class="button secondary">${t('Guardar programación','Save schedule')}</button><div class="button-group"><button type="button" class="button quiet" data-action="job-next" data-id="${h(job.id)}">${t('Ejecutar a continuación','Run next')}</button><button type="button" class="button quiet" data-action="job-up" data-id="${h(job.id)}">${t('Subir','Move up')}</button><button type="button" class="button quiet" data-action="job-down" data-id="${h(job.id)}">${t('Bajar','Move down')}</button></div></form>`);
   }
-  if(window.innerWidth>=1120){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
+  if(window.innerWidth>=1120 && !readingArxiv){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
   else{aside.hidden=true;required(".content-layout").classList.remove("has-inspector");if(inspectorBody.parentElement!==dialog)dialog.append(inspectorBody);if(!dialog.open)dialog.showModal();}
   articles.bind();
-  if(opening)enterSurface(window.innerWidth>=1120?aside:dialog,"x");
+  if(opening)enterSurface(dialog.open?dialog:aside,"x");
 }
 function renderLibraryModules():void{preserveFocus(()=>{renderCurrent();renderInspector(true);libraryFeatures.bind();});}
 function localToolGroups() {
@@ -624,6 +634,7 @@ async function locateMedia(id: string): Promise<void> {
   renderInspector(true);
 }
 function navigate(next: Page): void {
+  arxivReaderId = null;
   if(next!=='downloads')courseDownloadOrigin=null;
   if(next!=='tools'){voice.deactivate();stemsTool.leave();}
   else if(localToolModule!=='stems')stemsTool.leave();
@@ -811,6 +822,13 @@ async function queueTool(): Promise<void> {
   const jobs=await command<Job[]>("queue_tool",{ids:[...tools.ids],options:tools.options,clientRequest:crypto.randomUUID()});const ids=new Set(jobs.map(job=>job.id));snapshot.jobs=[...snapshot.jobs.filter(job=>!ids.has(job.id)),...jobs];downloads.filter='all';navigate('downloads');notify(t("Operación añadida a la cola. Los originales se conservan.", "Operation added to the queue. Originals are preserved."),"success");
 }
 function closeInspector(): void {
+  if (arxivReaderId) {
+    const id = arxivReaderId;
+    arxivReaderId = null;
+    renderInspector();
+    document.querySelector<HTMLElement>(`[data-action="open-arxiv-copy"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const id=page==='downloads'?downloads.detailId:library.detailId;
   downloads.detailId=null;library.detailId=null;renderInspector();
   courseDownloadOrigin=null;
@@ -923,7 +941,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   switch(action){
     case 'open-library-collection':librarySection='files';library.collection=button.dataset.collection??'';library.offset=0;renderCurrent();break;
     case 'job-next':case 'job-up':case 'job-down':{const job=snapshot.jobs.find(j=>j.id===id);if(job)applySnapshot(await command<Snapshot>('configure_jobs',{ids:[id],priority:job.priority??'normal',schedule:job.schedule??{kind:'immediate'},orderAction:action.slice(4)}));break;}
-    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives.leave();librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await personalArchives.load();}break;}
+    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives.leave();if(section!==librarySection)arxivReaderId=null;librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await personalArchives.load();}break;}
     case 'prepare-single':await batches.prepare(home.input,quickPreset||null);break;
     case 'save-single-later':await batches.prepare(home.input,quickPreset||null,true);break;
     case 'dismiss-message':notify("");break;
@@ -995,6 +1013,16 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'import-folder':await importMedia(true);break;
     case 'inspect-media':library.detailId=id;if(page!=='library')navigate('library');else renderCurrent();if(snapshot.library.some(item=>item.id===id&&item.kind==='document'))await documents.open(id);const contentHit=libraryContentHits.find(hit=>hit.fileId===id&&(hit.kind==='article'||hit.kind==='ocr'));if(library.query&&contentHit)await openContentHit(contentHit,library.query);else{if(snapshot.library.some(item=>item.id===id&&item.kind==='article'))await articles.open(id);if(snapshot.library.some(item=>item.id===id&&item.details?.ocrRef))await ocr.open(id);}break;
     case 'close-inspector':closeInspector();break;
+    case 'open-arxiv-copy': {
+      const file = snapshot.library.find(item => item.id === id);
+      if (!file || file.missing || file.kind !== "document" || !/\.pdf$/i.test(file.name)
+        || !file.details?.contentId?.startsWith("arxiv:")) break;
+      arxivReaderId = id;
+      renderInspector();
+      document.getElementById("arxiv-reader-heading")?.focus({ preventScroll: true });
+      await documents.open(id);
+      break;
+    }
     case 'open-media':await command('open_media',{id,folder:false});break;
     case 'open-audiobook':{
       if(audioLibrary.selectBook(id)){

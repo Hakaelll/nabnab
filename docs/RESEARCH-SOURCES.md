@@ -9,7 +9,7 @@ Si abriste la ficha con **Elegir archivos** desde una fuente seguida, pulsa **Vo
 - Busca por título, autor o categoría. Puedes abrir un identificador como `arXiv:2401.00001` o un enlace de artículo.
 - Cada PDF tiene su propia fila con número de versión, nombre de archivo, fecha y licencia cuando arXiv las informa. **Ver ficha** abre el resumen, los autores y el identificador exacto de esa versión en la misma fila. Puedes consultar la ficha mientras preparas la descarga de otras versiones. **Cerrar ficha** devuelve el foco al botón que la abrió.
 - El resumen encima de la lista corresponde a la versión más reciente. La referencia guardada identifica la versión exacta y conserva autores, fecha y licencia cuando los informa el origen.
-- Si ya tienes esa versión en Biblioteca, la fila muestra el tamaño de la copia y **Abrir copia**. En **Fuentes** también puedes abrirla directamente. Las demás versiones mantienen su propio estado de revisión.
+- Si ya tienes esa versión en Biblioteca, la fila muestra el tamaño y **Abrir copia**. El lector local abre ese PDF en la última página guardada. Al cerrarlo, recuperas la selección y el foco en la misma ficha o en **Fuentes**. La acción **Abrir con el sistema** sigue disponible en el panel para leer el PDF sin el componente MuPDF de nabnab.
 - En **Copia local**, elige **En Biblioteca** o **Sin copia local**. **Marcar versiones sin copia** selecciona las versiones visibles que aún faltan. **Solo seleccionados** reúne las marcas aunque hayas cambiado la búsqueda o el filtro. Añadirlas a Descargas sigue siendo una acción separada.
 - **Seguir versiones** guarda un artículo en **Biblioteca → Fuentes** para revisarlo manualmente. Cada revisión tiene su propia ficha. **Elegir archivos** abre la versión exacta y **Abrir copia** lleva al PDF que ya está en Biblioteca. Los resultados muestran primero la revisión más reciente. Puedes buscar por identificador o por número de versión. El seguimiento consulta hasta diez versiones por bloque y conserva el punto de continuación cuando la consulta reciente solapa las revisiones ya examinadas.
 - La búsqueda consulta hasta 20 resultados por página y 200 por búsqueda. La API Atom se consulta de una en una, con tres segundos entre peticiones y una caché acotada en memoria.
@@ -17,6 +17,8 @@ Si abriste la ficha con **Elegir archivos** desde una fuente seguida, pulsa **Vo
 [Manual de la API](https://info.arxiv.org/help/api/user-manual.html) · [Condiciones de la API](https://info.arxiv.org/help/api/tou.html) · [Disponibilidad por versión](https://info.arxiv.org/help/versions.html) · [Licencias de arXiv](https://info.arxiv.org/help/license/index.html)
 
 ![Ficha exacta de un PDF de arXiv con una versión distinta marcada para descargar](arxiv-version-details.png)
+
+![Lector local abierto en la página guardada de una versión de prueba](arxiv-reader.png)
 
 ## Zenodo
 

@@ -15,6 +15,18 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?arxiv") {
+    const paper = "2506.08399";
+    const sourceUrl = "https://arxiv.org/abs/" + paper;
+    const assets = ["v2", "v1"].map(version => ({id: "arxiv:" + paper + version, sourceUrl: sourceUrl + version,
+      title: "Revision fixture", filename: paper + version + ".pdf", mime: "application/pdf", size: null, version, original: true}));
+    fixture.arxiv = {provider: "arxiv", sourceUrl, title: "Revision fixture", entries: [], assets, warnings: [], nextCursor: null};
+    state.library.push({id: "arxiv-local", path: "C:/Downloads/" + assets[1].filename, kind: "document", name: assets[1].filename,
+      duration: null, size: 4096, collections: [], tags: [], details: {contentId: assets[1].id, playbackPosition: 2}});
+    state.sources = [{id: "arxiv-follow", name: "Followed paper", kind: "publicSearch", status: "ready", url: sourceUrl,
+      items: assets.map(asset => ({contentId: asset.id, title: asset.title, creator: "Fixture", url: asset.sourceUrl, state: "review", jobIds: []})),
+      settings: {automatic: false, intervalHours: null}, baseline: {complete: true, inspected: 2, total: 2}}];
+  }
   if (location.search === "?archive-playlist") {
     fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
       source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0}];
@@ -216,7 +228,12 @@ const fixture = `
       if (fixture.imagePreviews) return new Promise(resolve => fixture.imagePreviews.push({args, finish: () => resolve(preview)}));
       return preview;
     }
+    if (cmd === "document_info" && fixture.arxiv) return {pages: 3, copy: true, assemble: true, print: true};
+    if (cmd === "document_page" && fixture.arxiv) return {page: args.page, pages: 3,
+      png: Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/44AAAAASUVORK5CYII="), byte => byte.charCodeAt(0)),
+      text: "Saved version one", textAvailable: true};
     if (cmd === "public_source_inspect") {
+      if (fixture.arxiv) return fixture.arxiv;
       const sourceUrl = "https://zenodo.org/records/123";
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
         assets: [["large", 1610612736], ["unknown", null], ["small", 100]].map(([id, size]) => ({
@@ -297,7 +314,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?arxiv", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1002,8 +1019,41 @@ try {
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
   assert.ok(await page.evaluate(() => fixture.calls.some(call => call.cmd === "stems_release")));
 
+  await page.goto(base + "?arxiv");
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('[data-action="open-fileSources"][data-id="arxiv"]').click();
+  await page.locator("#file-source-url").fill("https://arxiv.org/abs/2506.08399");
+  await page.locator("#file-source-url").press("Enter");
+  const newerVersion = page.getByRole("checkbox", {name: /^Versión 2 ·/});
+  const localArxiv = page.getByRole("button", {name: "Abrir copia de la versión 1"});
+  const arxivReader = page.getByRole("region", {name: "Lector local"});
+  await newerVersion.check();
+  await localArxiv.press("Enter");
+  await arxivReader.getByText("Página 2 / 3", {exact: true}).waitFor();
+  await page.getByRole("dialog", {name: "2506.08399v1.pdf", exact: true}).waitFor();
+  assert.ok(await arxivReader.evaluate(node => node.closest("dialog").clientWidth > 700));
+  assert.equal(await page.evaluate(() => document.activeElement.id), "arxiv-reader-heading");
+  await page.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+  await arxivReader.waitFor({state: "hidden"});
+  assert.equal(await newerVersion.isChecked(), true);
+  assert.equal(await localArxiv.evaluate(button => button === document.activeElement), true);
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="sources"]').click();
+  await page.locator('[data-action="source-open"][data-id="arxiv-follow"]').click();
+  await page.locator("#source-item-filter").selectOption("downloaded");
+  const followedCopy = page.getByRole("button", {name: "Abrir copia", exact: true});
+  await followedCopy.press("Enter");
+  await arxivReader.getByText("Página 2 / 3", {exact: true}).waitFor();
+  await page.keyboard.press("Escape");
+  await arxivReader.waitFor({state: "hidden"});
+  assert.equal(await page.locator("#source-item-filter").inputValue(), "downloaded");
+  assert.equal(await followedCopy.evaluate(button => button === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "document_page").map(call => call.args)),
+    [{id: "arxiv-local", page: 2}, {id: "arxiv-local", page: 2}]);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "open_media")), false);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
+  console.log("Social downloads, source and archive reviews, arXiv reading, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
 } finally {
   await browser.close();
 }

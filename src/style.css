@@ -376,6 +376,23 @@ html[data-input="pointer"] #field { transition: opacity var(--surface-entry) var
 .output-files li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .detail-dialog { position: fixed; inset: 36px 0 0 auto; margin: 0; width: min(420px,calc(100% - 40px)); max-width: none; height: calc(100dvh - 36px); max-height: none; border: 0; border-left: 1px solid var(--border); padding: 0; background: var(--secondary); color: var(--text); scrollbar-color: var(--border) transparent; }
 .detail-dialog::backdrop { background: #0009; }
+.detail-dialog.is-arxiv-reader {
+  inset: 48px 16px 16px;
+  width: min(880px, calc(100% - 32px));
+  height: calc(100dvh - 64px);
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.detail-dialog.is-arxiv-reader .document-page-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: none;
+  margin-inline: auto;
+}
+.is-arxiv-reader .document-reader:has(.document-page-image) [data-action="document-open"] { display: none; }
+#arxiv-reader-heading:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; border-radius: 4px; }
 .tool-navigation { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
 .tool-navigation button { display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; min-height: 44px; color: var(--muted); border-radius: 8px; font-size: 13px; }
 .tool-navigation button:hover { background: var(--secondary); }

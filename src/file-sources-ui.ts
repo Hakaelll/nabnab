@@ -353,7 +353,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       const detailsLabel = t(`Ficha de la versión ${version}`, `Version ${version} details`);
       const detailsId = `arxiv-version-details-${index}`;
       const copyAction = !saved ? "" : version
-        ? action("open-media", t("Abrir copia", "Open copy"), "arrow", "quiet", `data-id="${h(saved.id)}" aria-label="${h(t(`Abrir copia de la versión ${version}`, `Open copy of version ${version}`))}"`)
+        ? action("open-arxiv-copy", t("Abrir copia", "Open copy"), "arrow", "quiet", `data-id="${h(saved.id)}" aria-label="${h(t(`Abrir copia de la versión ${version}`, `Open copy of version ${version}`))}"`)
         : action("reveal-media", t("Mostrar carpeta", "Show folder"), "folder", "quiet", `data-id="${h(saved.id)}" aria-label="${h(t(`Mostrar carpeta de ${asset.filename}`, `Show folder for ${asset.filename}`))}"`);
       return `<div class="file-source-saved-row">${row}<div class="file-source-saved-copy">
         <span>${saved ? `${t("En Biblioteca", "In Library")} · ${h(fileSize(saved.size, t))}` : h(fileSize(asset.size, t))}</span>
