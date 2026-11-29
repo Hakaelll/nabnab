@@ -341,7 +341,7 @@ async fn inspect(
             Availability::Available
         } else if deferred {
             Availability::RequiresSelection
-        } else if read > 0 {
+        } else if read > 0 && incompatible_files == 0 {
             Availability::Empty
         } else {
             Availability::Unsupported
@@ -354,7 +354,8 @@ async fn inspect(
             bytes: found.iter().map(|entry| entry.size).sum(),
             incompatible_files,
             over_limit_files,
-            records: (!deferred && !category.sensitive() && read > 0).then_some(count),
+            records: (!deferred && matches!(availability, Availability::Empty | Availability::Available))
+                .then_some(count),
             start,
             end,
             formats,
@@ -1725,6 +1726,7 @@ mod tests {
             ("your_facebook_activity/posts/your_posts_future.json", r#"{"futureSchema":true}"#),
             ("your_facebook_activity/posts/your_posts_other.xml", "<posts/>"),
             ("your_facebook_activity/saved_items.json", "[]"),
+            ("your_facebook_activity/saved_items_future.json", r#"{"futureSchema":true}"#),
         ];
         let mut inputs = files
             .iter()
@@ -1788,7 +1790,19 @@ mod tests {
         assert!(matches!(posts.availability, Availability::Available));
         assert_eq!(posts.records, Some(2));
         assert_eq!(posts.incompatible_files, 2);
-        assert!(matches!(category(Category::Saved).availability, Availability::Empty));
+        let saved = category(Category::Saved);
+        assert!(matches!(saved.availability, Availability::Unsupported));
+        assert_eq!(saved.incompatible_files, 1);
+        assert_eq!(saved.records, None);
+        assert!(matches!(plan.coverage[&Category::Saved], Availability::Unsupported));
+        let empty_source = fixture.0.join("saved_items.json");
+        fs::write(&empty_source, "[]").unwrap();
+        let (empty_plan, empty_preview) =
+            inspect(&root, Provider::Facebook, empty_source, cancel.clone()).await.unwrap();
+        assert!(matches!(empty_plan.coverage[&Category::Saved], Availability::Empty));
+        assert!(matches!(empty_plan.coverage[&Category::Posts], Availability::Absent));
+        let empty_saved = empty_preview.categories.iter().find(|item| item.category == Category::Saved).unwrap();
+        assert_eq!(empty_saved.records, Some(0));
         let contacts = category(Category::Contacts);
         assert!(matches!(contacts.availability, Availability::OverLimit));
         assert_eq!(contacts.over_limit_files, 1);
@@ -1821,7 +1835,7 @@ mod tests {
         let imported = imported.archive;
         assert_eq!(imported.categories, BTreeMap::from([(Category::Posts, 1)]));
         assert_eq!(imported.media_bytes, 0);
-        let coverage = serde_json::json!({"posts": "available", "saved": "empty", "media": "available"});
+        let coverage = serde_json::json!({"posts": "available", "saved": "unsupported", "media": "available"});
         let saved = load_index(&root).unwrap();
         assert_eq!(serde_json::to_value(&saved[0]).unwrap()["coverage"], coverage);
         let first = read_records(&root, &imported).unwrap();

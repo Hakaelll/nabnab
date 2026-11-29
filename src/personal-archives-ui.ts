@@ -266,7 +266,10 @@ export function createPersonalArchives(hooks: Hooks) {
     const oversized = item.overLimitFiles ?? 0;
     const note = oversized ? oversized === 1 ? t("1 archivo de datos supera 8 MiB.", "1 data file exceeds 8 MiB.")
       : t(`${number(oversized)} archivos de datos superan 8 MiB.`, `${number(oversized)} data files exceed 8 MiB.`)
-      : incompatible && selectable(item) ? omittedFiles(incompatible) : "";
+      : incompatible && selectable(item) ? omittedFiles(incompatible)
+      : incompatible === 1 ? t("1 archivo incompatible.", "1 unsupported file.")
+      : incompatible ? t(`${number(incompatible)} archivos incompatibles.`, `${number(incompatible)} unsupported files.`)
+      : "";
     return `<label class="archive-option">
       <input type="checkbox" name="archive-category" value="${item.category}" ${included.has(item.category) ? "checked" : ""} ${!selectable(item) || busy ? "disabled" : ""}>
       <span><strong>${name(item.category)}</strong><small>${h(info.join(" · "))}</small>${note ? `<small class="archive-option-note">${h(note)}</small>` : ""}</span>

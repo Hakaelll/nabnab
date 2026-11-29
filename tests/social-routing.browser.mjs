@@ -101,6 +101,13 @@ const fixture = `
     if (cmd === "cache_status") return fixture.thumbnailCache ?? {bytes: 0, files: 0};
     if (cmd === "voice_cache_status") return {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
+    if (cmd === "personal_archive_list") return [];
+    if (cmd === "personal_archive_choose") return {source: "facebook-export.zip", fingerprint: "fixture", bytes: 100,
+      categories: [
+        {category: "posts", availability: "empty", files: 1, records: 0, formats: ["json"]},
+        {category: "saved", availability: "unsupported", files: 2, records: null, incompatibleFiles: 1, formats: ["json"]},
+        {category: "media", availability: "absent", files: 0, records: null, formats: []},
+      ].map(row => ({sensitive: false, start: null, end: null, bytes: row.files * 10, ...row}))};
   }, { shouldMockEvents: true });
   await import("/src/main.ts");
 `;
@@ -412,8 +419,22 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.id), "thumbnail-cache-heading");
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "clear_cache").length), 2);
 
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="archives"]').click();
+  await page.getByRole("button", {name: "Añadir exportación"}).click();
+  await page.locator("#archive-provider").selectOption("facebook");
+  await page.getByRole("button", {name: "Elegir archivo", exact: true}).click();
+  const categoryRow = name => page.locator(".archive-option").filter({hasText: name});
+  await categoryRow("Publicaciones").getByText(/Vacío.*0 registros/).waitFor();
+  await categoryRow("Multimedia").getByText("No incluido", {exact: true}).waitFor();
+  const incompatibleSaved = categoryRow("Guardados");
+  await incompatibleSaved.getByText(/Formato no compatible/).waitFor();
+  await incompatibleSaved.getByText("1 archivo incompatible.", {exact: true}).waitFor();
+  assert.equal(await incompatibleSaved.getByText(/0 registros/).count(), 0);
+  assert.equal(await incompatibleSaved.getByRole("checkbox").isDisabled(), true);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source review, image comparisons and sample cancellation passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");
 } finally {
   await browser.close();
 }
