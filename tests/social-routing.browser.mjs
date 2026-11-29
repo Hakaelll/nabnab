@@ -39,6 +39,15 @@ const fixture = `
           playbackPosition, lastPlayedAt: chapter, chapters: [], bookmarks: []}});
     }
   }
+  if (location.search === "?volume") {
+    state.library.push({id: "volume-track", path: "C:/Downloads/fixture.wav", name: "Volume fixture.wav",
+      kind: "audio", size: 16044, duration: 1, collections: []});
+    if (!sessionStorage.getItem("volume-fixture-ready")) {
+      sessionStorage.setItem("volume-fixture-ready", "yes");
+      localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
+        queue: {tracks: ["volume-track"], order: [0], cursor: 0}}));
+    }
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -159,7 +168,23 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook"].some(query => url.href === base + query), async route => {
+  await page.route("http://nabmedia.localhost/volume-track", async route => {
+    const wave = Buffer.alloc(16044);
+    wave.write("RIFF", 0);
+    wave.writeUInt32LE(wave.length - 8, 4);
+    wave.write("WAVEfmt ", 8);
+    wave.writeUInt32LE(16, 16);
+    wave.writeUInt16LE(1, 20);
+    wave.writeUInt16LE(1, 22);
+    wave.writeUInt32LE(8000, 24);
+    wave.writeUInt32LE(16000, 28);
+    wave.writeUInt16LE(2, 32);
+    wave.writeUInt16LE(16, 34);
+    wave.write("data", 36);
+    wave.writeUInt32LE(wave.length - 44, 40);
+    await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
+  });
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -528,6 +553,34 @@ try {
   await resumeBook.waitFor();
   assert.equal(await resumeBook.evaluate(node => node === document.activeElement), true);
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2"]);
+
+  await page.goto(base + "?volume");
+  const volumeSlider = page.locator("#audio-volume");
+  const compactMute = page.locator("#audio-mute");
+  await compactMute.click();
+  await page.locator("#audio-toggle").press("ArrowDown");
+  assert.equal(await compactMute.getAttribute("aria-label"), "Activar sonido");
+  assert.equal(await volumeSlider.inputValue(), "0");
+  await compactMute.click();
+  assert.equal(await volumeSlider.inputValue(), "0.36");
+  await volumeSlider.press("Home");
+  assert.equal(await volumeSlider.inputValue(), "0");
+  await page.reload();
+  await compactMute.click();
+  assert.equal(await volumeSlider.inputValue(), "0.36");
+  await page.locator("#audio-mini").click();
+  await page.locator("#mini-mute").click();
+  await page.locator("#mini-toggle").press("ArrowDown");
+  assert.equal(await page.locator("#mini-volume").inputValue(), "0");
+  await page.locator("#mini-toggle").press("ArrowUp");
+  assert.equal(await page.locator("#mini-volume").inputValue(), "0.05");
+  await page.locator("#mini-expand").click();
+  const stageMute = page.locator("#stage-mute");
+  await stageMute.click();
+  await stageMute.press("ArrowDown");
+  assert.equal(await page.locator(".stage-feedback").innerText(), "0%");
+  await stageMute.press("ArrowUp");
+  assert.equal(await page.locator(".stage-feedback").innerText(), "5%");
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");

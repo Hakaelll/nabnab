@@ -82,7 +82,6 @@ export function createAudioPlayer(hooks: Hooks) {
   let lastSaved = 0;
   let sourceRevision = 0;
   let issue = "";
-  let lastVolume = preferences.volume || 0.5;
 
   const currentId = () => tracks[order[cursor] ?? -1] ?? "";
   const current = () => hooks.item(currentId());
@@ -273,7 +272,7 @@ export function createAudioPlayer(hooks: Hooks) {
     if (!media || !Number.isFinite(value)) return;
     preferences.volume = Math.max(0, Math.min(1, value));
     if (preferences.volume > 0) {
-      lastVolume = preferences.volume;
+      preferences.lastAudibleVolume = preferences.volume;
       preferences.muted = false;
     }
     applyVolume();
@@ -282,12 +281,14 @@ export function createAudioPlayer(hooks: Hooks) {
   }
 
   function stepVolume(direction: 1 | -1) {
-    volume((Math.round(preferences.volume * 100) + direction * 5) / 100);
+    const current = preferences.muted ? 0 : preferences.volume;
+    if (current === 0 && direction < 0) return;
+    volume((Math.round(current * 100) + direction * 5) / 100);
   }
 
   function mute() {
     if (!media) return;
-    if (preferences.volume === 0) { volume(lastVolume); return; }
+    if (preferences.volume === 0) { volume(preferences.lastAudibleVolume); return; }
     preferences.muted = !preferences.muted;
     applyVolume();
     saveSession();
@@ -382,7 +383,7 @@ export function createAudioPlayer(hooks: Hooks) {
       muteButton.innerHTML = icon(muted ? "muted" : "volume");
     }
     const volumeInput = transport.querySelector<HTMLInputElement>("#audio-volume");
-    if (volumeInput && document.activeElement !== volumeInput) volumeInput.value = String(preferences.volume);
+    if (volumeInput && document.activeElement !== volumeInput) volumeInput.value = String(preferences.muted ? 0 : preferences.volume);
     stage?.update(mediaState, issue);
     mini?.update();
     trackWheel?.update();

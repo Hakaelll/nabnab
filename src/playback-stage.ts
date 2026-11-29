@@ -390,7 +390,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     const silent = sound.muted || sound.volume === 0;
     setButton(find("[data-stage-action='mute']"), silent ? t("Activar sonido", "Unmute") : t("Silenciar", "Mute"), silent ? "muted" : "volume");
     const volume = find<HTMLInputElement>("#stage-volume");
-    if (volume && document.activeElement !== volume) volume.value = String(sound.volume);
+    if (volume && document.activeElement !== volume) volume.value = String(sound.muted ? 0 : sound.volume);
     paintCaption();
   }
 
@@ -601,7 +601,8 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
       case "arrowup": case "arrowdown": {
         hooks.stepVolume(lower === "arrowup" ? 1 : -1);
         const sound = hooks.sound();
-        showFeedback(`${icon(sound.muted || sound.volume === 0 ? "muted" : "volume")}<span>${Math.round(sound.volume * 100)}%</span>`, "volume");
+        const audibleVolume = sound.muted ? 0 : sound.volume;
+        showFeedback(`${icon(audibleVolume === 0 ? "muted" : "volume")}<span>${Math.round(audibleVolume * 100)}%</span>`, "volume");
         break;
       }
       case "m": hooks.mute(); break;

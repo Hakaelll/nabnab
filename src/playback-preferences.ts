@@ -17,6 +17,7 @@ export type Repeat = "off" | "all" | "one";
 
 export interface PlaybackPreferences {
   volume: number;
+  lastAudibleVolume: number;
   muted: boolean;
   rate: number;
   repeat: Repeat;
@@ -37,7 +38,7 @@ export interface PlaybackQueue {
 
 const key = "nabnab.playback.v1";
 const defaults: PlaybackPreferences = {
-  volume: 1, muted: false, rate: 1, repeat: "off", shuffled: false, autoplay: true,
+  volume: 1, lastAudibleVolume: 1, muted: false, rate: 1, repeat: "off", shuffled: false, autoplay: true,
   resumeMusic: false, fill: false, captionSize: "normal", captionContrast: true,
 };
 
@@ -78,6 +79,9 @@ export function readPlayback(): { preferences: PlaybackPreferences; queue: Playb
     const value = saved.preferences;
     if (value && typeof value === "object") {
       if (Number.isFinite(value.volume) && value.volume >= 0 && value.volume <= 1) preferences.volume = value.volume;
+      if (preferences.volume > 0) preferences.lastAudibleVolume = preferences.volume;
+      else preferences.lastAudibleVolume = Number.isFinite(value.lastAudibleVolume) && value.lastAudibleVolume > 0 && value.lastAudibleVolume <= 1
+        ? value.lastAudibleVolume : 0.5;
       if (playbackRates.includes(value.rate)) preferences.rate = value.rate;
       if (value.repeat === "all" || value.repeat === "one") preferences.repeat = value.repeat;
       if (value.captionSize === "small" || value.captionSize === "large") preferences.captionSize = value.captionSize;
