@@ -53,8 +53,13 @@ const fixture = `
       sections: [{id: "unit", title: "Unit", lessons}],
     });
     fixture.courses = [
-      course("course-a", "Course A", [lesson("first", "First lesson"), lesson("second", "Second lesson")]),
-      course("course-b", "Course B", [lesson("first", "Other course lesson")]),
+      course("course-a", "Álgebra de campo", [
+        {...lesson("first", "First lesson"), learned: true},
+        lesson("second", "Second lesson"),
+        {...lesson("unit-resources-unit", "Attachments"), learned: true},
+      ]),
+      {...course("course-b", "Edición de sonido", [lesson("first", "Other course lesson")]),
+        provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
     ];
   }
   if (location.search === "?followed") {
@@ -860,13 +865,31 @@ try {
   const backToCourses = page.locator('[data-action="course-back"]');
   const noteText = page.locator("#course-note-text");
   const noteTime = page.locator("#course-note-time");
+  const courseList = page.getByRole("region", {name: "Mis cursos"});
+  const courseSearch = courseList.getByRole("searchbox", {name: "Buscar mis cursos"});
+  await courseList.locator('[data-id="course-a"]').waitFor();
+  assert.ok(await courseList.locator('[data-id="course-a"]').evaluate(row => {
+    const title = row.querySelector(".media-info").getBoundingClientRect();
+    const progress = row.querySelector(".course-library-progress").getBoundingClientRect();
+    return progress.left >= title.right && progress.top < title.bottom;
+  }));
+  await courseSearch.fill("skillshare");
+  await courseList.locator('[data-id="course-b"]').waitFor();
+  assert.equal(await courseList.locator('[data-id="course-a"]').count(), 0);
+  await courseSearch.fill("algebra local");
+  await courseList.getByRole("status").filter({hasText: "1 / 2 cursos"}).waitFor();
+  assert.equal(await courseList.getByText("1 de 2 aprendidas", {exact: true}).count(), 1);
   await openCourse("course-a");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "course-heading");
   await noteText.fill("First draft");
   await noteTime.fill("7.5");
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "");
   await noteText.fill("Second draft");
   await backToCourses.click();
+  assert.equal(await courseSearch.inputValue(), "algebra local");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "course-a");
+  await courseSearch.fill("");
   await openCourse("course-b");
   assert.equal(await noteText.inputValue(), "");
   assert.equal(await noteTime.inputValue(), "");

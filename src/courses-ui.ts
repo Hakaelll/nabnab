@@ -28,9 +28,10 @@ const unitResourceId = (unitId: string) => `unit-resources-${unitId}`;
 const isUnitResource = (lesson: CourseLesson) => lesson.id.startsWith("unit-resources-");
 const isManualUnit = (section: CourseSection) => section.id.startsWith("outline-section-");
 const isManualLesson = (lesson: CourseLesson) => lesson.id.startsWith("outline-lesson-");
-const studyLessonCount = (course: Course) => course.sections
+const studyLessons = (course: Course) => course.sections
   .filter(section => section.id !== skillshareResourceSection)
-  .flatMap(section => section.lessons).filter(lesson => !isUnitResource(lesson)).length;
+  .flatMap(section => section.lessons).filter(lesson => !isUnitResource(lesson));
+const studyLessonCount = (course: Course) => studyLessons(course).length;
 
 export function browserCourseProvider(url: URL): BrowserCourseProvider | undefined {
   if (url.protocol !== "https:" || url.port || url.username || url.password) return;
@@ -90,6 +91,7 @@ export function createCoursesController(hooks: CourseHooks) {
   let limit = 100;
   let busy = false;
   let query = "";
+  let courseQuery = "";
   let expansionBeforeSearch: Map<string, boolean> | null = null;
   const noteDrafts = new Map<string, NoteDraft>();
   const emptyNoteDraft: NoteDraft = { text: "", time: "" };
@@ -600,6 +602,33 @@ export function createCoursesController(hooks: CourseHooks) {
     }).join("")}</nav>`;
   }
 
+  function courseLibrary(): string {
+    if (!courses.length) return "";
+    const terms = searchKey(courseQuery).trim().split(/\s+/).filter(Boolean);
+    const providerLabel = (course: Course) => course.provider === "local" ? t("Carpeta local", "Local folder") : courseProviderName(course.provider);
+    const visible = courses.filter(course => {
+      const text = searchKey(`${course.title} ${providerLabel(course)}`);
+      return terms.every(term => text.includes(term));
+    });
+    const label = t("Buscar mis cursos", "Search my courses");
+    return `<section class="course-library" aria-labelledby="course-library-title">
+      <div class="course-library-heading"><h2 id="course-library-title">${t("Mis cursos", "My courses")}</h2>
+        <label class="search-control">${icon("search")}<input id="course-library-query" type="search" value="${h(courseQuery)}"
+          maxlength="180" placeholder="${t("Título o plataforma", "Title or platform")}" aria-label="${label}"></label></div>
+      ${terms.length ? `<p role="status" class="field-note">${visible.length} / ${courses.length} ${t("cursos", "courses")}</p>` : ""}
+      ${visible.length ? `<div class="source-list">${visible.map(course => {
+        const lessons = studyLessons(course);
+        const learned = lessons.filter(lesson => lesson.learned).length;
+        return `<article class="source-row"><button type="button" class="media-open" data-action="course-open" data-id="${h(course.id)}" ${busy ? "disabled" : ""}>
+          <span class="media-info"><strong>${h(course.title)}</strong><span>${h(providerLabel(course))}</span></span>
+          ${lessons.length ? `<span class="course-library-progress"><small>${t(`${learned} de ${lessons.length} aprendidas`, `${learned} of ${lessons.length} learned`)}</small>
+            <span class="course-library-meter" aria-hidden="true"><span style="width:${100 * learned / lessons.length}%"></span></span></span>`
+            : `<small>${lessonCount(0)}</small>`}
+          ${icon("arrow")}</button></article>`;
+      }).join("")}</div>` : `<p class="field-note">${t("Ningún curso coincide con la búsqueda.", "No courses match the search.")}</p>`}
+    </section>`;
+  }
+
   function render(): string {
     if (review) return reviewView(review.plan, review.files, review.target);
     if (resourceReview) return resourceReviewView(resourceReview);
@@ -608,9 +637,10 @@ export function createCoursesController(hooks: CourseHooks) {
     const platformField = `<label><span id="course-platform-label">${t("Plataforma", "Platform")}</span><select id="course-provider" aria-labelledby="course-platform-label">${courseProviders.map(([id, name]) => option(id, name, provider)).join("")}</select></label>`;
     const linkField = `<label>${t("Enlace del curso", "Course URL")}<input id="course-url" type="url" required value="${h(input)}" placeholder="https://…" autocomplete="off"></label>`;
     if (!course) return `<div class="page-heading"><div><h1 id="course-heading" tabindex="-1">${t("Cursos", "Courses")}</h1><p>${t("Descarga materiales autorizados y estudia tus archivos locales.", "Download authorized materials and study your local files.")}</p></div>${action("course-import", t("Importar curso local", "Import local course"), "folder", isBrowserProvider(provider) ? "secondary" : "primary", busy ? "disabled" : "")}</div>
+      ${courseLibrary()}
       ${isBrowserProvider(provider) ? browserForm(provider, platformField, linkField) : `<form id="course-open-online" class="settings-form" aria-busy="${busy}"><h2>${t("Abrir un curso con acceso autorizado", "Open an authorized course")}</h2>${platformField}${linkField}${provider !== "udemy" ? `<div class="form-grid"><label>${t("ID numérico del curso o producto", "Numeric course or product ID")}<input id="course-product-id" inputmode="numeric" required value="${h(productId)}"></label>${provider === "hotmart" ? `<label>${t("Identificador del club, slug", "Club identifier, slug")}<input id="course-slug" required value="${h(slug)}"></label>` : ""}</div>` : ""}<div class="form-grid"><label>${t("Máximo de lecciones a explorar", "Lesson exploration limit")}<input id="course-limit" type="number" min="1" max="1000" value="${limit}"></label><div class="button-group"><button type="submit" class="button secondary" ${busy ? "disabled" : ""}>${busy ? t("Explorando…", "Exploring…") : t("Explorar con mi sesión", "Explore with my session")}</button></div></div><p class="field-note">${provider === "udemy" ? t("Importa tu sesión en Ajustes.", "Import your session in Settings.") : t("Conecta un token de alumno de esta plataforma. El ID y el slug se encuentran en el enlace o los datos del curso.", "Connect a student token for this platform. The ID and slug are in the course link or course data.")} ${t("Solo se ofrecen archivos con una ruta de descarga autorizada. Reproducir una lección no implica permiso para guardarla.", "Only materials with an authorized download route are offered. Playback access does not imply permission to save a lesson.")}</p></form>`}
       ${provider === "hotmart" || provider === "kiwify" ? `<form id="course-token" class="settings-form"><h2>${t("Conexión de alumno", "Student connection")} · ${h(provider)}</h2><label>${t("Token de acceso autorizado", "Authorized access token")}<input id="course-token-secret" type="password" required autocomplete="off"></label><p class="field-note">${t("Se protege localmente. No se publica ni se transfiere a otra plataforma. La conexión no descarga contenido por sí sola.", "Stored protected locally. It is not published or sent to another platform. Connecting does not download content.")}</p><div class="button-group"><button type="submit" class="button secondary" ${busy ? "disabled" : ""}>${t("Guardar conexión", "Save connection")}</button>${action("course-token-remove", t("Eliminar conexión", "Remove connection"), undefined, "quiet", busy ? "disabled" : "")}</div></form>` : ""}
-      ${courses.length ? `<div class="source-list">${courses.map(course => `<article class="source-row"><button class="media-open" data-action="course-open" data-id="${h(course.id)}"><span class="media-info"><strong>${h(course.title)}</strong><span>${h(course.provider === "local" ? t("Carpeta local", "Local folder") : courseProviderName(course.provider))} · ${lessonCount(studyLessonCount(course))}</span></span>${icon("arrow")}</button></article>`).join("")}</div>` : isBrowserProvider(provider) ? "" : `<div class="empty-state">${icon("library")}<h2>${t("Tu primer curso", "Your first course")}</h2><p>${t("Importa una carpeta con clases legítimamente guardadas o abre un curso al que tengas acceso.", "Import a folder of legitimately saved lessons or open a course you can access.")}</p></div>`}`;
+      ${courses.length || isBrowserProvider(provider) ? "" : `<div class="empty-state">${icon("library")}<h2>${t("Tu primer curso", "Your first course")}</h2><p>${t("Importa una carpeta con clases legítimamente guardadas o abre un curso al que tengas acceso.", "Import a folder of legitimately saved lessons or open a course you can access.")}</p></div>`}`;
     const browserAssisted = isBrowserProvider(course.provider);
     const localStudy = browserAssisted || course.provider === "local";
     const lesson = currentLesson();
@@ -688,6 +718,10 @@ export function createCoursesController(hooks: CourseHooks) {
       case "course-slug": slug = element.value; return true;
       case "course-url": input = element.value; return true;
       case "course-limit": limit = Number(element.value); return true;
+      case "course-library-query":
+        courseQuery = element.value;
+        hooks.render();
+        return true;
       case "course-search": {
         const searching = Boolean(searchKey(element.value.trim()));
         if (searching && !expansionBeforeSearch) {
@@ -944,8 +978,19 @@ export function createCoursesController(hooks: CourseHooks) {
         return true;
       case "course-token-remove": await perform(async () => { await hooks.command("save_course_token", { provider, token: "", remove: true }); hooks.notify(t("Conexión eliminada. Los archivos se conservan.", "Connection removed. Local files are kept."), "success"); }); break;
       case "course-import": await perform(async () => { const course = await hooks.command<Course>("import_local_course"); courseId = course.id; lessonId = course.sections[0]?.lessons[0]?.id ?? null; hooks.notify(t("Curso local importado.", "Local course imported."), "success"); }); break;
-      case "course-open": courseId = element.dataset.id ?? null; lessonId = current()?.sections[0]?.lessons[0]?.id ?? null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; break;
-      case "course-back": courseId = null; lessonId = null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; selected.clear(); break;
+      case "course-open":
+        courseId = element.dataset.id ?? null; lessonId = current()?.sections[0]?.lessons[0]?.id ?? null;
+        clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null;
+        hooks.render(); focusCourseHeading();
+        return true;
+      case "course-back": {
+        const id = courseId;
+        courseId = null; lessonId = null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; selected.clear();
+        hooks.render();
+        const button = id && document.querySelector<HTMLElement>(`[data-action="course-open"][data-id="${CSS.escape(id)}"]`);
+        (button || document.getElementById("course-library-query"))?.focus();
+        return true;
+      }
       case "course-lesson": {
         const next = element.dataset.id ?? null;
         if (next !== lessonId) { lessonId = next; titleDraft = null; }
