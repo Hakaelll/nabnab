@@ -428,6 +428,23 @@ function localToolGroups() {
     {key:'subtitles',title:t('Subtítulos','Subtitles'),items:[['translation',t('Traducir subtítulos','Translate subtitles'),'document'],['dubbing',t('Crear doblaje','Create dubbing'),'audio']]}
   ] as const;
 }
+function renderDownloads(container: HTMLElement): void {
+  const thumbnails = new Map(Array.from(
+    container.querySelectorAll<HTMLElement>("[data-job-thumbnail]"),
+    element => [element.dataset.jobThumbnail, element],
+  ));
+  const template = document.createElement("template");
+  template.innerHTML = downloadsView(snapshot, downloads, t);
+  for (const next of template.content.querySelectorAll<HTMLElement>("[data-job-thumbnail]")) {
+    const previous = thumbnails.get(next.dataset.jobThumbnail);
+    if (!previous || previous.dataset.thumbnailId !== next.dataset.thumbnailId) continue;
+    const sameSource = next.dataset.thumbnailId
+      || previous.querySelector("img")?.getAttribute("src") === next.querySelector("img")?.getAttribute("src");
+    if (sameSource) next.replaceWith(previous);
+  }
+  container.replaceChildren(template.content);
+}
+
 function renderCurrent(): void {
   const showingDubbing=page==='tools'&&localToolModule==='dubbing'&&!showToolCatalog;
   if(!showingDubbing)translationTool.leave();
@@ -435,7 +452,12 @@ function renderCurrent(): void {
   preserveFocus(()=>{
     updateNavigation();required("#home-page").hidden=page!=="home";required("#page-content").hidden=page==='home';
     if(page==='home')renderHome();
-    else {disposeGraphics?.();disposeGraphics=null;required("#page-content").innerHTML=page==='downloads'?downloadsView(snapshot,downloads,t):page==='library'?libraryView(snapshot,library,t):page==='tools'?toolsView(snapshot,tools,t,showToolCatalog):page==='platforms'?(platformModule==='torrent'?torrents.render():platformModule==='courses'?courses.render():platformModule==='telegram'?telegram.render():platformModule==='live'?live.render():platformModule==='exports'?sourceExports.render():platformModule==='files'?advancedFiles.render():platformModule==='fileSources'?fileSources.render():platforms.render()):settingsView(snapshot,preferences,t,desktop);}
+    else {
+      disposeGraphics?.();disposeGraphics=null;
+      const content = required("#page-content");
+      if (page === "downloads") renderDownloads(content);
+      else content.innerHTML=page==='library'?libraryView(snapshot,library,t):page==='tools'?toolsView(snapshot,tools,t,showToolCatalog):page==='platforms'?(platformModule==='torrent'?torrents.render():platformModule==='courses'?courses.render():platformModule==='telegram'?telegram.render():platformModule==='live'?live.render():platformModule==='exports'?sourceExports.render():platformModule==='files'?advancedFiles.render():platformModule==='fileSources'?fileSources.render():platforms.render()):settingsView(snapshot,preferences,t,desktop);
+    }
     if(page==='platforms'&&platformModule!=='catalog')required('#page-content').insertAdjacentHTML('afterbegin',`<button type="button" class="button quiet" data-action="platform-back">${t('← Plataformas','← Platforms')}</button>`);
     if(page==='library'){
       const container=required('#page-content');

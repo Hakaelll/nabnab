@@ -14,11 +14,19 @@ const fixture = `
   mockWindows("main");
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
-  globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null };
+  globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?thumbnail") {
+    const output = "C:/Downloads/clip.mp4";
+    state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
+      source: {kind: "download", format: "mp4", url: "https://www.tiktok.com/@test/video/123"},
+      provider: "TikTok", outputs: [output], folder: state.settings.folder});
+    state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4"});
+  }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "thumbnail") return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     if (cmd === "inspect_media") {
       if (fixture.pending) return new Promise(resolve => { fixture.resolve = resolve; });
       if (fixture.failure) throw fixture.failure;
@@ -47,7 +55,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(base, async route => {
+  await page.route(url => url.href === base || url.href === base + "?thumbnail", async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -104,8 +112,27 @@ try {
   await page.locator("#download").waitFor();
   assert.equal(await page.locator("#url").inputValue(), "https://example.org/new.mp4");
   assert.equal(await page.getByText("Old video", {exact: true}).count(), 0);
+
+  await page.goto(base + "?thumbnail");
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "startup"));
+  await page.locator('button[data-page="downloads"]').click();
+  const thumb = page.locator('[data-job-thumbnail="saved"] img');
+  await thumb.waitFor();
+  await thumb.evaluate(image => { window.savedThumbnail = image; });
+  const row = page.locator('.job-row');
+  await row.locator('[data-select-job]').check();
+  assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
+  await page.locator("#job-search").fill("clip");
+  assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", { ...fixture.state.jobs[0], title: "Updated clip", updatedAt: 2 });
+  });
+  await row.getByText("Updated clip", {exact: true}).waitFor();
+  assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail").length), 1);
   assert.deepEqual(errors, []);
-  console.log("X video detection, image fallback, access errors, gallery routes and stale analysis passed.");
+  console.log("X video routing and download thumbnail stability passed.");
 } finally {
   await browser.close();
 }
