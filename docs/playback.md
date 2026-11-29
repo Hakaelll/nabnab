@@ -45,6 +45,8 @@ El renderizado usa un hilo dedicado, un lienzo de hasta 480.000 píxeles y una s
 
 Al detener el puntero sobre el progreso, FFmpeg extrae un fotograma del vídeo en el equipo. La petición anterior se cancela al cambiar de posición o de archivo. Durante el arrastre se muestran el tiempo y el capítulo. Si sueltas el puntero sobre la barra, se solicita el fotograma de esa posición. La caché conserva hasta 28 JPEG de 48 KiB como máximo por fotograma, en memoria durante la sesión.
 
+La barra distingue el tramo reproducido, los tramos que el motor ha cargado y los huecos que quedan entre ellos. Al saltar en el vídeo, un tramo cargado más adelante puede verse separado del resto.
+
 Si el vídeo contiene capítulos, la barra marca dónde comienza cada uno. La previsualización muestra el título del capítulo junto al tiempo y la miniatura. Al recorrer la barra con teclado, el valor accesible incluye el título. En **Opciones de reproducción → Capítulos** puedes ir directamente al inicio de uno.
 
 ![Capítulos y previsualización de la barra en un MP4 sintético](playback/video-chapters.png)

@@ -54,12 +54,13 @@
 .stage-clock .stage-button, .stage-timeline .stage-button { min-width: 42px; padding-inline: 4px; }
 .stage-volume input, .stage-scrub input { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; pointer-events: auto; accent-color: var(--action); }
 .stage-volume input { width: clamp(38px, 6vw, 82px); min-height: 30px; }
-.stage-scrub { position: relative; }
+.stage-scrub { position: relative; --stage-buffer-color: rgb(255 255 255 / 48%); }
 .stage-scrub input { display: block; appearance: none; min-height: 32px; height: 32px; cursor: pointer; }
 .stage-scrub input::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 5px;
-  background: linear-gradient(to right, var(--action) var(--played, 0%), rgb(255 255 255 / 48%) var(--played, 0%) var(--buffered, 0%), rgb(255 255 255 / 24%) var(--buffered, 0%));
+  background: linear-gradient(to right, var(--action) 0 var(--played, 0%), transparent var(--played, 0%)),
+    var(--buffered-ranges, none) rgb(255 255 255 / 24%);
 }
 .stage-scrub input::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; margin-top: -3.5px; border-radius: 50%; background: var(--action); opacity: 0; }
 .stage-scrub input:is(:hover, :focus-visible, :active)::-webkit-slider-runnable-track { height: 5px; }

@@ -367,12 +367,18 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
           .filter(chapter => chapter.start > 0 && chapter.start < total)
           .map(chapter => `<span class="stage-chapter-mark" style="left:${chapter.start / total * 100}%"></span>`).join("");
       }
-      let buffered = 0;
-      for (let index = 0; index < media.buffered.length; index++) {
-        if (media.buffered.start(index) <= time + 0.25 && media.buffered.end(index) > time) buffered = media.buffered.end(index);
+      const ranges = media.buffered;
+      const stops: string[] = [];
+      if (total > 0 && state !== "error") {
+        for (let index = 0; index < ranges.length; index++) {
+          const start = 100 * ranges.start(index) / total;
+          const end = 100 * ranges.end(index) / total;
+          stops.push(`transparent ${start}%, var(--stage-buffer-color) ${start}% ${end}%, transparent ${end}%`);
+        }
       }
       seek.style.setProperty("--played", `${total ? 100 * Number(seek.value) / total : 0}%`);
-      seek.style.setProperty("--buffered", `${total ? 100 * buffered / total : 0}%`);
+      const buffered = stops.length ? `linear-gradient(to right, ${stops.join(", ")})` : "none";
+      if (seek.style.getPropertyValue("--buffered-ranges") !== buffered) seek.style.setProperty("--buffered-ranges", buffered);
     }
     const elapsed = find("[data-stage-elapsed]");
     const duration = find("[data-stage-action='remaining']");

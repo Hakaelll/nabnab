@@ -1928,6 +1928,37 @@ async function verifyVideoChapters(initial) {
   await seekVideo(10);
   await wait(async () => (await playing()).paused && Math.abs((await playing()).time - 10) < 0.05);
   const seek = stage().getByRole("slider", { name: "Posición de reproducción" });
+  // A paused local file usually fills one range. Model a skipped section deterministically.
+  const engine = page.locator("#audio-engine");
+  const captureRail = async ranges => {
+    await engine.evaluate((media, ranges) => {
+      Object.defineProperty(media, "buffered", { configurable: true, value: {
+        length: ranges.length, start: index => ranges[index][0], end: index => ranges[index][1],
+      }});
+      media.dispatchEvent(new Event("progress"));
+    }, ranges);
+    const encodedRail = (await seek.screenshot({ animations: "disabled" })).toString("base64");
+    return seek.evaluate(async (_, png) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], {type: "image/png"}));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return [2, 11, 14, 18.5, 21].map(time => {
+        const pixel = context.getImageData(Math.floor(canvas.width * time / 22), Math.floor(canvas.height / 2), 1, 1).data;
+        return pixel[0] + pixel[1] + pixel[2];
+      });
+    }, encodedRail);
+  };
+  const empty = await captureRail([]);
+  const separated = await captureRail([[0, 5], [9, 12], [17, 20]]);
+  const [played, bufferedNext, gap, bufferedLater, unbuffered] = separated.map((brightness, index) => brightness - empty[index]);
+  assert.ok(bufferedNext > 50 && bufferedLater > 50, `Expected two brighter buffered segments, got ${bufferedNext}/${bufferedLater}`);
+  for (const difference of [played, gap, unbuffered]) assert.ok(Math.abs(difference) < 8);
+  await engine.evaluate(media => {
+    delete media.buffered;
+    media.dispatchEvent(new Event("progress"));
+  });
   await seek.hover();
   await page.screenshot({ path: path.join(output, "video-chapters-before.png"), animations: "disabled" });
   assert.match(await seek.getAttribute("aria-valuetext"), /Recorrido por la estación/);
