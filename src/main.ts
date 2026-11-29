@@ -42,7 +42,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startGraphics,handleEmblemClick } from "./graphics";
 import { errorLabel, errorDetails, isCancelled, isNoVideo, isTwitterPost, searchKey } from "./presentation";
-import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type ThumbnailCacheStatus, type VoiceCacheStatus, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
+import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type CacheStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
 import { canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
@@ -82,7 +82,8 @@ const library: LibraryView = { query: "", filter: "all", sort: "newest", layout:
 type LocalToolModule = ReturnType<typeof localToolGroups>[number]["items"][number][0];
 let localToolModule: "media" | LocalToolModule = "media";
 const tools: ToolsView = { kind: "convert", ids: new Set(), options: defaultToolOptions("convert"), picking: false };
-const preferences: SettingsView = { section: "general", engines: null, sessions: null, bridge: null, pairing: null, cache: null, voiceCache: null, voiceCacheClearing: false, working: false };
+const preferences: SettingsView = { section: "general", engines: null, sessions: null, bridge: null, pairing: null, cache: null, voiceCache: null, clearingCache: null, working: false };
+let cacheStatusRevision = 0;
 const t: Copy = (spanish, english) => snapshot.settings.language === "es" ? spanish : english;
 let librarySection:'files'|'collections'|'sources'|'later'|'references'|'audio'|'archives'='files';
 let quickPreset='';
@@ -754,14 +755,17 @@ async function loadSettingsSection(): Promise<void> {
   else if(section==='automation')await automation.open();
   else if(section==='connections')await Promise.all([fileSources.loadConnections(),personalServers.load()]);
   else if(section==='sessions'){
+    const revision = ++cacheStatusRevision;
     const [sessions,cache,voiceCache]=await Promise.all([
       command<SessionStatus[]>("sessions_status"),
-      command<ThumbnailCacheStatus>("cache_status").catch(()=>"unavailable" as const),
-      command<VoiceCacheStatus>("voice_cache_status").catch(()=>"unavailable" as const),
+      command<CacheStatus>("cache_status").catch(()=>"unavailable" as const),
+      command<CacheStatus>("voice_cache_status").catch(()=>"unavailable" as const),
     ]);
     preferences.sessions=sessions;
-    preferences.cache=cache;
-    if (!preferences.voiceCacheClearing) preferences.voiceCache=voiceCache;
+    if (!preferences.clearingCache && cacheStatusRevision === revision) {
+      preferences.cache=cache;
+      preferences.voiceCache=voiceCache;
+    }
   }
   else if(section==='browser')preferences.bridge=await command<BridgeStatus>("bridge_status");
   if(page==='settings'&&section===preferences.section)renderCurrent();
@@ -1036,37 +1040,30 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       required<HTMLDialogElement>("#thumbnail-cache-confirm").showModal();
       break;
     }
-    case 'confirm-clear-cache':{
-      required<HTMLDialogElement>("#thumbnail-cache-confirm").close();
-      preferences.cache=await command<ThumbnailCacheStatus>("clear_cache");
-      if(page==="settings"&&preferences.section==="sessions"){
-        renderCurrent();
-        required("#thumbnail-cache-heading").focus();
-      }
-      notify(t("Caché de miniaturas vaciada.", "Thumbnail cache cleared."),"success");
-      break;
-    }
     case 'clear-voice-cache':{
       required<HTMLDialogElement>("#voice-cache-confirm").showModal();
       break;
     }
+    case 'confirm-clear-cache':
     case 'confirm-clear-voice-cache':{
-      if (preferences.voiceCacheClearing) break;
-      required<HTMLDialogElement>("#voice-cache-confirm").close();
-      preferences.voiceCacheClearing = true;
+      if (preferences.clearingCache) break;
+      const voice = action === 'confirm-clear-voice-cache';
+      const key = voice ? "voiceCache" : "cache";
+      const id = voice ? "voice-cache" : "thumbnail-cache";
+      required<HTMLDialogElement>(`#${id}-confirm`).close();
+      preferences.clearingCache = key;
       renderCurrent();
+      required(`#${id}-heading`).focus();
       try {
-        preferences.voiceCache = await command<VoiceCacheStatus>("clear_voice_cache");
-        notify(t("Caché de voz vaciada.", "Voice cache cleared."), "success");
+        preferences[key] = await command<CacheStatus>(voice ? "clear_voice_cache" : "clear_cache");
+        notify(voice ? t("Caché de voz vaciada.", "Voice cache cleared.") : t("Caché de miniaturas vaciada.", "Thumbnail cache cleared."), "success");
       } catch (error) {
-        preferences.voiceCache = await command<VoiceCacheStatus>("voice_cache_status").catch(() => "unavailable" as const);
+        preferences[key] = await command<CacheStatus>(voice ? "voice_cache_status" : "cache_status").catch(() => "unavailable" as const);
         throw error;
       } finally {
-        preferences.voiceCacheClearing = false;
-        if (page === "settings" && preferences.section === "sessions") {
-          renderCurrent();
-          required("#voice-cache-heading").focus();
-        }
+        cacheStatusRevision++;
+        preferences.clearingCache = null;
+        if (page === "settings" && preferences.section === "sessions") preserveFocus(renderCurrent);
       }
       break;
     }

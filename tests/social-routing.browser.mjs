@@ -98,7 +98,9 @@ const fixture = `
     if (cmd === "bridge_status") return {enabled: false, clients: []};
     if (cmd === "telegram_status") return {installed: false, accounts: []};
     if (cmd === "torrent_status") return {installed: false, enabled: false};
-    if (cmd === "cache_status") return {bytes: 0, files: 0};
+    if (cmd === "cache_status") return fixture.thumbnailCache ?? {bytes: 0, files: 0};
+    if (cmd === "voice_cache_status") return {bytes: 0, files: 0};
+    if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
   }, { shouldMockEvents: true });
   await import("/src/main.ts");
 `;
@@ -384,6 +386,31 @@ try {
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
     [{cmd: "device_share_send", args: {token: "reviewed"}}]);
+
+  await load();
+  await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2}; });
+  await page.locator('button[data-page="settings"]').click();
+  await page.locator('[data-section="sessions"]').click();
+  const thumbnails = page.getByRole("region", {name: "Caché de miniaturas"});
+  const clearThumbnails = thumbnails.getByRole("button", {name: "Vaciar miniaturas…"});
+  const confirmClear = () => page.getByRole("dialog", {name: "¿Vaciar la caché de miniaturas?"})
+    .getByRole("button", {name: "Vaciar miniaturas", exact: true}).click();
+  await clearThumbnails.click();
+  await confirmClear();
+  await thumbnails.getByRole("status").getByText("Vaciando caché…").waitFor();
+  assert.equal(await clearThumbnails.isDisabled(), true);
+  await page.evaluate(() => {
+    fixture.thumbnailCache = {bytes: 2048, files: 1};
+    fixture.finishClear.reject("A thumbnail could not be removed.");
+  });
+  await thumbnails.getByText(/1 miniatura$/).waitFor();
+  await clearThumbnails.click();
+  await confirmClear();
+  await page.evaluate(() => fixture.finishClear.resolve({bytes: 0, files: 0}));
+  await thumbnails.getByRole("status").getByText("Caché vacía").waitFor();
+  assert.equal(await clearThumbnails.isDisabled(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "thumbnail-cache-heading");
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "clear_cache").length), 2);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source review, image comparisons and sample cancellation passed.");

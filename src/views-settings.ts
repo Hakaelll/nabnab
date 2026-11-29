@@ -36,20 +36,18 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
     case "engines": content=`<p class="section-intro">${t("Motores locales administrados. Sus actualizaciones son independientes de nabnab.", "Managed local engines. Their updates are separate from nabnab.")}</p>${view.engines?`<ul class="engine-list">${view.engines.map(engine=>`<li><div><strong>${h(engine.name)}</strong><p>${h(engine.version??t("Versión desconocida", "Unknown version"))} · ${bytesLabel(engine.size)}</p><small>${h(engine.source)}</small>${engine.path?`<small class="path">${h(engine.path)}</small>`:""}</div><span class="engine-state">${engine.status==='installed'?icon("check"):icon("error")}${engine.status==='installed'?t("Instalado", "Installed"):engine.status==='missing'?t("Ausente", "Missing"):t("Averiado", "Broken")}</span></li>`).join("")}</ul>`:`<p role="status">${t("Consultando motores…", "Checking engines…")}</p>`}<div class="button-group">${action("repair-engines",t("Preparar o reparar motores", "Prepare or repair engines"),"tools","primary",view.working||!desktop?'disabled':'')}${action("check-engine-update",t("Comprobar yt-dlp", "Check yt-dlp"),"retry","secondary",view.working||!desktop?'disabled':'')}</div><details class="advanced-options"><summary>${t("Actualización de yt-dlp", "yt-dlp update")}</summary><p class="field-note">${t("La instalación requiere confirmación y no sustituye motores en uso.", "Installation requires confirmation and does not replace engines in use.")}</p><div class="button-group">${action("install-engine-update",t("Instalar versión comprobada", "Install checked version"),undefined,"secondary",view.working||!desktop?'disabled':'')}${action("rollback-engine-update",t("Volver a la versión anterior", "Restore previous version"),undefined,"quiet",view.working||!desktop?'disabled':'')}</div><div class="button-group">${action("rollback-engines",t("Restaurar conjunto anterior de motores", "Restore previous engine set"),undefined,"quiet",view.working||!desktop?"disabled":"")}</div></details>`;break;
     case "sessions": {
       const cache = view.cache;
-      const usage = cache === "unavailable"
-        ? t("No se pudo consultar la caché.", "The cache could not be read.")
-        : cache
-          ? t(`${bytesLabel(cache.bytes)} en uso`, `${bytesLabel(cache.bytes)} used`)
-          : t("Consultando caché…", "Checking cache…");
+      const usage = (key: "cache" | "voiceCache") => {
+        const status = view[key];
+        if (view.clearingCache === key) return t("Vaciando caché…", "Clearing cache…");
+        if (status === "unavailable") return t("No se pudo consultar la caché.", "The cache could not be read.");
+        if (!status) return t("Consultando caché…", "Checking cache…");
+        if (!status.files) return t("Caché vacía", "Cache is empty");
+        return t(`${bytesLabel(status.bytes)} en uso`, `${bytesLabel(status.bytes)} used`);
+      };
       const limit = cache && cache !== "unavailable" && cache.maxBytes && cache.maxFiles
         ? t(`Hasta ${bytesLabel(cache.maxBytes)} o ${cache.maxFiles} miniaturas.`, `Up to ${bytesLabel(cache.maxBytes)} or ${cache.maxFiles} thumbnails.`)
         : "";
       const voiceCache = view.voiceCache;
-      const voiceUsage = view.voiceCacheClearing ? t("Vaciando caché…", "Clearing cache…")
-        : voiceCache === "unavailable" ? t("No se pudo consultar la caché.", "The cache could not be read.")
-        : !voiceCache ? t("Consultando caché…", "Checking cache…")
-        : voiceCache.files ? t(`${bytesLabel(voiceCache.bytes)} en uso`, `${bytesLabel(voiceCache.bytes)} used`)
-        : t("Caché vacía", "Cache is empty");
       const voiceLimit = voiceCache && voiceCache !== "unavailable" && voiceCache.maxBytes && voiceCache.maxFiles
         ? t(`Al quedar libre, nabnab conserva hasta ${bytesLabel(voiceCache.maxBytes)} o ${voiceCache.maxFiles / 2} segmentos.`,
           `When idle, nabnab keeps up to ${bytesLabel(voiceCache.maxBytes)} or ${voiceCache.maxFiles / 2} segments.`)
@@ -59,9 +57,9 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
           <h3 id="cache-storage-heading">${t("Almacenamiento temporal", "Temporary storage")}</h3>
           <section class="cache-storage-row" aria-labelledby="thumbnail-cache-heading">
             <div><h4 id="thumbnail-cache-heading" tabindex="-1">${t("Caché de miniaturas", "Thumbnail cache")}</h4>
-            <p class="field-note"><strong>${usage}</strong>${cache && cache !== "unavailable" ? ` · ${cache.files} ${t("miniaturas", "thumbnails")}` : ""}</p>
+            <p class="field-note" role="status"><strong>${usage("cache")}</strong>${view.clearingCache !== "cache" && cache && cache !== "unavailable" && cache.files ? ` · ${cache.files} ${cache.files === 1 ? t("miniatura", "thumbnail") : t("miniaturas", "thumbnails")}` : ""}</p>
             <p>${limit} ${t("nabnab retira las miniaturas más antiguas al alcanzar el límite.", "nabnab removes the oldest thumbnails when the limit is reached.")}</p></div>
-            ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files ? "" : "disabled")}
+            ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files && !view.clearingCache ? "" : "disabled")}
             <dialog id="thumbnail-cache-confirm" class="cache-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">
               <h2 id="thumbnail-cache-confirm-title">${t("¿Vaciar la caché de miniaturas?", "Clear the thumbnail cache?")}</h2>
               <p id="thumbnail-cache-confirm-description">${t("nabnab volverá a generar las miniaturas que necesites. Tus archivos y sesiones se conservan.", "nabnab regenerates thumbnails when needed. Your files and sessions are kept.")}</p>
@@ -73,9 +71,9 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
           </section>
           <section class="cache-storage-row" aria-labelledby="voice-cache-heading">
             <div><h4 id="voice-cache-heading" tabindex="-1">${t("Caché de voz", "Voice cache")}</h4>
-            <p class="field-note" role="status"><strong>${voiceUsage}</strong></p>
+            <p class="field-note" role="status"><strong>${usage("voiceCache")}</strong></p>
             <p>${t("Segmentos reutilizables de narración y doblaje.", "Reusable narration and dubbing segments.")} ${voiceLimit}</p></div>
-            ${action("clear-voice-cache", t("Vaciar caché de voz…", "Clear voice cache…"), undefined, "secondary", desktop && voiceCache && voiceCache !== "unavailable" && voiceCache.files && !view.voiceCacheClearing ? "" : "disabled")}
+            ${action("clear-voice-cache", t("Vaciar caché de voz…", "Clear voice cache…"), undefined, "secondary", desktop && voiceCache && voiceCache !== "unavailable" && voiceCache.files && !view.clearingCache ? "" : "disabled")}
             <dialog id="voice-cache-confirm" class="cache-confirm" aria-labelledby="voice-cache-confirm-title" aria-describedby="voice-cache-confirm-description">
               <h2 id="voice-cache-confirm-title">${t("¿Vaciar la caché de voz?", "Clear the voice cache?")}</h2>
               <p id="voice-cache-confirm-description">${t("Se conservan los borradores y los archivos exportados. Al reanudar una narración, los segmentos guardados se volverán a generar.", "Drafts and exported files are kept. When you resume a narration, nabnab regenerates its saved segments.")}</p>
