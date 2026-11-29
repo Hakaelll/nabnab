@@ -352,7 +352,7 @@ export function createTranslationTool(hooks: Hooks) {
         : drafts.length ? "" : `<div class="dubbing-empty"><p>${t("Traduce una pista local para crear el primer borrador.", "Translate a local track to create your first draft.")}</p>
           ${action("translation-edit-draft", t("Traducir subtítulos", "Translate subtitles"), "document", "secondary")}</div>`;
       return `<section class="tool-section image-assets-panel translation-tool dubbing-tool">
-        <header class="asset-panel-heading"><span>${icon("audio")}</span><div><h2>${t("Crear doblaje", "Create dubbing")}</h2>
+        <header class="asset-panel-heading"><span>${icon("audio")}</span><div><h2 id="translation-workspace-heading" tabindex="-1">${t("Crear doblaje", "Create dubbing")}</h2>
           <p>${t("Genera una voz local con los tiempos de la traducción y guárdala como audio o en una copia del vídeo.", "Generate a local voice using the translation timing and save it as audio or in a video copy.")}</p></div></header>
         ${drafts.length ? `<div class="dubbing-source">${draftPicker(drafts, t("Traducción guardada", "Saved translation"))}${draft ? edit : ""}</div>` : ""}
         ${status}${problem}
@@ -362,7 +362,7 @@ export function createTranslationTool(hooks: Hooks) {
       </section>`;
     }
     return `<section class="tool-section image-assets-panel translation-tool">
-      <header class="asset-panel-heading"><span>${icon("document")}</span><div><h2>${t("Traducir subtítulos", "Translate subtitles")}</h2>
+      <header class="asset-panel-heading"><span>${icon("document")}</span><div><h2 id="translation-workspace-heading" tabindex="-1">${t("Traducir subtítulos", "Translate subtitles")}</h2>
         <p>${t("Traduce una pista local y revisa cada segmento junto al original.", "Translate a local track and review each cue alongside the original.")}</p></div></header>
       ${setup()}
       ${drafts.length ? draftPicker(drafts, t("Borradores guardados", "Saved drafts")) : ""}

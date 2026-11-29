@@ -175,7 +175,14 @@ const fixture = `
   }
   if (location.search === "?translation" || location.search === "?dubbing") {
     const selection = {input: {libraryId: "subtitles", trackId: "source"}, pair: "en-es", sourceHash: "fixture"};
-    state.jobs.push({id: "draft", title: "Draft fixture", state: "completed", outputs: [],
+    state.library.push({id: "subtitles", path: "C:/Downloads/example.srt", kind: "subtitle", name: "example.srt",
+      duration: null, size: 80, collections: [], tags: [], missing: false, parentId: null,
+      details: {contentId: null, creator: null, platform: null, sourceIds: [], chapters: [], bookmarks: [],
+        playbackPosition: 0, favorite: false, clip: null,
+        tracks: [{id: "source", language: "en", origin: "imported", path: "C:/Downloads/example.srt",
+          segments: [{start: 12.25, end: 15.75, text: "Original cue"}], formattingLost: false}]}});
+    state.jobs.push({id: "draft", title: "Draft fixture", state: "completed", outputs: [], folder: state.settings.folder,
+      createdAt: 1, updatedAt: 2, groupId: null,
       source: {kind: "captionTranslation", selection}});
     fixture.translation = {id: "draft", revision: 1, name: "Draft fixture", selection, contextualBlocks: 0, edited: [],
       original: [{identifier: "second", start: 12.25, end: 15.75, text: "Original cue"}], translated: ["Texto previo"]};
@@ -741,10 +748,17 @@ try {
   assert.ok(!calls.some(call => call.cmd === "job_action"));
 
   await page.goto(base + "?translation");
-  await page.locator('button[data-page="tools"]').click();
-  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="subtitles"]').click();
-  await page.locator('.tool-catalog [data-action="tool-module"][data-id="translation"]').click();
-  await page.locator("#translation-draft").selectOption("draft");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(entry => new URL(entry.name).pathname.endsWith("/translation-ui.ts"))), false);
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('.media-open[data-id="subtitles"]').click();
+  await page.locator('[data-action="library-inspector-tab"][data-tab="subtitles"]').click();
+  await page.locator('[data-action="translation-from-library"]').click();
+  await page.locator('#translation-source option[value="subtitles/source"]:checked').waitFor({state: "attached"});
+
+  await page.goto(base + "?translation");
+  await page.locator('button[data-page="downloads"]').click();
+  await page.locator('[data-action="translation-open-draft"][data-id="draft"]').click();
   const cue = page.getByRole("textbox", { name: "Traducción del segmento 1", exact: true });
   await cue.waitFor();
   await page.getByRole("button", { name: "Retirar borrador", exact: true }).press("Enter");

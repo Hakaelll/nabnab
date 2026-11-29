@@ -9,7 +9,6 @@ import {createStickerTool} from "./stickers-ui";
 import {createUpscaleTool} from "./upscale-ui";
 import {createBackgroundTool} from "./background-ui";
 import {createStemsTool} from "./stems-ui";
-import {createTranslationTool} from "./translation-ui";
 import {createFileOrganization} from "./file-organization-ui";
 import {createPortableCollections} from "./portable-collections-ui";
 import {createDeviceShare} from "./device-share-ui";
@@ -139,9 +138,33 @@ const backgroundTool=createBackgroundTool({command,snapshot:()=>snapshot,refresh
 const stemsTool=createStemsTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>{preferences.section='engines';navigate('settings');},
   compare:(id,group)=>audioPlayer.compareTrack(id,group),comparison:()=>audioPlayer.comparison(),restoreComparison:()=>audioPlayer.restoreComparison(),
   playingId:()=>audioPlayer.current()?.id,pausePlayback:()=>audioPlayer.pause(),share:ids=>deviceShare.open({ids})});
-const translationTool=createTranslationTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,
-  openTool:mode=>openToolDestination(()=>openLocalTool(mode),"subtitles"),
-  components:()=>{preferences.section='engines';navigate('settings');}});
+let translationTool: ReturnType<typeof import("./translation-ui").createTranslationTool> | undefined;
+let translationModuleFailed = false;
+
+async function loadTranslationModule() {
+  if (translationTool) return translationTool;
+  try {
+    const { createTranslationTool } = await import("./translation-ui");
+    translationTool ??= createTranslationTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,
+      openTool:mode=>openToolDestination(()=>openLocalTool(mode),"subtitles"),
+      components:()=>{preferences.section='engines';navigate('settings');}});
+    translationModuleFailed = false;
+    return translationTool;
+  } catch (error) {
+    translationModuleFailed = true;
+    if (page === "tools" && (localToolModule === "translation" || localToolModule === "dubbing")) renderCurrent();
+    throw error;
+  }
+}
+
+function translationWorkspace(mode: "translation" | "dubbing"): string {
+  if (translationTool) return translationTool.render(mode);
+  const title = mode === "translation" ? t("Traducir subtítulos", "Translate subtitles") : t("Crear doblaje", "Create dubbing");
+  const message = translationModuleFailed
+    ? t("No se pudo abrir la herramienta. Vuelve a abrir nabnab.", "Could not open the tool. Reopen nabnab.")
+    : t("Cargando herramienta…", "Loading tool…");
+  return `<h2 id="translation-workspace-heading" tabindex="-1">${title}</h2><p class="field-note" role="status">${message}</p>`;
+}
 const fileOrganization=createFileOrganization({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const portable=createPortableCollections({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const deviceShare=createDeviceShare({command,t,item:id=>snapshot.library.find(item=>item.id===id),refreshLibrary:refresh,afterClose:()=>{renderInspector();libraryFeatures.bind();},package:ids=>{
@@ -567,7 +590,7 @@ function renderCurrent(): void {
   if(page!=='tools'||localToolModule!=='stickers'||showToolCatalog)stickerTool.leave();
   if(page!=='tools'||localToolModule!=='upscale'||showToolCatalog)upscaleTool.leave();
   if(page!=='tools'||localToolModule!=='background'||showToolCatalog)backgroundTool.leave();
-  if(!showingDubbing)translationTool.leave();
+  if(!showingDubbing)translationTool?.leave();
   const directoryScroll=document.querySelector<HTMLElement>('.tool-directory')?.scrollTop??0;
   preserveFocus(()=>{
     updateNavigation();required("#home-page").hidden=page!=="home";required("#page-content").hidden=page==='home';
@@ -592,7 +615,7 @@ function renderCurrent(): void {
       directory.querySelector('.tool-search')?.insertAdjacentHTML('afterend',moduleNav);
       if(localToolModule!=='media'){
         for(const button of directory.querySelectorAll('[data-action="tool-kind"]'))button.setAttribute('aria-pressed','false');
-        required('.tool-workspace').innerHTML=localToolModule==='documents'?documentToolsPanel(snapshot,t):localToolModule==='pdfEdits'?documentEdits.render():localToolModule==='ocr'?ocr.renderTools():localToolModule==='composition'?mediaEditsPanel(snapshot,t):localToolModule==='imageAssets'?imageAssets.render():localToolModule==='stickers'?stickerTool.render():localToolModule==='upscale'?upscaleTool.render():localToolModule==='background'?backgroundTool.render():localToolModule==='stems'?stemsTool.render():localToolModule==='translation'||localToolModule==='dubbing'?translationTool.render(localToolModule):localToolModule==='fileOrganization'?fileOrganization.renderTools():localToolModule==='portable'?portable.render():localToolModule==='screenCapture'?screenCapture.render():localToolModule==='voice'?voice.render():palettesPanel(snapshot,t);
+        required('.tool-workspace').innerHTML=localToolModule==='documents'?documentToolsPanel(snapshot,t):localToolModule==='pdfEdits'?documentEdits.render():localToolModule==='ocr'?ocr.renderTools():localToolModule==='composition'?mediaEditsPanel(snapshot,t):localToolModule==='imageAssets'?imageAssets.render():localToolModule==='stickers'?stickerTool.render():localToolModule==='upscale'?upscaleTool.render():localToolModule==='background'?backgroundTool.render():localToolModule==='stems'?stemsTool.render():localToolModule==='translation'||localToolModule==='dubbing'?translationWorkspace(localToolModule):localToolModule==='fileOrganization'?fileOrganization.renderTools():localToolModule==='portable'?portable.render():localToolModule==='screenCapture'?screenCapture.render():localToolModule==='voice'?voice.render():palettesPanel(snapshot,t);
       }
       if(showToolCatalog){
         const studio=required('.tool-studio');
@@ -625,7 +648,7 @@ function renderCurrent(): void {
     if(page==='settings'&&preferences.section==='engines')required('.settings-content').insertAdjacentHTML('beforeend',platforms.renderComponents());
     if(page==='settings'&&preferences.section==='automation')required('.settings-content').insertAdjacentHTML('beforeend',automation.render());
     if(page==='settings'&&preferences.section==='connections')required('.settings-content').insertAdjacentHTML('beforeend',fileSources.renderConnections()+personalServers.renderConnections());
-    renderInspector();libraryFeatures.bind();if(page==='platforms'&&platformModule==='catalog')platforms.bind();updateActivity();observeThumbnails();screenCapture.bind();voice.bind();if(showingDubbing)translationTool.bind();
+    renderInspector();libraryFeatures.bind();if(page==='platforms'&&platformModule==='catalog')platforms.bind();updateActivity();observeThumbnails();screenCapture.bind();voice.bind();if(showingDubbing)translationTool?.bind();
     if(page==='tools'&&localToolModule==='background'&&!showToolCatalog)backgroundTool.bind();
     if(page==='tools'&&localToolModule==='upscale'&&!showToolCatalog)upscaleTool.bind();
   });
@@ -778,7 +801,12 @@ async function loadLocalTool() {
     case "upscale": await upscaleTool.load(); break;
     case "background": await backgroundTool.load(); break;
     case "stems": await stemsTool.load(); break;
-    case "translation": case "dubbing": await translationTool.load(localToolModule); break;
+    case "translation": case "dubbing": {
+      const mode = localToolModule;
+      const tool = translationTool ?? await loadTranslationModule();
+      if (page === "tools" && localToolModule === mode && !showToolCatalog) await tool.load(mode);
+      break;
+    }
     case "voice": await voice.open(); break;
     case "screenCapture": await screenCapture.open(); break;
   }
@@ -1025,12 +1053,17 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     }
     return;
   }
-  if(action==='translation-from-library'){
-    const select=document.getElementById('local-subtitle-track');
-    if(select instanceof HTMLSelectElement){translationTool.chooseTrack(id,select.value);localToolModule='translation';navigate('tools');}
+  if (action === "translation-from-library" || action === "translation-open-draft") {
+    const track = action === "translation-from-library" ? inputValue("local-subtitle-track") : null;
+    if (track === "") return;
+    localToolModule = "translation";
+    navigate("tools");
+    const tool = translationTool ?? await loadTranslationModule();
+    if (page !== "tools" || localToolModule !== "translation" || showToolCatalog) return;
+    if (track === null) await tool.openSaved(id);
+    else { tool.chooseTrack(id, track); renderCurrent(); }
     return;
   }
-  if(action==='translation-open-draft'){localToolModule='translation';navigate('tools');await translationTool.openSaved(id);return;}
   if(action==='organize-selected'){localToolModule='fileOrganization';navigate('tools');fileOrganization.open([...library.selected]);return;}
   if(action==='portable-selected'){localToolModule='portable';navigate('tools');portable.open([...library.selected]);return;}
   if(action==='screen-capture-open'){toolSearch='';voice.deactivate();localToolModule='screenCapture';navigate('tools');await screenCapture.open();return;}
@@ -1045,7 +1078,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   if(action==='open-torrents'||action==='open-torrent'){platformModule='torrent';navigate('platforms');await torrents.load();renderCurrent();return;}
   if(action==='platform-back'){showPlatformsCatalog();return;}
   if(await automation.click(action,button)||await screenCapture.click(action,button)||await voice.click(action,button))return;
-  if(await imageAssets.click(action,button)||await stickerTool.click(action)||await upscaleTool.click(action,event)||await backgroundTool.click(action)||await stemsTool.click(action,button)||await translationTool.click(action,button)||await fileOrganization.click(action,button)||await portable.click(action,button))return;
+  if(await imageAssets.click(action,button)||await stickerTool.click(action)||await upscaleTool.click(action,event)||await backgroundTool.click(action)||await stemsTool.click(action,button)||await translationTool?.click(action,button)||await fileOrganization.click(action,button)||await portable.click(action,button))return;
   if(await articles.click(action,button)||await ocr.click(action,button)||await documentEdits.click(action))return;
   if(audioPlayer.click(action,button)||await audioLibrary.click(action,button)||await personalArchives?.click(action,button))return;
   if(await personalServers.handleClick(action,button)||await fileSources.handleClick(action,button))return;
@@ -1316,7 +1349,7 @@ document.addEventListener('input',event=>{
   if(event.target instanceof HTMLElement&&['upscale-query','upscale-split'].includes(event.target.id)&&upscaleTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&event.target.id==='background-query'&&backgroundTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&['stems-query','stems-start','stems-position','stems-window'].includes(event.target.id)&&stemsTool.input(event.target))return;
-  if(event.target instanceof HTMLElement&&translationTool.input(event.target))return;
+  if(event.target instanceof HTMLElement&&translationTool?.input(event.target))return;
   if(event.target instanceof HTMLElement&&personalArchives?.input(event.target))return;
   if(event.target instanceof HTMLElement&&(automation.change(event.target)||screenCapture.change(event.target)||voice.change(event.target)||imageAssets.input(event.target)||fileOrganization.input(event.target)||(event.target.id==='portable-query'&&portable.change(event.target))||audioPlayer.input(event.target)||audioLibrary.input(event.target)||personalServers.handleInput(event.target)||fileSources.handleInput(event.target)||advancedFiles.handleInput(event.target)||sourceExports.handleInput(event.target)||live.input(event.target)||telegram.handleInput(event.target)||courses.handleInput(event.target)||torrents.handleInput(event.target)||platforms.handleInput(event.target)||batches.handleInput(event.target)||sources.handleInput(event.target)||libraryFeatures.handleInput(event.target)))return;
   const target=event.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
@@ -1332,7 +1365,7 @@ document.addEventListener('change',event=>{
   if(target instanceof HTMLElement&&!['upscale-query','upscale-split'].includes(target.id)&&upscaleTool.input(target))return;
   if(target instanceof HTMLElement&&target.id!=='background-query'&&backgroundTool.input(target))return;
   if(target instanceof HTMLElement&&stemsTool.change(target))return;
-  if(target instanceof HTMLElement&&(target.id.startsWith('dub-')||['translation-source','translation-pair','translation-format','translation-bilingual','translation-draft'].includes(target.id))){void translationTool.change(target).catch(showError);return;}
+  if(target instanceof HTMLElement&&(target.id.startsWith('dub-')||['translation-source','translation-pair','translation-format','translation-bilingual','translation-draft'].includes(target.id))){void translationTool?.change(target).catch(showError);return;}
   if(target instanceof HTMLElement&&target.closest('.personal-archives')){void personalArchives?.change(target).catch(showError);return;}
   if((target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement)&&(articles.change(target)||ocr.change(target)))return;
   if(target instanceof HTMLSelectElement&&target.id==='library-content-filter'){const value=target.value||'all';if(isLibraryFilter(value)){library.filter=value;library.offset=0;renderCurrent();}return;}
@@ -1363,7 +1396,7 @@ document.addEventListener('change',event=>{
 document.addEventListener('submit',event=>{const form=event.target;if(form instanceof HTMLFormElement&&form.method!=="dialog"){event.preventDefault();void submitForm(form).catch(showError);}});
 async function submitForm(form: HTMLFormElement): Promise<void> {
   if(await automation.submit(form)||await screenCapture.submit(form)||await voice.submit(form))return;
-  if(await imageAssets.submit(form)||await stickerTool.submit(form)||await upscaleTool.submit(form)||await backgroundTool.submit(form)||await stemsTool.submit(form)||await translationTool.submit(form)||await fileOrganization.submit(form)||await portable.submit(form))return;
+  if(await imageAssets.submit(form)||await stickerTool.submit(form)||await upscaleTool.submit(form)||await backgroundTool.submit(form)||await stemsTool.submit(form)||await translationTool?.submit(form)||await fileOrganization.submit(form)||await portable.submit(form))return;
   if(await articles.submit(form)||await ocr.submit(form)||await documentEdits.submit(form))return;
   if(await audioLibrary.submit(form)||await personalArchives?.submit(form))return;
   if(await personalServers.handleSubmit(form)||await fileSources.handleSubmit(form))return;
@@ -1471,7 +1504,7 @@ if(desktop){
       const current=snapshot.jobs.find(job=>job.id===payload.id);
       if(current&&(current.runId>payload.runId||(current.runId===payload.runId&&current.updatedAt>payload.updatedAt)))return;
       snapshot.jobs=current?snapshot.jobs.map(job=>job.id===payload.id?payload:job):[...snapshot.jobs,payload];
-      if(page==="tools"&&(localToolModule==="translation"||localToolModule==="dubbing"))translationTool.observe(payload,localToolModule);
+      if(page==="tools"&&(localToolModule==="translation"||localToolModule==="dubbing"))translationTool?.observe(payload,localToolModule);
       if(page==="tools"&&localToolModule==="portable"&&current?.state!==payload.state&&portable.isExportJob(payload.id))renderCurrent();
       if(page==="platforms"&&platformModule==="courses"&&current?.state!==payload.state)courses.observeJob(payload.id);
       scheduleJobsRender();
