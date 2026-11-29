@@ -566,20 +566,23 @@ function localToolGroups() {
     {key:'subtitles',title:t('Subtítulos','Subtitles'),items:[['translation',t('Traducir subtítulos','Translate subtitles'),'document'],['dubbing',t('Crear doblaje','Create dubbing'),'audio']]}
   ] as const;
 }
-function renderDownloads(container: HTMLElement): void {
+function renderWithThumbnails(container: HTMLElement, markup: string, mode: "downloads" | "library"): void {
+  const selector = mode === "downloads" ? "[data-job-thumbnail]" : ".media-poster[data-thumbnail-id]";
+  const identity = (element: HTMLElement) => mode === "downloads" ? element.dataset.jobThumbnail : element.dataset.thumbnailId;
   const thumbnails = new Map(Array.from(
-    container.querySelectorAll<HTMLElement>("[data-job-thumbnail]"),
-    element => [element.dataset.jobThumbnail, element],
+    container.querySelectorAll<HTMLElement>(selector),
+    element => [identity(element), element],
   ));
   const range = document.createRange();
   range.selectNodeContents(container);
   // Keep existing images in the live document. Template contents use a separate document.
-  const content = range.createContextualFragment(downloadsView(snapshot, downloads, t));
-  for (const next of content.querySelectorAll<HTMLElement>("[data-job-thumbnail]")) {
-    const previous = thumbnails.get(next.dataset.jobThumbnail);
+  const content = range.createContextualFragment(markup);
+  for (const next of content.querySelectorAll<HTMLElement>(selector)) {
+    const previous = thumbnails.get(identity(next));
     if (!previous || previous.dataset.thumbnailId !== next.dataset.thumbnailId) continue;
-    const sameSource = next.dataset.thumbnailId
-      || previous.querySelector("img")?.getAttribute("src") === next.querySelector("img")?.getAttribute("src");
+    const source = previous.querySelector("img")?.getAttribute("src");
+    const sameSource = mode === "downloads" ? next.dataset.thumbnailId || source === next.querySelector("img")?.getAttribute("src")
+      : source && source === thumbnailUrls.get(next.dataset.thumbnailId ?? "");
     if (sameSource) next.replaceWith(previous);
   }
   container.replaceChildren(content);
@@ -598,14 +601,15 @@ function renderCurrent(): void {
     else {
       homeGraphics?.setActive(false);
       const content = required("#page-content");
-      if (page === "downloads") renderDownloads(content);
-      else content.innerHTML=page==='library'?libraryView(snapshot,library,t):page==='tools'?toolsView(snapshot,tools,t,showToolCatalog):page==='platforms'?(platformModule==='torrent'?torrents.render():platformModule==='courses'?courses.render():platformModule==='telegram'?telegram.render():platformModule==='live'?live.render():platformModule==='exports'?sourceExports.render():platformModule==='files'?advancedFiles.render():platformModule==='fileSources'?fileSources.render():platforms.render()):settingsView(snapshot,preferences,t,desktop);
+      if (page === "downloads") renderWithThumbnails(content, downloadsView(snapshot, downloads, t), "downloads");
+      else if (page !== "library") content.innerHTML=page==='tools'?toolsView(snapshot,tools,t,showToolCatalog):page==='platforms'?(platformModule==='torrent'?torrents.render():platformModule==='courses'?courses.render():platformModule==='telegram'?telegram.render():platformModule==='live'?live.render():platformModule==='exports'?sourceExports.render():platformModule==='files'?advancedFiles.render():platformModule==='fileSources'?fileSources.render():platforms.render()):settingsView(snapshot,preferences,t,desktop);
     }
     if(page==='platforms'&&platformModule!=='catalog')required('#page-content').insertAdjacentHTML('afterbegin',`<button type="button" class="button quiet" data-action="platform-back">${t('← Plataformas','← Platforms')}</button>`);
     if(page==='library'){
       const container=required('#page-content');
       const navigation=`<nav class="library-navigation filter-tabs" aria-label="${t('Vistas de Biblioteca','Library views')}">${[['files',t('Archivos','Files')],['audio',t('Audio','Audio')],['collections',t('Colecciones','Collections')],['sources',t('Fuentes','Sources')],['later',t('Para después','For later')],['references',t('Referencias','References')],['archives',t('Archivos personales','Personal archives')]].map(([section,label])=>`<button data-action="library-section" data-section="${section}" aria-current="${librarySection===section?'page':'false'}">${label}</button>`).join('')}</nav>`;
-      if(librarySection!=='files')container.innerHTML=librarySection==='sources'?sources.render():librarySection==='later'?batches.renderLater():librarySection==='references'?personalServers.renderReferences():librarySection==='audio'?audioLibrary.render():librarySection==='archives'?renderPersonalArchives():libraryFeatures.collectionsView();
+      if (librarySection === "files") renderWithThumbnails(container, libraryView(snapshot, library, t), "library");
+      else container.innerHTML=librarySection==='sources'?sources.render():librarySection==='later'?batches.renderLater():librarySection==='references'?personalServers.renderReferences():librarySection==='audio'?audioLibrary.render():librarySection==='archives'?renderPersonalArchives():libraryFeatures.collectionsView();
       container.insertAdjacentHTML('afterbegin',navigation);
     }
     if(page==='settings'&&(preferences.section==='formats'||preferences.section==='organization'))required('.settings-content').innerHTML=`<h2 id="settings-title">${preferences.section==='formats'?t('Ajustes reutilizables','Reusable presets'):t('Organización','Organization')}</h2>${preferences.section==='formats'?batches.renderPresets():organization.render()}`;

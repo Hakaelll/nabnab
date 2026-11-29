@@ -66,6 +66,8 @@ Imports reference selected local files. They do not copy, move, transcode, open 
 
 Collections and tags are organization metadata. Removing an item removes only its library record. The library checks the availability of known paths when it opens or regains focus. A missing original remains listed and becomes available again if its path returns. Use Locate file to point the same record at a new location and keep its organization and identity.
 
+The Files view keeps loaded thumbnails when you select items or switch between the grid and list. When a file becomes unavailable, its card shows the file-type icon and the missing state.
+
 FFprobe metadata is optional during import. Without a probe, codec and duration fields stay unknown. Verified download and tool outputs can supply actual probe results when indexing. Sources persist only their public HTTP/HTTPS origin, with credentials, path, signed query parameters and fragments removed. No cookies, tokens or credentials belong in this repository.
 
 ## Verification

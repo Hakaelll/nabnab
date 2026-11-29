@@ -1110,6 +1110,9 @@ try {
   await page.goto(base + "?thumbnail");
   await page.locator('button[data-page="library"]').click();
   const libraryClip = page.locator(".media-item").filter({hasText: "clip.mp4"});
+  const libraryThumbnail = libraryClip.locator(".media-poster img");
+  await libraryThumbnail.waitFor();
+  const loadedPoster = await libraryThumbnail.elementHandle();
   const removeClip = libraryClip.getByRole("button", {name: "Quitar clip.mp4 de la biblioteca"});
   const confirmation = page.getByRole("dialog", {name: "¿Quitar de la biblioteca?"});
   await removeClip.press("Enter");
@@ -1118,6 +1121,7 @@ try {
   await confirmation.waitFor({state: "hidden"});
   assert.equal(await removeClip.evaluate(button => button === document.activeElement), true);
   await libraryClip.getByRole("checkbox").press("Space");
+  assert.equal(await libraryThumbnail.evaluate((image, before) => image === before, loadedPoster), true);
   const removeSelection = page.locator(".selection-toolbar").getByRole("button", {name: "Quitar de la biblioteca…"});
   await removeSelection.click();
   await confirmation.getByText("clip.mp4", {exact: true}).waitFor();
@@ -1127,6 +1131,7 @@ try {
   assert.equal(await libraryClip.count(), 1);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").length), 0);
   await page.getByRole("button", {name: "Lista", exact: true}).click();
+  assert.equal(await libraryThumbnail.evaluate((image, before) => image === before, loadedPoster), true);
   await page.locator(".media-list").getByRole("button", {name: "Quitar clip.mp4 de la biblioteca"}).click();
   await confirmation.getByRole("button", {name: "Quitar de la biblioteca", exact: true}).click();
   await libraryClip.waitFor({state: "detached"});
