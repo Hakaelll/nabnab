@@ -8,7 +8,7 @@ El módulo usa aria2 como proceso local. No inicia un servidor RPC, no añade tr
 2. En el formulario BitTorrent, lee y acepta el aviso sobre peers y subida de piezas antes de activar el módulo.
 3. Abre un archivo `.torrent` local o pega un magnet v1. Abrir el archivo local solo lee metadatos. Obtener metadatos de un magnet conecta con peers y tiene un límite de dos minutos y una acción para detenerlo.
 4. Revisa el árbol de archivos, sus tamaños y el destino. La selección inicial está vacía. Selecciona archivos o carpetas y configura límites de subida y bajada. `0` significa sin límite.
-5. Añade la selección a Descargas. Pausa y reintenta desde la cola común. Los archivos parciales y los controles de aria2 permiten reanudar; aria2 verifica los hashes de las piezas.
+5. Añade la selección a Descargas. **Pausar** conserva los archivos parciales y los controles de aria2 para **Reanudar**. aria2 verifica los hashes de las piezas. **Cancelar** libera los temporales del trabajo.
 
 La política inicial utiliza `--seed-time=0`, que detiene el seeding después de completar la descarga. No elimina la subida de piezas mientras descarga. Las políticas opcionales permiten un tiempo de 1 a 1440 minutos o un ratio entre 0,1 y 20, con un límite adicional de 24 horas para el ratio. Cuando se especifican ratio y tiempo, aria2 termina cuando se cumple cualquiera de ellos. Estas opciones siguen el [manual oficial de aria2 1.37.0](https://aria2.github.io/manual/en/html/aria2c.html).
 
@@ -24,6 +24,4 @@ BitTorrent comunica la dirección IP a peers y trackers. El módulo no ofrece an
 
 ## Verificación
 
-Las pruebas de `torrents.rs` cubren lectura de manifiestos simples y multifichero, orden y tamaño, rechazo de rutas peligrosas, magnets v1, límites de selección, argumentos del motor y lectura de progreso y seeding. Se ejecutan con `cargo test --manifest-path src-tauri/Cargo.toml torrents::tests`.
-
-La transferencia en vivo requiere el componente aria2 y un torrent autorizado con peers disponibles. No se ha ejecutado una transferencia P2P durante esta implementación ni se ha activado el módulo en el equipo del usuario.
+La prueba de cola `paused_aria2_jobs_keep_the_checkpoint_until_cancelled` cubre la pausa, reapertura, reanudación y cancelación del trabajo. Una prueba del motor aria2 transfirió y verificó un archivo sintético de 6 MiB con un tracker y un peer locales. La transferencia en vivo requiere el componente aria2 y un torrent autorizado con peers disponibles.

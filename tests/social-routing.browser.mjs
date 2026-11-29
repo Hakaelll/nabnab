@@ -520,6 +520,25 @@ try {
   assert.equal(await retry.evaluate(button => button === document.activeElement), true);
   assert.equal(await row.getByText(/4 KB en el parcial/).count(), 0);
   await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {
+      ...fixture.state.jobs[0], title: "HTTP without checkpoint", state: "downloading", updatedAt: 5,
+      source: {kind: "advancedFile", url: "https://example.org/sample.zip"},
+      error: null, progress: {phase: "downloading", downloaded: 1024},
+    });
+  });
+  await row.getByText("HTTP without checkpoint", {exact: true}).waitFor();
+  assert.equal(await row.getByRole("button", {name: "Pausar", exact: true}).count(), 0);
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {
+      ...fixture.state.jobs[0], title: "HTTP with checkpoint", state: "downloading", updatedAt: 5,
+      source: {kind: "advancedFile", url: "https://example.org/sample.zip"},
+      error: null, progress: {phase: "downloading-resumable", downloaded: 2048},
+    });
+  });
+  await row.getByRole("button", {name: "Pausar", exact: true}).waitFor();
   await page.evaluate(async record => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
     await emit("job-update", {

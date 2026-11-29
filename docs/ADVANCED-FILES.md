@@ -14,12 +14,12 @@ Las solicitudes externas usan reqwest con TLS verificado, DNS público comprobad
 
 ## Reanudación y checksum
 
-Los controles `.aria2` y el estado propio del trabajo permanecen en su carpeta temporal al pausar, cancelar o fallar. Para reanudar se exige soporte de rangos y un ETag fuerte o un SHA-256 esperado de confianza. El estado guarda una huella de la URL, nombre seguro, tamaño, ETag y checksum esperado; no guarda la URL firmada. Si esos datos cambian, el parcial se conserva y el usuario prepara un trabajo nuevo para la nueva versión. Sin una identidad fiable de versión, no se mezclan parciales de distintas ejecuciones.
+**Pausar** aparece cuando aria2 ya ha guardado su control `.aria2` y el servidor admite rangos con un ETag fuerte o un SHA-256 esperado. La pausa conserva los datos y el control para **Reanudar**. **Cancelar** libera los temporales del trabajo. Si un fallo deja datos sin control ni checksum, el próximo intento empieza desde cero. El estado guarda una huella de la URL, nombre seguro, tamaño, ETag y checksum esperado. Si esos datos cambian, el parcial se conserva y el usuario puede preparar un trabajo nuevo para la nueva versión.
 
-El SHA-256 opcional debe contener exactamente 64 caracteres hexadecimales. Debe provenir de una fuente que el usuario considere fiable. Un hash calculado después de descargar no demuestra por sí mismo autenticidad. Si el esperado no coincide, el trabajo falla y no publica el archivo en la biblioteca. Los archivos y temporales no se borran automáticamente.
+El SHA-256 opcional debe contener exactamente 64 caracteres hexadecimales. Debe provenir de una fuente que el usuario considere fiable. Un hash calculado después de descargar no demuestra por sí mismo autenticidad. Si el esperado no coincide, el trabajo falla y conserva el temporal para revisión.
 
 El límite por archivo es 128 GiB y el de una ejecución es 24 horas. Un tamaño ausente se muestra como desconocido. El nombre procede de Content-Disposition o de la ruta final y se sanea para Windows, sin utilizar una shell. Los originales del usuario no se sobrescriben.
 
 ## Comprobación
 
-Las pruebas de `advanced_files.rs` cubren respuestas de rango, límites, argumentos del motor, nombres y checksums. Los fixtures de red enlazan solo en loopback y no requieren instalar aria2. Un recorrido con el motor real queda como prueba ignorada que un desarrollador puede ejecutar con un binario oficial verificado. No se ha instalado ni ejecutado aria2 durante la implementación de este módulo.
+La prueba de cola `paused_aria2_jobs_keep_the_checkpoint_until_cancelled` cubre la conservación del parcial al reabrir nabnab y la limpieza al cancelar. Una prueba local con el binario de aria2 verificó que una descarga HTTP detenida podía continuar en otro puerto del relay y recuperar exactamente el contenido original.

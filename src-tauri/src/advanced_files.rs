@@ -23,6 +23,7 @@ use tokio::{
 
 const MAX_BYTES: u64 = 128 * 1024 * 1024 * 1024;
 const STATE: &str = ".advanced-http.json";
+pub(crate) const RESUMABLE_PHASE: &str = "downloading-resumable";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -964,8 +965,13 @@ pub async fn execute(
         if has_output && !resumable {
             return Err("This server has no safe resume validator for the existing partial. Prepare a new job; the partial was kept.".into());
         }
+        if has_output && !has_control && checksum.is_none() {
+            // A parallel partial's length cannot identify which pieces have been written.
+            fs::remove_file(crate::library::authorized_path(&output)?)
+                .map_err(|_| "Could not reset the incomplete HTTP file without a checkpoint.")?;
+        }
     }
-    if has_output {
+    if owned_file(&output)? {
         crate::library::authorized_path(&output)?;
     }
     if has_control {
@@ -1004,7 +1010,16 @@ pub async fn execute(
     }
     let (stop, receiver) = watch::channel(false);
     let relay_task = tokio::spawn(relay(listener, remote.clone(), token, receiver));
-    let result = transfer(executable, args, cancel.clone(), request_id, emit.clone()).await;
+    let transfer_progress = {
+        let emit = emit.clone();
+        move |mut update: Progress| {
+            if resumable && owned_file(&control).unwrap_or(false) {
+                update.phase = RESUMABLE_PHASE.into();
+            }
+            emit(update);
+        }
+    };
+    let result = transfer(executable, args, cancel.clone(), request_id, transfer_progress).await;
     let _ = stop.send(true);
     let _ = relay_task.await;
     result?;

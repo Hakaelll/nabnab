@@ -342,6 +342,25 @@ impl Job {
         self.automation.is_none() && matches!(self.source, Source::Download { .. } | Source::PublicFile { .. })
     }
 
+    fn uses_aria2(&self) -> bool {
+        matches!(self.source, Source::Torrent { .. } | Source::AdvancedFile { .. })
+    }
+
+    fn can_pause_aria2(&self) -> bool {
+        self.state == JobState::Downloading
+            && (matches!(self.source, Source::Torrent { .. })
+                || matches!(self.source, Source::AdvancedFile { .. })
+                    && self.progress.as_ref().is_some_and(|p| p.phase == crate::advanced_files::RESUMABLE_PHASE))
+    }
+
+    fn preserve_paused_stage(&mut self, staging: &Path) -> bool {
+        if let Source::PersonalFile { selection } = &self.source {
+            self.progress = selection.paused_progress(staging, self.run_id);
+            return self.progress.is_some();
+        }
+        self.uses_aria2()
+    }
+
     fn has_direct_partial(&self) -> bool {
         self.can_have_direct_partial() && matches!(self.state, JobState::Error | JobState::Paused)
             && self.progress.as_ref().is_some_and(|progress| progress.phase == "direct-partial")
@@ -362,6 +381,9 @@ impl Job {
         if self.run_id > 0 && self.can_have_direct_partial() && matches!(self.state, JobState::Error | JobState::Paused) {
             self.progress = stage_path(self).ok().and_then(|(_, path)| owned_stage(self, &path).ok())
                 .and_then(|staging| direct_partial_progress(&staging, self.run_id));
+        }
+        if self.state == JobState::Cancelled && self.uses_aria2() {
+            let _ = discard_aria2_partial(self);
         }
         if self.run_id == 0 || (!matches!(self.state, JobState::Paused | JobState::Cancelled) && !self.interrupted_personal_copy()) {
             return;
@@ -1007,6 +1029,16 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
                     || job.interrupted_personal_copy() =>
             {
                 if !job.state.active() {
+                    if job.uses_aria2() {
+                        if state.runtime.active.lock().unwrap().contains_key(&job.id) {
+                            cleanup_error = Some("Wait for the download to finish stopping before cancelling it.".into());
+                            continue;
+                        }
+                        if let Err(error) = discard_aria2_partial(job) {
+                            cleanup_error = Some(error);
+                            continue;
+                        }
+                    }
                     if let Err(error) = discard_personal_partial(job) {
                         cleanup_error = Some(error);
                         continue;
@@ -1021,7 +1053,12 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
             }
             "pause" if job.state == JobState::Pending => job.state = JobState::Paused,
             "pause" if job.state.active()&&matches!(job.source,Source::Voice {..})=>{job.state=JobState::Paused;job.progress=None;job.next_retry_at=None;cancellations.push(job.id.clone());},
-            "pause" if job.state==JobState::Downloading&&matches!(job.source,Source::Torrent{..}|Source::AdvancedFile{..})=>{job.state=JobState::Paused;job.progress=None;job.next_retry_at=None;cancellations.push(job.id.clone());},
+            "pause" if job.can_pause_aria2() => {
+                job.state = JobState::Paused;
+                job.progress = None;
+                job.next_retry_at = None;
+                cancellations.push(job.id.clone());
+            }
             "pause" if job.state == JobState::Downloading && matches!(&job.source, Source::PersonalFile { selection } if selection.can_pause_copy()) => {
                 job.state = JobState::Paused;
                 job.progress = None;
@@ -1050,12 +1087,12 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
         repo.data.jobs = previous;
         return Err(error);
     }
-    drop(guard);
     for id in cancellations {
         if let Some(cancel) = state.runtime.active.lock().unwrap().get(&id) {
             let _ = cancel.send(true);
         }
     }
+    drop(guard);
     state.runtime.notify.notify_one();
     cleanup_error.map_or(Ok(()), Err)
 }
@@ -1311,6 +1348,21 @@ fn cleanup(job: &Job, staging: &Path) -> Result<(), String> {
     let owned = owned_stage(job, staging)?;
     fs::remove_dir_all(owned)
         .map_err(|e| format!("Could not remove the job's temporary files: {e}"))
+}
+
+fn discard_aria2_partial(job: &Job) -> Result<(), String> {
+    if job.run_id == 0 {
+        return Ok(());
+    }
+    let (_, path) = stage_path(job)?;
+    if fs::symlink_metadata(&path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(());
+    }
+    let staging = owned_stage(job, &path)?;
+    if !has_published_output(job, &staging)? {
+        cleanup(job, &staging)?;
+    }
+    Ok(())
 }
 pub(crate) fn file_hash(file: &Path, cancel: &watch::Receiver<bool>) -> Result<String, String> {
     hash_with(file, cancel, Sha256::new())
@@ -1989,9 +2041,8 @@ async fn execute(app: AppHandle, state: Arc<AppState>, job: Job, cancel: watch::
                 }
                 let current = &mut repo.data.jobs[index];
                 if current.state == JobState::Paused && result.is_err() {
-                    if let (Source::PersonalFile { selection }, Ok(staging)) = (&job.source, &staging) {
-                        current.progress = selection.paused_progress(staging, job.run_id);
-                        keep_paused_stage = current.progress.is_some();
+                    if let Ok(staging) = &staging {
+                        keep_paused_stage = current.preserve_paused_stage(staging);
                     }
                 } else if current.state == JobState::Cancelled || !result.as_ref().is_err_and(|error|
                     crate::personal_servers::interrupted(error)) {
@@ -2953,6 +3004,81 @@ mod tests {
         assert!(reopened.data.jobs[0].interrupted_personal_copy());
         assert!(reopened.data.jobs[0].progress.is_none());
         drop(reopened);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn paused_aria2_jobs_keep_the_checkpoint_until_cancelled() {
+        let (root, mut repo) = fixture();
+        let destination = root.join("media");
+        let sources = [
+            Source::AdvancedFile {
+                url: "https://example.org/sample.zip".into(),
+                url_ref: None,
+                connections: 4,
+                checksum: None,
+            },
+            Source::Torrent {
+                reference: "fixture".into(),
+                manifest_id: "fixture".into(),
+                index: 1,
+                options: crate::torrents::TorrentOptions {
+                    selected: vec![1],
+                    download_limit_kib: 0,
+                    upload_limit_kib: 0,
+                    seeding: Default::default(),
+                },
+            },
+        ];
+        let state = AppState::default();
+        let mut stages = Vec::new();
+        for source in sources {
+            let mut job = Job::new(source, "sample.zip".into(), destination.clone(), "pause-aria2".into(), None);
+            job.protect_source(&root).unwrap();
+            job.run_id = 1;
+            job.state = JobState::Downloading;
+            let staging = stage(&job).unwrap();
+            fs::write(staging.join("sample.zip"), b"partial").unwrap();
+            fs::write(staging.join("sample.zip.aria2"), b"checkpoint").unwrap();
+            stages.push((job.id.clone(), staging));
+            repo.data.jobs.push(job);
+        }
+        *state.repository.lock().unwrap() = Some(repo);
+        let (http, _) = &stages[0];
+        action(&state, std::slice::from_ref(http), "pause").unwrap();
+        {
+            let mut guard = state.repository.lock().unwrap();
+            let job = &mut guard.as_mut().unwrap().data.jobs[0];
+            assert_eq!(job.state, JobState::Downloading);
+            job.progress = Some(Progress {
+                request_id: job.run_id, phase: crate::advanced_files::RESUMABLE_PHASE.into(),
+                percent: None, speed: None, downloaded: None, total: None,
+            });
+        }
+        for (id, staging) in &stages {
+            let (sender, cancel) = watch::channel(false);
+            state.runtime.active.lock().unwrap().insert(id.clone(), sender);
+            action(&state, std::slice::from_ref(id), "pause").unwrap();
+            assert!(*cancel.borrow());
+            {
+                let mut guard = state.repository.lock().unwrap();
+                let job = guard.as_mut().unwrap().data.jobs.iter_mut().find(|job| job.id == *id).unwrap();
+                assert_eq!(job.state, JobState::Paused);
+                assert!(job.preserve_paused_stage(staging));
+            }
+            assert!(action(&state, std::slice::from_ref(id), "cancel").is_err());
+            state.runtime.active.lock().unwrap().remove(id);
+        }
+        drop(state.repository.lock().unwrap().take());
+        *state.repository.lock().unwrap() = Some(Repository::open(&root, &destination).unwrap());
+        for (id, staging) in stages {
+            assert_eq!(fs::read(staging.join("sample.zip")).unwrap(), b"partial");
+            action(&state, std::slice::from_ref(&id), "retry").unwrap();
+            assert_eq!(fs::read(staging.join("sample.zip.aria2")).unwrap(), b"checkpoint");
+            action(&state, &[id], "cancel").unwrap();
+            assert!(!staging.exists());
+        }
+        drop(state);
         fs::remove_dir_all(root).unwrap();
     }
 
