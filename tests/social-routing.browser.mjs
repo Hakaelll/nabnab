@@ -477,7 +477,21 @@ try {
   await page.evaluate(async record => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
     await emit("job-update", {
-      ...fixture.state.jobs[0], title: "Changed dataset", provider: "Zenodo", updatedAt: 5,
+      ...fixture.state.jobs[0], title: "Large dataset", provider: "Zenodo", updatedAt: 5,
+      source: {kind: "publicFile", selection: {sourceUrl: record, assetId: "large", filename: "large.csv"}},
+      state: "error", error: {code: "disk_full", technical: "8000 bytes needed, 2000 bytes available."},
+    });
+  }, record);
+  await row.getByText(/Falta espacio en la carpeta de descargas/).waitFor();
+  assert.equal(await row.getByRole("button", {name: "Reintentar", exact: true}).isEnabled(), true);
+  await row.locator('[data-action="inspect-job"]').press("Enter");
+  await jobDetails.getByText("Diagnóstico técnico", {exact: true}).press("Enter");
+  await jobDetails.getByText("8000 bytes needed, 2000 bytes available.", {exact: true}).waitFor();
+  await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+  await page.evaluate(async record => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {
+      ...fixture.state.jobs[0], title: "Changed dataset", provider: "Zenodo", updatedAt: 6,
       source: { kind: "publicFile", selection: { sourceUrl: record, assetId: "large", filename: "large.csv" } },
       state: "error", error: { code: "public_file_changed", retryable: false },
     });

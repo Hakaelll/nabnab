@@ -70,6 +70,8 @@ impl Failure {
             ("public_file_changed", crate::file_sources::SELECTION_CHANGED, false)
         } else if raw == crate::direct::PUBLISHED_SIZE_MISMATCH {
             ("published_size_mismatch", crate::direct::PUBLISHED_SIZE_MISMATCH, false)
+        } else if raw.starts_with(crate::direct::INSUFFICIENT_TRANSFER_SPACE) {
+            ("disk_full", "There is not enough free space in the download folder. Free up space and retry.", false)
         } else if raw.starts_with("DUB_TIMING ") {
             ("dubbing_timing", "Some translated cues do not fit. Shorten the indicated cues and generate the voice again.", false)
         } else if raw == "DUB_NO_ORIGINAL" {

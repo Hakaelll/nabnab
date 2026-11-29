@@ -21,6 +21,7 @@ const COMPLETED: &str = ".direct-source.completed.json";
 const PREFIX_LIMIT: usize = 4096;
 pub(crate) const PUBLISHED_SIZE_MISMATCH: &str =
     "The downloaded file does not match its published size. It was not added to the library.";
+pub(crate) const INSUFFICIENT_TRANSFER_SPACE: &str = "The download folder has insufficient free space.";
 
 struct TransferRate {
     bytes: u64,
@@ -51,7 +52,7 @@ enum Network {
     Pixiv,
     Skillshare,
     #[cfg(test)]
-    Fixture(SocketAddr),
+    Fixture { address: SocketAddr, free_bytes: Option<u64> },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -81,7 +82,7 @@ fn parsed_url(input: &str, network: Network) -> Result<url::Url, String> {
     }
     if matches!(network, Network::Skillshare) { return crate::courses::resources::parse(input).map(|resource| resource.url); }
     #[cfg(test)]
-    if let Network::Fixture(address) = network {
+    if let Network::Fixture { address, .. } = network {
         let parsed = url::Url::parse(input).map_err(|_| "Invalid fixture URL.")?;
         if parsed.scheme() == "http"
             && parsed.host_str() == Some("fixture.invalid")
@@ -127,7 +128,7 @@ async fn cancellation(mut cancel: watch::Receiver<bool>) {
 
 async fn addresses(url: &url::Url, network: Network) -> Result<Vec<SocketAddr>, String> {
     #[cfg(test)]
-    if let Network::Fixture(address) = network {
+    if let Network::Fixture { address, .. } = network {
         if url.host_str() == Some("fixture.invalid") {
             return Ok(vec![address]);
         }
@@ -753,7 +754,7 @@ pub(crate) async fn download_fixture(
         cancel,
         run_id,
         emit,
-        Network::Fixture(address),
+        Network::Fixture { address, free_bytes: None },
     )
     .await
 }
@@ -801,6 +802,33 @@ pub async fn download_skillshare_resource(
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<PathBuf, String> {
     download_named_with_network(url, staging, Some(filename), None, cancel, run_id, emit, Network::Skillshare).await
+}
+
+fn available_transfer_space(staging: &Path, network: Network) -> Option<u64> {
+    #[cfg(test)]
+    if let Network::Fixture { free_bytes: Some(bytes), .. } = network {
+        return Some(bytes);
+    }
+    let _ = network;
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+        let mut directory: Vec<u16> = staging.as_os_str().encode_wide().collect();
+        if directory.last() != Some(&(b'\\' as u16)) && directory.last() != Some(&(b'/' as u16)) {
+            directory.push(b'\\' as u16);
+        }
+        directory.push(0);
+        let mut free = 0;
+        let ok = unsafe { GetDiskFreeSpaceExW(directory.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+        (ok != 0).then_some(free)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = staging;
+        None
+    }
 }
 
 async fn download_named_with_network(
@@ -905,6 +933,11 @@ async fn download_named_with_network(
     if total.is_some_and(|length| length > max_bytes) { return Err("The selected file exceeds its download size limit.".into()); }
     if offset > 0 && !same_resource {
         return Err("The resumed resource changed its URL. The partial was preserved.".into());
+    }
+    if let Some(remaining) = total.and_then(|total| total.checked_sub(offset)).filter(|remaining| *remaining > 0) {
+        if let Some(free) = available_transfer_space(staging, network).filter(|free| *free < remaining) {
+            return Err(format!("{INSUFFICIENT_TRANSFER_SPACE} {remaining} bytes needed, {free} bytes available."));
+        }
     }
     // Strong validators belong to one resource URI, not a different redirect target.
     let mut prefix = Vec::new();
@@ -1118,7 +1151,7 @@ mod tests {
                     "http://fixture.invalid:{}/private-token/media.mp4?signature=secret",
                     address.port()
                 ),
-                network: Network::Fixture(address),
+                network: Network::Fixture { address, free_bytes: None },
                 requests,
                 server,
             }
@@ -1187,6 +1220,46 @@ mod tests {
             assert_eq!(fixture.finish().len(), 1);
             cleanup(&path);
         }
+    }
+
+    #[tokio::test]
+    async fn a_direct_transfer_checks_remaining_space_before_touching_the_partial() {
+        let headers = [
+            ("Content-Type", "text/csv"),
+            ("Content-Length", "3"),
+            ("Content-Range", "bytes 3-5/6"),
+            ("ETag", "\"stable\""),
+        ];
+        let fixture = Fixture::start(vec![
+            reply("206 Partial Content", &headers, b"def"),
+            reply("206 Partial Content", &headers, b"def"),
+        ]);
+        let Network::Fixture { address, .. } = fixture.network else { unreachable!() };
+        let path = stage();
+        #[cfg(windows)]
+        assert!(available_transfer_space(&path, fixture.network).is_some());
+        let hash = url_hash(&format!("{}\ndataset.csv", fixture.url));
+        fs::write(path.join(PART), b"abc").unwrap();
+        save_resume(&path, &hash, Some("\"stable\"")).unwrap();
+        let original_resume = fs::read(path.join(RESUME)).unwrap();
+        let (_sender, cancel) = watch::channel(false);
+        let download = |free_bytes| download_named_with_network(
+            &fixture.url, &path, Some("dataset.csv"), Some(6), cancel.clone(),
+            1, |_| {}, Network::Fixture { address, free_bytes: Some(free_bytes) },
+        );
+        let error = download(2).await.unwrap_err();
+        let failure = crate::failure::Failure::classify(&error, "download");
+        assert_eq!(failure.code, "disk_full");
+        assert!(failure.technical.contains("3 bytes needed, 2 bytes available"));
+        assert_eq!(fs::read(path.join(PART)).unwrap(), b"abc");
+        assert_eq!(fs::read(path.join(RESUME)).unwrap(), original_resume);
+        assert!(!path.join("dataset.csv").exists());
+        let output = download(3).await.unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"abcdef");
+        let requests = fixture.finish();
+        assert_eq!(requests.len(), 2);
+        assert!(requests.iter().all(|request| request.to_ascii_lowercase().contains("range: bytes=3-")));
+        cleanup(&path);
     }
 
     #[tokio::test]
