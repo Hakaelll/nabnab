@@ -499,6 +499,20 @@ try {
     assert.equal(await conversionBar.count(), 1);
   }
   await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+  for (const percent of [60, null]) {
+    await page.evaluate(async percent => {
+      const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+      await emit("job-update", {...fixture.state.jobs[0], updatedAt: 2, state: "processing",
+        progress: {phase: "processing", percent}});
+    }, percent);
+    await row.getByText("Procesando", {exact: true}).waitFor();
+    const processingBar = row.getByRole("progressbar", {name: /Procesamiento/});
+    if (percent === null) await processingBar.waitFor({state: "detached"});
+    else {
+      assert.equal(await processingBar.getAttribute("aria-valuenow"), "60.0");
+      assert.match(await row.locator(".job-metrics strong").innerText(), /^60\.0%$/);
+    }
+  }
 
   await page.locator("#job-search").fill("");
   for (const downloaded of [4096, null]) {

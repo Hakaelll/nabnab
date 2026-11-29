@@ -149,8 +149,14 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
     ${jobs.length ? `<ul class="job-list" aria-label="${t("Cola de trabajos", "Job queue")}">${ordered.slice(0,200).map((job,index) => {
       const transferring = job.state === "downloading";
       const converting = job.state === "processing" && job.progress?.phase === "converting";
-      const showProgress = transferring || converting;
-      const percent = showProgress ? job.progress?.percent ?? null : null;
+      const reportedPercent = job.progress?.percent;
+      const measuredPercent = typeof reportedPercent === "number" && reportedPercent >= 0 && reportedPercent <= 100
+        ? reportedPercent : null;
+      const measuredProcessing = job.state === "processing" && job.progress?.phase === "processing" && measuredPercent !== null;
+      const showProgress = transferring || converting || measuredProcessing;
+      const percent = showProgress ? measuredPercent : null;
+      const progressPrefix = converting ? t("Conversión · ", "Conversion · ")
+        : measuredProcessing ? t("Procesamiento · ", "Processing · ") : "";
       const selected = view.detailId === job.id;
       const size = job.state === "completed" || interruptedCopy(job) ? null : job.progress?.total;
       const received = job.progress?.downloaded;
@@ -182,7 +188,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
         <button class="row-content" data-action="inspect-job" data-id="${h(job.id)}" aria-pressed="${selected}"><strong>${h(job.title)}</strong><span>${h(originLabel)}${job.priority&&job.priority!=='normal'?` · ${priorityLabel(job.priority,t)}`:''}${job.schedule&&job.schedule.kind!=='immediate'?` · ${h(scheduleLabel(job.schedule,t))}`:''}${job.options?.values.subtitleMode==='only'?` · ${t('Solo subtítulos','Subtitles only')}`:''}</span>${job.error?`<small class="row-error">${h(jobErrorLabel(job,t))}</small>`:""}</button>
         <div class="job-state"><span class="state-label state-${job.state}">${job.state === "completed" ? icon("check") : job.state === "error" ? icon("error") : ""}${activityLabel(job,t)}</span></div>
         <div class="job-metrics">${job.source.kind==='live'&&job.progress?.phase.startsWith('recording:')?`<strong>${durationLabel(Number(job.progress.phase.slice(10)))}</strong><small>${bytesLabel(job.progress.downloaded??0)}</small>`:""}${percent !== null ? `<strong>${percent.toFixed(1)}%</strong>` : ""}<small>${metric}</small></div><div class="row-actions">${job.state==="completed"&&job.outputs.some(file=>playablePaths.has(file))?action("play-job",t("Reproducir","Play"),"play","icon-button",`data-id="${h(job.id)}" title="${t("Reproducir","Play")}"`):""}${jobActions(job,t)}</div>
-        ${showProgress ? `<div class="progress-rail ${percent === null ? "indeterminate" : ""}" role="progressbar" aria-label="${h(converting ? t("Conversión · ", "Conversion · ") + job.title : job.title)}" aria-valuemin="0" aria-valuemax="100" ${percent !== null ? `aria-valuenow="${percent.toFixed(1)}"` : ""}><span style="width:${percent ?? 35}%"></span></div>` : ""}</li>`;
+        ${showProgress ? `<div class="progress-rail ${percent === null ? "indeterminate" : ""}" role="progressbar" aria-label="${h(progressPrefix + job.title)}" aria-valuemin="0" aria-valuemax="100" ${percent !== null ? `aria-valuenow="${percent.toFixed(1)}"` : ""}><span style="width:${percent ?? 35}%"></span></div>` : ""}</li>`;
     }).join("")}</ul>${jobs.length>200 ? `<p class="field-note">${t("Se muestran los 200 trabajos más recientes. Usa la búsqueda para acotar.", "Showing the 200 most recent jobs. Use search to narrow the list.")}</p>` : ""}` : `<div class="empty-state">${icon(view.filter === "error" ? "check" : "downloads")}<h2>${view.query ? t("No hay coincidencias", "No matches") : view.filter === "error" ? t("Sin errores en esta vista", "No errors in this view") : t("Tu cola está despejada", "Your queue is clear")}</h2><p>${view.query ? t("Prueba con otro título u origen.", "Try another title or source.") : t("Pega un enlace en Inicio o envía un archivo desde Herramientas.", "Paste a link in Home or send a file from Tools.")}</p></div>`}`;
 }
 
