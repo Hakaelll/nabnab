@@ -19,6 +19,8 @@ An animated WebP preview opens on the first frame. Select **Play animation** to 
 
 Choose the destination and select **Queue export**. Changes to the source or options require a fresh preview. The job uses the normal processing limit and publishes a new file linked to the original in Library.
 
+Leaving Stickers cancels any preview in progress and frees the preview from memory. Generate a fresh preview when you return. Exports already in Downloads continue.
+
 - In Telegram, open **@Stickers**, choose a compatible pack, and attach the WebP or WebM file. [Telegram import formats](https://core.telegram.org/import-stickers)
 - For WhatsApp, import the WebP into a compatible pack app, then add the pack from the phone. A pack contains 3–30 stickers and uses a single sticker type. [WhatsApp pack requirements](https://github.com/WhatsApp/stickers/blob/main/Android/README.md#sticker-art-and-app-requirements)
 

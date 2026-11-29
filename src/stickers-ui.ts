@@ -68,6 +68,7 @@ export function createStickerTool(hooks: Hooks) {
   let libraryId = "", query = "", sourceOpen = false;
   let profile: Profile = "telegramImage", crop = false, horizontal = 50, vertical = 50, outline = 4;
   let start = "0", duration = "1.5", busy = false, requestId = 0, error = "", playAnimation = false;
+  let lastRequestId = 0;
   let preview: Omit<Preview, "data"> | null = null;
   let previewUrl = "", posterUrl = "";
   let surface: Surface = "grid";
@@ -91,6 +92,17 @@ export function createStickerTool(hooks: Hooks) {
     playAnimation = false;
   }
 
+  function leave() {
+    if (requestId) {
+      const cancelled = requestId;
+      requestId = 0;
+      busy = false;
+      void hooks.command("cancel_file_source_inspection", { requestId: cancelled }).catch(() => {});
+    }
+    invalidate();
+    error = "";
+  }
+
   function selectInput(id: string) {
     if (busy || !items().some(item => item.id === id)) return false;
     libraryId = id;
@@ -110,14 +122,15 @@ export function createStickerTool(hooks: Hooks) {
     };
   }
 
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, previewRequest = 0) {
     if (busy) return;
     busy = true;
+    requestId = previewRequest;
     error = "";
     hooks.render();
     try { await task(); }
-    catch (cause) { if (!isCancelled(cause)) error = (cause instanceof Error ? cause.message : String(cause)).slice(0, 500); }
-    finally { busy = false; requestId = 0; hooks.render(); }
+    catch (cause) { if (requestId === previewRequest && !isCancelled(cause)) error = (cause instanceof Error ? cause.message : String(cause)).slice(0, 500); }
+    finally { if (requestId === previewRequest) { busy = false; requestId = 0; hooks.render(); } }
   }
 
   function chooseInput() {
@@ -229,24 +242,28 @@ export function createStickerTool(hooks: Hooks) {
         return true;
       case "sticker-preview": {
         const form = document.getElementById("sticker-form");
-        if (!selected() || !(form instanceof HTMLFormElement) || !form.reportValidity()) return true;
+        if (busy || !selected() || !(form instanceof HTMLFormElement) || !form.reportValidity()) return true;
+        const id = lastRequestId = Math.max(Date.now() * 1000 + 703, lastRequestId + 1);
+        invalidate();
         await run(async () => {
-          invalidate();
-          requestId = Date.now() * 1000 + 703;
-          hooks.render();
-          const { data, ...details } = await hooks.command<Preview>("sticker_preview", { libraryId, options: options(), requestId });
+          const { data, ...details } = await hooks.command<Preview>("sticker_preview", { libraryId, options: options(), requestId: id });
+          if (requestId !== id) return;
+          const poster = details.mime === "image/webp" && details.durationMs !== null ? await firstFrame(data).catch(() => "") : "";
+          if (requestId !== id) return;
           previewUrl = details.mime === "video/webm"
             ? URL.createObjectURL(new Blob([new Uint8Array(data)], { type: details.mime }))
             : webpUrl(data);
-          if (details.mime === "image/webp" && details.durationMs !== null) {
-            posterUrl = await firstFrame(data).catch(() => "");
-          }
+          posterUrl = poster;
           preview = details;
-        });
+        }, id);
         return true;
       }
       case "sticker-cancel":
-        if (requestId) await hooks.command("cancel_file_source_inspection", { requestId });
+        if (requestId) {
+          leave();
+          hooks.render();
+          document.querySelector<HTMLElement>('[data-action="sticker-preview"]')?.focus({ preventScroll: true });
+        }
         return true;
       case "sticker-play":
         playAnimation = !playAnimation;
@@ -307,5 +324,5 @@ export function createStickerTool(hooks: Hooks) {
     }
     return true;
   }
-  return { render, click, input, submit, selectInput };
+  return { render, click, input, submit, selectInput, leave };
 }

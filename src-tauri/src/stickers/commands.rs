@@ -57,11 +57,12 @@ pub async fn sticker_preview(
                 "The selected file changed while generating the sticker. Preview it again.".into(),
             );
         }
-        if *cancel.borrow() {
+        let data = fs::read(&artifact.path).map_err(|error| error.to_string())?;
+        let mut approval = state.sticker_preview.0.lock().unwrap();
+        if *cancel.borrow() || approval.as_ref().is_some_and(|item| item.request_id > request_id) {
             return Err(crate::engine::CANCELLED.into());
         }
-        let data = fs::read(&artifact.path).map_err(|error| error.to_string())?;
-        *state.sticker_preview.0.lock().unwrap() = Some(Approval {
+        *approval = Some(Approval {
             request_id,
             expires: queue::now() + 600_000,
             selection: Selection {

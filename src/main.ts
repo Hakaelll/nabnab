@@ -459,6 +459,7 @@ function renderDownloads(container: HTMLElement): void {
 
 function renderCurrent(): void {
   const showingDubbing=page==='tools'&&localToolModule==='dubbing'&&!showToolCatalog;
+  if(page!=='tools'||localToolModule!=='stickers'||showToolCatalog)stickerTool.leave();
   if(!showingDubbing)translationTool.leave();
   const directoryScroll=document.querySelector<HTMLElement>('.tool-directory')?.scrollTop??0;
   preserveFocus(()=>{

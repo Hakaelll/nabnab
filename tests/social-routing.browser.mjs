@@ -48,6 +48,14 @@ const fixture = `
         queue: {tracks: ["volume-track"], order: [0], cursor: 0}}));
     }
   }
+  if (location.search === "?stickers") {
+    fixture.stickerPreviews = [];
+    const image = {kind: "image", width: 320, height: 240, size: 2048, collections: []};
+    state.library.push({...image, id: "photo", path: "C:/Downloads/photo.png", name: "photo.png"},
+      {...image, id: "cutout", path: "C:/Downloads/cutout.png", name: "cutout.png", parentId: "photo"});
+    state.jobs.push({id: "cutout-job", title: "Cutout", state: "completed", outputs: ["C:/Downloads/cutout.png"],
+      source: {kind: "background", selection: {libraryId: "photo", options: {format: "png", fill: {kind: "transparent"}}}}});
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -86,6 +94,8 @@ const fixture = `
     }
     if (cmd === "personal_server_copy") return [];
     if (cmd === "translation_drafts") return fixture.translation ? [fixture.translation.id] : [];
+    if (cmd === "sticker_preview") return new Promise(resolve => fixture.stickerPreviews.push({resolve, args}));
+    if (cmd === "queue_sticker") return [];
     if (cmd === "translation_read") return fixture.translation;
     if (cmd === "translation_edit") {
       for (const {index, text} of args.edits) fixture.translation.translated[index] = text;
@@ -184,7 +194,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -581,6 +591,41 @@ try {
   assert.equal(await page.locator(".stage-feedback").innerText(), "0%");
   await stageMute.press("ArrowUp");
   assert.equal(await page.locator(".stage-feedback").innerText(), "5%");
+
+  await page.goto(base + "?stickers");
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="image"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="stickers"]').click();
+  await page.getByRole("button", {name: "Elegir archivo", exact: true}).click();
+  await page.getByRole("radio", {name: "photo.png"}).click();
+  await page.locator(".sticker-source").getByText("photo.png", {exact: true}).waitFor();
+  const stickerPreview = page.getByRole("button", {name: "Generar muestra", exact: true});
+  await stickerPreview.click();
+  await page.waitForFunction(() => fixture.stickerPreviews.length === 1);
+  await page.locator("#local-tool-background").click();
+  await page.getByRole("button", {name: "Crear sticker · cutout.png"}).click();
+  await stickerPreview.click();
+  await page.waitForFunction(() => fixture.stickerPreviews.length === 2);
+  const finishStickerPreview = index => page.evaluate(index => {
+    const {resolve, args} = fixture.stickerPreviews[index];
+    const canvas = document.createElement("canvas");
+    const data = Array.from(atob(canvas.toDataURL("image/webp").split(",")[1]), char => char.charCodeAt(0));
+    resolve({data, previewId: args.requestId, width: 512, height: 512, durationMs: null, bytes: data.length,
+      limit: 512000, mime: "image/webp"});
+  }, index);
+  await finishStickerPreview(0);
+  const stickerExport = page.getByRole("button", {name: "Exportar en la cola", exact: true});
+  assert.equal(await stickerExport.isDisabled(), true);
+  await finishStickerPreview(1);
+  await stickerExport.click();
+  const stickerCalls = await page.evaluate(() => fixture.calls.filter(call =>
+    ["sticker_preview", "cancel_file_source_inspection", "queue_sticker"].includes(call.cmd)));
+  const [oldPreview, cancellation, newPreview, exportCall] = stickerCalls;
+  assert.equal(stickerCalls.length, 4);
+  assert.equal(cancellation.cmd, "cancel_file_source_inspection");
+  assert.equal(cancellation.args.requestId, oldPreview.args.requestId);
+  assert.equal(exportCall.args.libraryId, "cutout");
+  assert.equal(exportCall.args.previewId, newPreview.args.requestId);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");
