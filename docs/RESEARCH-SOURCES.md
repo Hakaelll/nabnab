@@ -73,7 +73,7 @@ Con `NABNAB_RESEARCH_ZENODO_ONLY=1`, la prueba nativa descarga solo ese CSV. Al 
 
 La prueba por idioma consultó dos páginas reales en español. La primera mostró 23 ediciones distintas y la segunda avanzó aunque sus capítulos pertenecían a una edición ya visible. Se abrieron los capítulos de *La desheredada*, se volvió a la misma fila y se guardó la revisión manual con 23 ediciones y cero trabajos de descarga. [La desheredada en LibriVox](https://librivox.org/la-desheredada-by-benito-perez-galdos/)
 
-Para repetir la prueba nativa, inicia Vite en el puerto 1420 y ejecuta `node tests/native-research.browser.mjs` con Playwright y el ejecutable de depuración de Windows disponibles. Los archivos y el perfil de prueba quedan en `artifacts/native-research`.
+Para repetir la prueba nativa, inicia Vite en el puerto 1420 y ejecuta `node tests/native-research.browser.mjs` con Playwright y el ejecutable de depuración de Windows disponibles. Los archivos y resultados quedan en `artifacts/native-research`. Al finalizar, se elimina el perfil temporal de WebView2.
 
 Con `NABNAB_RESEARCH_LANGUAGE_ONLY=1` la prueba se limita a consultar el catálogo de LibriVox, abrir una edición y guardar un seguimiento manual con un límite de 25 posiciones.
 

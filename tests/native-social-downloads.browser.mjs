@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { removeWebviewProfile } from "./native-webview-profile.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const directory = path.join(root, "artifacts/social-downloads");
@@ -103,5 +105,10 @@ try {
     await rpc("job_action", {ids: created, action: "cancel"}).catch(() => {});
   }
   await browser?.close().catch(() => {});
-  if (child?.exitCode === null) child.kill();
+  if (child?.exitCode === null && child.signalCode === null) {
+    const exited = once(child, "exit");
+    child.kill();
+    await exited;
+  }
+  await removeWebviewProfile(profile);
 }

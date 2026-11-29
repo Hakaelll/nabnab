@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { removeWebviewProfile } from "./native-webview-profile.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const base = path.resolve(process.env.NABNAB_PLAYBACK_ARTIFACTS || path.join(root, "artifacts/playback"));
@@ -2007,13 +2008,5 @@ try {
   throw error;
 } finally {
   await shutdown();
-  try {
-    assert.equal(path.relative(webviewProfile, await realpath(webviewProfile)), "", "Refusing to remove a redirected WebView2 profile.");
-    await rm(webviewProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error(`Could not clean up the WebView2 test profile at ${webviewProfile}:`, error);
-      process.exitCode = 1;
-    }
-  }
+  await removeWebviewProfile(data);
 }

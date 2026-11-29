@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { removeWebviewProfile } from "./native-webview-profile.mjs";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(import.meta.dirname, "..");
@@ -476,4 +477,5 @@ try {
     if (child.exitCode === null) { child.kill(); await exited; }
   }
   await browser?.close().catch(() => {});
+  await removeWebviewProfile(data);
 }
