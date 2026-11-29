@@ -4,6 +4,8 @@ La vista Cursos permite importar una carpeta y organiza sus archivos por subcarp
 
 **Mis cursos** reúne los cursos guardados encima del formulario de conexión. Busca por título o plataforma y consulta cuántas lecciones has marcado como aprendidas. Los adjuntos de unidad quedan fuera de ese cálculo. Al volver desde una lección, se conservan la búsqueda y el foco del curso.
 
+Desde cualquier sección, pulsa **Ctrl + K** y escribe el título de un curso guardado o el nombre de su plataforma. El resultado muestra el proveedor y abre la vista de estudio. Si ese curso ya estaba abierto, conserva la lección y el borrador de la nota.
+
 ![Cursos guardados y progreso de cada curso con datos de prueba](course-library.png)
 
 Dentro de un curso, busca por unidad, título de lección o nombre del adjunto. La búsqueda admite texto con o sin tildes y agrupa las coincidencias por unidad, incluidas las que estaban cerradas. Pulsa **Intro** sobre un resultado para abrirlo. Al borrar el texto se recupera la expansión anterior y queda abierta la unidad de la lección elegida.

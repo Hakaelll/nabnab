@@ -32,7 +32,7 @@ import {createLiveController} from "./live-ui";
 import {createTelegramController} from "./telegram-ui";
 import {createDocuments,documentToolsPanel} from "./documents-ui";
 import {createGalleryExports} from "./gallery-exports-ui";
-import {browserCourseProvider, createCoursesController} from "./courses-ui";
+import {browserCourseProvider, createCoursesController, savedCourseProvider} from "./courses-ui";
 import {createTranscriptionManager} from "./transcription-ui";
 import {createTorrentsController} from "./torrents-ui";
 import {createPlatformsController} from "./platforms-ui";
@@ -283,6 +283,14 @@ const palette=createPalette({snapshot:()=>snapshot,t,showError,search:desktop?as
     if (!query) return sections;
     const kind = t("Herramienta", "Tool");
     return [...sections,
+      ...(snapshot.courses ?? []).map(course => ({ id: `course:${course.id}`, label: course.title, glyph: "library" as const,
+        kind: t("Curso", "Course"), context: savedCourseProvider(course.provider, t), run: () => {
+          const opened = courses.openSaved(course.id, snapshot.courses ?? [], () => {
+            platformModule = "courses";
+            navigate("platforms");
+          });
+          if (!opened) notify(t("El curso no está disponible en este momento.", "The course is currently unavailable."));
+        } })),
       ...toolDestinations(t).map(({ id, label, group, glyph }) => ({ id: `tool:${id}`, label, glyph, kind, context: group,
         run: () => openToolDestination(() => openMediaTool(id)) })),
       ...localToolGroups().flatMap(({ title, items }) => items.map(([id, label, glyph]) => ({

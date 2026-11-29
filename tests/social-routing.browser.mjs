@@ -92,6 +92,7 @@ const fixture = `
       {...course("course-b", "Edición de sonido", [lesson("first", "Other course lesson")]),
         provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
     ];
+    state.courses = fixture.courses;
   }
   if (location.search === "?followed") {
     const items = Array.from({length: 101}, (_, index) => ({contentId: "catalog-item-" + index,
@@ -185,7 +186,7 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
-    if (cmd === "library_search" && location.search === "?palette-ranking") return [];
+    if (cmd === "library_search" && ["?palette-ranking", "?course-notes"].includes(location.search)) return [];
     if (cmd === "remove_library") {
       state.library = state.library.filter(item => item.id !== args.id);
       return state;
@@ -934,8 +935,7 @@ try {
   await sharedTranslation.waitFor({state: "hidden"});
 
   await page.goto(base + "?course-notes");
-  await page.locator('button[data-page="platforms"]').click();
-  await page.locator('[data-action="open-courses"]:not([data-id])').click();
+  await page.locator("#url").waitFor();
   const openCourse = id => page.locator(`[data-action="course-open"][data-id="${id}"]`).click();
   const selectLesson = id => page.locator(`[data-action="course-lesson"][data-id="${id}"]`).click();
   const backToCourses = page.locator('[data-action="course-back"]');
@@ -943,6 +943,20 @@ try {
   const noteTime = page.locator("#course-note-time");
   const courseList = page.getByRole("region", {name: "Mis cursos"});
   const courseSearch = courseList.getByRole("searchbox", {name: "Buscar mis cursos"});
+  const searchCourse = async (terms, name, provider) => {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("dialog", {name: "Buscar en nabnab"});
+    const input = search.getByRole("combobox");
+    await input.fill(terms);
+    await search.getByRole("option", {name: `${name} ${provider} Curso`, exact: true}).waitFor();
+    await input.press("Enter");
+    const heading = page.getByRole("heading", {name, exact: true});
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(node => document.activeElement === node), true);
+  };
+  await searchCourse("algebra campo", "Álgebra de campo", "Carpeta local");
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "list_courses").length), 0);
+  await backToCourses.click();
   await courseList.locator('[data-id="course-a"]').waitFor();
   assert.ok(await courseList.locator('[data-id="course-a"]').evaluate(row => {
     const title = row.querySelector(".media-info").getBoundingClientRect();
@@ -962,11 +976,13 @@ try {
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "");
   await noteText.fill("Second draft");
+  await searchCourse("algebra campo", "Álgebra de campo", "Carpeta local");
+  assert.equal(await noteText.inputValue(), "Second draft");
   await backToCourses.click();
   assert.equal(await courseSearch.inputValue(), "algebra local");
   assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "course-a");
   await courseSearch.fill("");
-  await openCourse("course-b");
+  await searchCourse("sonido skillshare", "Edición de sonido", "Skillshare");
   assert.equal(await noteText.inputValue(), "");
   assert.equal(await noteTime.inputValue(), "");
   await backToCourses.click();

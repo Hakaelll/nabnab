@@ -23,6 +23,7 @@ const hasManualOutline = (provider: string): boolean => provider === "rocketseat
 const hasLessonLinks = (provider: string, url: string | null): boolean =>
   provider === "domestika" || provider === "rocketseat" && Boolean(url?.trim().startsWith("https://app.rocketseat.com.br/classroom/"));
 const courseProviderName = (id: string) => courseProviders.find(([value]) => value === id)?.[1] ?? id;
+export const savedCourseProvider = (id: string, t: Copy) => id === "local" ? t("Carpeta local", "Local folder") : courseProviderName(id);
 const skillshareResourceSection = "skillshare-resources";
 const unitResourceId = (unitId: string) => `unit-resources-${unitId}`;
 const isUnitResource = (lesson: CourseLesson) => lesson.id.startsWith("unit-resources-");
@@ -200,15 +201,41 @@ export function createCoursesController(hooks: CourseHooks) {
     expansionBeforeSearch = null;
   }
 
+  function discardMaterialReview() {
+    if (!review) return;
+    const reviewId = review.plan.id;
+    review = null;
+    return hooks.command("discard_course_materials", { reviewId }).catch(hooks.showError);
+  }
+
+  function openSaved(id: string, saved = courses, show = hooks.render): boolean {
+    const course = saved.find(course => course.id === id);
+    if (!course || busy) return false;
+    courses = saved;
+    if (id !== courseId) {
+      courseId = id;
+      lessonId = null;
+      clearSearch();
+      resourceLinks = "";
+      resourceLessonId = "";
+      outlineText = null;
+      titleDraft = null;
+      selected.clear();
+    }
+    if (!currentLesson()) lessonId = course.sections[0]?.lessons[0]?.id ?? null;
+    resourceReview = null;
+    outlineReview = null;
+    void discardMaterialReview();
+    show();
+    focusCourseHeading();
+    return true;
+  }
+
   async function open(url = "", initialProvider?: string): Promise<void> {
     resourceReview = null;
     outlineReview = null;
     titleDraft = null;
-    if (review) {
-      const reviewId = review.plan.id;
-      review = null;
-      await hooks.command("discard_course_materials", { reviewId }).catch(hooks.showError);
-    }
+    if (review) await discardMaterialReview();
     const parsed = URL.canParse(url) ? new URL(url) : null;
     const routed = parsed ? browserCourseProvider(parsed) ??
       courseProviders.find(([id]) => parsed.hostname === `${id}.com` || parsed.hostname.endsWith(`.${id}.com`))?.[0] : undefined;
@@ -605,7 +632,7 @@ export function createCoursesController(hooks: CourseHooks) {
   function courseLibrary(): string {
     if (!courses.length) return "";
     const terms = searchKey(courseQuery).trim().split(/\s+/).filter(Boolean);
-    const providerLabel = (course: Course) => course.provider === "local" ? t("Carpeta local", "Local folder") : courseProviderName(course.provider);
+    const providerLabel = (course: Course) => savedCourseProvider(course.provider, t);
     const visible = courses.filter(course => {
       const text = searchKey(`${course.title} ${providerLabel(course)}`);
       return terms.every(term => text.includes(term));
@@ -979,9 +1006,7 @@ export function createCoursesController(hooks: CourseHooks) {
       case "course-token-remove": await perform(async () => { await hooks.command("save_course_token", { provider, token: "", remove: true }); hooks.notify(t("Conexión eliminada. Los archivos se conservan.", "Connection removed. Local files are kept."), "success"); }); break;
       case "course-import": await perform(async () => { const course = await hooks.command<Course>("import_local_course"); courseId = course.id; lessonId = course.sections[0]?.lessons[0]?.id ?? null; hooks.notify(t("Curso local importado.", "Local course imported."), "success"); }); break;
       case "course-open":
-        courseId = element.dataset.id ?? null; lessonId = current()?.sections[0]?.lessons[0]?.id ?? null;
-        clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null;
-        hooks.render(); focusCourseHeading();
+        openSaved(element.dataset.id ?? "");
         return true;
       case "course-back": {
         const id = courseId;
@@ -1056,5 +1081,5 @@ export function createCoursesController(hooks: CourseHooks) {
   function observeJob(id: string) {
     if (current()?.sections.some(section => section.lessons.some(lesson => lesson.assets.some(asset => asset.jobIds.includes(id))))) hooks.render();
   }
-  return { open, render, handleInput, handleSubmit, handleClick, observeJob, supportsDrop, receiveDrop };
+  return { open, openSaved, render, handleInput, handleSubmit, handleClick, observeJob, supportsDrop, receiveDrop };
 }
