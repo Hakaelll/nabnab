@@ -44,7 +44,7 @@ import { startGraphics,handleEmblemClick } from "./graphics";
 import { errorLabel, errorDetails, isCancelled, isNoVideo, isTwitterPost, searchKey } from "./presentation";
 import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type CacheStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryItem, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
-import { canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
+import { canChangeJobDestination, canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
 import {createBatchController} from './batch-ui';
 import {createSourcesController} from './sources-ui';
@@ -67,6 +67,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let pendingRender: ReturnType<typeof setTimeout> | undefined;
 let homeGraphics: ReturnType<typeof startGraphics> | null = null;
 let inspectorKey = "";
+let choosingJobFolder = false;
 type LibraryVerification = { file: string } & (
   { status: "checking"; requestId: number }
   | { status: "match" | "changed" | "cancelled" | "error" }
@@ -480,7 +481,7 @@ function renderInspector(force=false): void {
     cancelLibraryVerification(false);
   }
   const readingArxiv = Boolean(item && item.id === arxivReaderId);
-  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}:${job.progress?.phase??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
+  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.folder}:${job.state}:${job.progress?.phase??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
   dialog.classList.toggle("is-arxiv-reader", readingArxiv);
   if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");
@@ -1008,6 +1009,19 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'url-file':await importUrlFile();break;
     case 'queue-download':await queueDownload();break;
     case 'choose-folder':await chooseFolder();break;
+    case 'choose-job-folder': {
+      const job = snapshot.jobs.find(candidate => candidate.id === id);
+      if (choosingJobFolder || !job || !canChangeJobDestination(job)) break;
+      choosingJobFolder = true;
+      try {
+        const next = await command<Snapshot | null>("choose_job_folder", {id});
+        if (next) {
+          applySnapshot(next);
+          notify(t("Carpeta de esta descarga actualizada.", "Destination updated for this download."), "success");
+        }
+      } finally { choosingJobFolder = false; }
+      break;
+    }
     case 'prepare-engines':preferences.section='engines';navigate('settings');break;
     case 'job-filter':{const value=button.dataset.filter;if(value==='all'||value==='activity'||value==='pending'||value==='completed'||value==='error'){downloads.filter=value;renderCurrent();}break;}
     case 'inspect-job': {

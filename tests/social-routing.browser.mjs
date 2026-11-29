@@ -191,6 +191,12 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "choose_job_folder" && location.search === "?thumbnail") {
+      if (!fixture.jobFolderSelection) return null;
+      state.jobs = state.jobs.map(job => job.id === args.id
+        ? {...job, folder: fixture.jobFolderSelection, updatedAt: job.updatedAt + 1} : job);
+      return state;
+    }
     if (cmd === "job_action" && args.action === "discard-partial" && location.search === "?thumbnail") {
       state.jobs = state.jobs.map(job => args.ids.includes(job.id) ? {...job, progress: null} : job);
       return state;
@@ -583,6 +589,32 @@ try {
   await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
   await updateTransfer("Primary transfer", "paused", 8 * 1024 ** 2, "downloading", 3);
   await transferRate.waitFor({state: "hidden"});
+
+  await page.goto(base + "?thumbnail");
+  await page.locator('button[data-page="downloads"]').click();
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const job = {...fixture.state.jobs[0], title: "Scheduled download", provider: "HTTP", state: "pending",
+      runId: 0, attempt: 0, createdAt: Date.UTC(2026, 10, 29), updatedAt: 2};
+    fixture.state.jobs[0] = job;
+    await emit("job-update", job);
+  });
+  await page.locator('[data-action="inspect-job"][data-id="saved"]').press("Enter");
+  const chooseJobFolder = page.getByRole("button", {name: "Cambiar carpeta", exact: true});
+  const startFolder = await page.evaluate(() => fixture.state.settings.folder);
+  await chooseJobFolder.press("Enter");
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "choose_job_folder" && call.args.id === "saved"));
+  await jobDetails.getByText(startFolder, {exact: true}).waitFor();
+  await page.evaluate(() => { fixture.jobFolderSelection = "D:/Archive/Field recordings"; });
+  await chooseJobFolder.press("Enter");
+  await jobDetails.getByText("D:/Archive/Field recordings", {exact: true}).waitFor();
+  assert.equal(await chooseJobFolder.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.state.settings.folder), startFolder);
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {...fixture.state.jobs[0], state: "paused", runId: 1, updatedAt: 4});
+  });
+  await chooseJobFolder.waitFor({state: "hidden"});
 
   await load();
   await page.setViewportSize({ width: 900, height: 620 });

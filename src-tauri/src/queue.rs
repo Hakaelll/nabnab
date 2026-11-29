@@ -342,6 +342,11 @@ impl Job {
         self.automation.is_none() && matches!(self.source, Source::Download { .. } | Source::PublicFile { .. })
     }
 
+    pub(crate) fn can_change_destination(&self) -> bool {
+        self.source.network() && self.automation.is_none() && self.run_id == 0
+            && matches!(self.state, JobState::Pending | JobState::Paused)
+    }
+
     fn uses_aria2(&self) -> bool {
         matches!(self.source, Source::Torrent { .. } | Source::AdvancedFile { .. })
     }
@@ -971,6 +976,26 @@ pub fn enqueue_tool(
         return Err(error);
     }
     Ok(jobs)
+}
+
+pub(crate) fn set_job_destination(repo: &mut Repository, id: &str, folder: PathBuf) -> Result<(), String> {
+    let index = repo.data.jobs.iter().position(|job| job.id == id).ok_or("Job not found.")?;
+    let job = &mut repo.data.jobs[index];
+    if !job.can_change_destination() {
+        return Err("Choose a download that has not started yet.".into());
+    }
+    if !library::authorized_path(&folder)?.is_dir() {
+        return Err("Choose an existing directory.".into());
+    }
+    let previous_folder = std::mem::replace(&mut job.folder, folder);
+    let previous_updated_at = std::mem::replace(&mut job.updated_at, now());
+    if let Err(error) = repo.save() {
+        let job = &mut repo.data.jobs[index];
+        job.folder = previous_folder;
+        job.updated_at = previous_updated_at;
+        return Err(error);
+    }
+    Ok(())
 }
 
 pub fn action(state: &AppState, ids: &[String], action: &str) -> Result<(), String> {
@@ -3018,6 +3043,40 @@ mod tests {
         assert!(reopened.data.jobs[0].interrupted_personal_copy());
         assert!(reopened.data.jobs[0].progress.is_none());
         drop(reopened);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn changing_a_pending_download_destination_preserves_settings_and_started_jobs() {
+        let (root, mut repo) = fixture();
+        let original = repo.data.settings.folder.clone();
+        let alternate = root.join("alternate");
+        fs::create_dir(&alternate).unwrap();
+        let jobs = enqueue_download(&mut repo,
+            vec!["https://example.org/first.mp4".into(), "https://example.org/second.mp4".into()],
+            vec![], Format::Mp4, None, None, None, "choose-destination").unwrap();
+        let id = &jobs[0].id;
+        let current = repo.data.jobs[0].folder.clone();
+        assert!(set_job_destination(&mut repo, id, root.join("missing")).is_err());
+        assert_eq!(repo.data.jobs[0].folder, current);
+        set_job_destination(&mut repo, id, alternate.clone()).unwrap();
+        drop(repo);
+
+        let mut repo = Repository::open(&root, &original).unwrap();
+        assert_eq!(repo.data.settings.folder, original);
+        assert_eq!(repo.data.jobs[0].folder, alternate);
+        assert_eq!(repo.data.jobs[1].folder, jobs[1].folder);
+        assert_eq!(repo.data.jobs[0].schedule, jobs[0].schedule);
+
+        let job = &mut repo.data.jobs[0];
+        job.state = JobState::Paused;
+        job.run_id = 1;
+        let partial = stage(job).unwrap().join(".direct-source.part");
+        fs::write(&partial, b"partial").unwrap();
+        assert!(set_job_destination(&mut repo, id, original).is_err());
+        assert_eq!(repo.data.jobs[0].folder, alternate);
+        assert_eq!(fs::read(partial).unwrap(), b"partial");
+        drop(repo);
         fs::remove_dir_all(root).unwrap();
     }
 

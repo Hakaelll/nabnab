@@ -723,20 +723,9 @@ async fn choose_folder(
     state: State<'_, Arc<AppState>>,
 ) -> Result<Option<String>, String> {
     let current = snapshot(&state)?.settings.folder;
-    let selected = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_directory(current)
-            .blocking_pick_folder()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some(selected) = selected else {
+    let Some(folder) = pick_destination_folder(app, current).await? else {
         return Ok(None);
     };
-    let folder = selected
-        .into_path()
-        .map_err(|_| "Choose a local directory.")?;
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("Choose an existing directory.".into());
     }
@@ -748,6 +737,39 @@ async fn choose_folder(
         return Err(e);
     }
     Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
+async fn pick_destination_folder(app: AppHandle, current: PathBuf) -> Result<Option<PathBuf>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        let dialog = if current.is_dir() { dialog.set_directory(current) } else { dialog };
+        dialog.blocking_pick_folder()
+            .map(|selected| selected.into_path().map_err(|_| "Choose a local directory.".into()))
+            .transpose()
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn choose_job_folder(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<Option<Snapshot>, String> {
+    let current = {
+        let guard = state.repository.lock().unwrap();
+        let job = guard.as_ref().ok_or("Open the app first.")?.data.jobs.iter()
+            .find(|job| job.id == id).ok_or("Job not found.")?;
+        if !job.can_change_destination() {
+            return Err("Choose a download that has not started yet.".into());
+        }
+        job.folder.clone()
+    };
+    let Some(folder) = pick_destination_folder(app, current).await? else { return Ok(None); };
+    {
+        let mut guard = state.repository.lock().unwrap();
+        queue::set_job_destination(guard.as_mut().ok_or("Open the app first.")?, &id, folder)?;
+    }
+    snapshot(&state).map(Some)
 }
 async fn pick_paths(app: AppHandle, folders: bool) -> Result<Vec<PathBuf>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1315,6 +1337,7 @@ fn main() {
             configure_jobs,
             save_settings,
             choose_folder,
+            choose_job_folder,
             import_media,
             import_paths,
             import_url_file,

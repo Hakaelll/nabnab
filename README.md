@@ -17,6 +17,8 @@ The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps 
 
 After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
 
+To give a queued download its own destination, open **Downloads → Details → Change folder** before its first attempt. The folder applies to that job. [Change a download folder](docs/change-download-folder.png)
+
 To remove a file from **Library → Files**, select its checkbox or open its **Details**, then choose **Remove from library…** and confirm. The file stays in its original location and can be imported again.
 
 In **Details**, choose **Verify file** to compare the current contents with the SHA-256 nabnab recorded when it saved the file. The result appears in the inspector. You can cancel the check at any time. [File verification](docs/library-file-verification.png)

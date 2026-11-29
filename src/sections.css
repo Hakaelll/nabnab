@@ -119,6 +119,7 @@ body[data-page="downloads"] .progress-rail { grid-column: 2 / -1; height: 3px; m
 body[data-page="downloads"] .is-transferring .job-metrics strong { color: var(--text); font-size: 15px; font-weight: 600; }
 body[data-page="downloads"] .job-state { align-self: center; }
 body[data-page="downloads"] .job-metrics { color: var(--muted); }
+body[data-page="downloads"] .job-destination .button-group { margin-top: 6px; }
 body[data-page="downloads"] .job-group-summary { padding: 20px 14px 5px; color: var(--muted); font-size: 12px; }
 
 /* The source directory separates choosing a family from choosing a source. */

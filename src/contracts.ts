@@ -63,6 +63,7 @@ export interface Job {
   id: string; runId: number; title: string; createdAt: number; updatedAt: number; state: JobState;
   source: JobSource; folder: string; provider: string; thumbnail: string | null;
   progress: Progress | null; outputs: string[]; error: Failure | null; attempt: number; groupId: string | null;
+  automation?: object | null;
   priority?: import('./scheduling-types').Priority; schedule?: import('./scheduling-types').Schedule; manualOrder?: number; runNext?:boolean; options?: import('./options').ResolvedOptions | null; contentId?:string|null; sourceId?:string|null;
 }
 export interface LibraryItem {
