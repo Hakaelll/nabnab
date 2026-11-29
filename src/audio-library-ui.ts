@@ -547,12 +547,12 @@ export function createAudioLibrary(hooks: Hooks) {
       remote ? t(`${remote} ${remote === 1 ? "remota" : "remotas"}`, `${remote} remote`) : "",
       missing ? t(`${missing} ${missing === 1 ? "ausente" : "ausentes"}`, `${missing} missing`) : "",
     ].filter(Boolean).join(" · ");
-    return `<div class="audio-playlists"><div class="audio-filters"><label>${t("Lista guardada", "Saved playlist")}<select id="audio-active-list" ${disabled()}>${option("", t("Elige lista", "Choose playlist"), activeList)}${lists().map(item => option(item.id, item.name, activeList)).join("")}</select></label>
+    return `<div class="audio-playlists"><div class="audio-filters"><label>${t("Lista guardada", "Saved playlist")}<select id="audio-active-list" ${editing ? "disabled" : disabled()}>${option("", t("Elige lista", "Choose playlist"), activeList)}${lists().map(item => option(item.id, item.name, activeList)).join("")}</select></label>
       ${action("audio-create-list", t("Nueva lista", "New playlist"), "add", "secondary", disabled())}
       ${action("audio-import-list", t("Importar lista", "Import playlist"), "file", "secondary", disabled())}
       ${list && !editing ? action("audio-edit-list", t("Editar lista", "Edit playlist"), "settings", "quiet", disabled()) : ""}</div>
       ${editing ? `<form id="audio-playlist-form" class="audio-editor"><label>${t("Nombre de la lista", "Playlist name")}<input id="audio-playlist-name" value="${h(name)}" required maxlength="100" ${disabled()}></label></form>` : list ? `<section class="audio-playlist-heading" aria-labelledby="audio-playlist-title">
-        <div><h2 id="audio-playlist-title">${h(list.name)}</h2><p class="field-note">${h(summary)}</p></div>
+        <div><h2 id="audio-playlist-title" tabindex="-1">${h(list.name)}</h2><p class="field-note">${h(summary)}</p></div>
         <div class="button-group">
           ${action("audio-list-play-all", t("Reproducir lista", "Play playlist"), "play", "primary", !available.length ? "disabled" : disabled())}
           ${action("audio-list-queue-next", t("Lista a continuación", "Queue playlist next"), "next", "secondary", !canQueue ? "disabled" : disabled())}
@@ -1156,7 +1156,7 @@ export function createAudioLibrary(hooks: Hooks) {
       case "audio-album": album = element.value; break;
       case "audio-genre": genre = element.value; break;
       case "audio-book": book = element.value; chapterOffset = 0; break;
-      case "audio-active-list": activeList = element.value; editing = null; break;
+      case "audio-active-list": selectPlaylist(element.value); break;
       case "audio-add-list": addTo = element.value; break;
       default: return false;
     }
@@ -1204,6 +1204,13 @@ export function createAudioLibrary(hooks: Hooks) {
     document.getElementById("audio-import-heading")?.focus();
   }
 
+  function selectPlaylist(id: string): boolean {
+    if (busy || editing || imported || (id && !lists().some(list => list.id === id))) return false;
+    category = "playlists";
+    activeList = id;
+    return true;
+  }
+
   function selectBook(id: string): boolean {
     if (!id || !items().some(item => !item.missing && isAudiobook(item) && bookKey(item) === id)) return false;
     category = "books";
@@ -1214,5 +1221,5 @@ export function createAudioLibrary(hooks: Hooks) {
     return true;
   }
 
-  return { render, click, input, submit, openArchivePlaylist, selectBook, bindLyrics, playbackChanged };
+  return { render, click, input, submit, openArchivePlaylist, selectPlaylist, selectBook, bindLyrics, playbackChanged };
 }

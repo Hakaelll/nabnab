@@ -131,6 +131,10 @@ const fixture = `
     const ids = ["playing", "queued", "following"];
     state.library.push(...ids.map(id => ({id, path: "C:/Downloads/" + id + ".wav", name: id + ".wav",
       kind: "audio", size: 320044, duration: 20, collections: [], tags: []})));
+    state.audioPlaylists = [
+      {id: "evening", name: "Selección nocturna", entries: [{kind: "local", id: "queued", title: "Queued"}]},
+      {id: "morning", name: "Música de mañana", entries: [{kind: "local", id: "following", title: "Following"}]},
+    ];
     localStorage.setItem("nabnab.playback.v1", JSON.stringify({
       preferences: {volume: 0.36, shuffled: true},
       queue: {tracks: ["following", "queued", "playing", "queued"], order: [2, 1, 3, 0], cursor: 0},
@@ -186,7 +190,7 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
-    if (cmd === "library_search" && ["?palette-ranking", "?course-notes"].includes(location.search)) return [];
+    if (cmd === "library_search" && ["?palette-ranking", "?course-notes", "?remove-playing"].includes(location.search)) return [];
     if (cmd === "remove_library") {
       state.library = state.library.filter(item => item.id !== args.id);
       return state;
@@ -1092,6 +1096,34 @@ try {
   await page.locator('button[data-page="library"]').click();
   await page.locator("#audio-toggle").click();
   await page.waitForFunction(() => document.querySelector("#audio-engine").currentTime > 0);
+  const savedQueue = () => page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).queue);
+  const engine = page.locator("#audio-engine");
+  const beforePlaylist = await savedQueue();
+  const timeBeforePlaylist = await engine.evaluate(media => media.currentTime);
+  const choosePlaylist = async (terms, name) => {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("dialog", {name: "Buscar en nabnab"});
+    const input = search.getByRole("combobox");
+    await input.fill(terms);
+    await search.getByRole("option", {name: `${name} Biblioteca · Audio Lista de audio`, exact: true}).waitFor();
+    await input.press("Enter");
+  };
+  await choosePlaylist("seleccion nocturna", "Selección nocturna");
+  const playlistTitle = page.getByRole("heading", {name: "Selección nocturna", exact: true});
+  await playlistTitle.waitFor();
+  assert.equal(await playlistTitle.evaluate(node => document.activeElement === node), true);
+  assert.equal(await engine.evaluate(media => media.dataset.localPlayer), "playing");
+  assert.equal(await engine.evaluate(media => media.paused), false);
+  assert.ok(await engine.evaluate(media => media.currentTime) >= timeBeforePlaylist);
+  assert.deepEqual(await savedQueue(), beforePlaylist);
+  await page.getByRole("button", {name: "Editar lista", exact: true}).press("Enter");
+  const playlistDraft = page.getByLabel("Nombre de la lista", {exact: true});
+  await playlistDraft.fill("Borrador nocturno");
+  await choosePlaylist("musica de manana", "Música de mañana");
+  await page.getByText(/Termina la edición o revisión/).waitFor();
+  assert.equal(await playlistDraft.inputValue(), "Borrador nocturno");
+  await page.getByRole("button", {name: "Cancelar", exact: true}).press("Enter");
+  await page.locator('[data-action="library-section"][data-section="files"]').press("Enter");
   const removeFile = async id => {
     const row = page.locator(".media-item").filter({hasText: id + ".wav"});
     await row.getByRole("checkbox").check();
@@ -1099,10 +1131,8 @@ try {
     await page.locator('[data-action="confirm-remove-media"]').click();
     await row.waitFor({state: "hidden"});
   };
-  const savedQueue = () => page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).queue);
   await removeFile("queued");
   assert.deepEqual(await savedQueue(), {tracks: ["following", "playing"], order: [1, 0], cursor: 0});
-  const engine = page.locator("#audio-engine");
   assert.equal(await engine.evaluate(media => media.paused), false);
   await removeFile("playing");
   assert.deepEqual((await savedQueue()).tracks, ["following"]);

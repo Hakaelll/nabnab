@@ -291,6 +291,16 @@ const palette=createPalette({snapshot:()=>snapshot,t,showError,search:desktop?as
           });
           if (!opened) notify(t("El curso no está disponible en este momento.", "The course is currently unavailable."));
         } })),
+      ...(snapshot.audioPlaylists ?? []).map(list => ({ id: `playlist:${list.id}`, label: list.name, glyph: "list" as const,
+        kind: t("Lista de audio", "Audio playlist"), context: t("Biblioteca · Audio", "Library · Audio"), run: () => {
+          if (!audioLibrary.selectPlaylist(list.id)) {
+            notify(t("Termina la edición o revisión en Biblioteca → Audio y vuelve a intentarlo.", "Finish editing or reviewing in Library → Audio and try again."));
+            return;
+          }
+          librarySection = "audio";
+          navigate("library");
+          document.getElementById("audio-playlist-title")?.focus();
+        } })),
       ...toolDestinations(t).map(({ id, label, group, glyph }) => ({ id: `tool:${id}`, label, glyph, kind, context: group,
         run: () => openToolDestination(() => openMediaTool(id)) })),
       ...localToolGroups().flatMap(({ title, items }) => items.map(([id, label, glyph]) => ({

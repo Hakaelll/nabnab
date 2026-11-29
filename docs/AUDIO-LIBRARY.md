@@ -10,6 +10,8 @@ Al cambiar entre Música, Podcasts y Audiolibros, cada vista recuerda su búsque
 
 El minirreproductor permanece visible al cambiar de sección. La cola **A continuación** es independiente de Descargas. En música, puedes activar el modo aleatorio y alternar entre repetir toda la cola o repetir una pista. Los controles multimedia de Windows muestran el título, el artista y la carátula disponible. Utilizan la misma cola aunque la ventana principal esté minimizada.
 
+Pulsa **Ctrl + K** y escribe el nombre de una lista guardada para abrirla en **Biblioteca → Audio → Listas**. La pista actual y su cola siguen como estaban. Si estás editando una lista o revisando una importación, termina o cancela esa edición antes de abrir otra desde la búsqueda.
+
 En Música o Podcasts, marca una o varias pistas y pulsa **Reproducir a continuación**. Las pistas se colocan en el orden en que las marcaste, incluidas las que ya estaban en cola. La pista actual sigue sonando y el orden se conserva al reiniciar. La próxima pista aparece junto a la selección y en **A continuación**. Con la cola vacía, la primera pista queda preparada en pausa.
 
 **Quitar de la biblioteca** retira las apariciones del archivo en la cola y conserva el original en disco. Si quitas la pista actual, el reproductor prepara otra pista disponible en pausa. Si quitas la última pista disponible, se cierra la sesión.
