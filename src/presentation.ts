@@ -24,6 +24,13 @@ export function validWebUrl(value: string): boolean {
   } catch { return false; }
 }
 
+export function isTwitterPost(value: string): boolean {
+  if (!validWebUrl(value)) return false;
+  const url = new URL(value);
+  return /^(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com$/.test(url.hostname)
+    && /^\/(?:[^/]+\/status|i\/web\/status)\/\d+(?:\/video\/\d+)?\/?$/.test(url.pathname);
+}
+
 export function errorLabel(error: unknown): string {
   if (isFailure(error)) return error.message;
   const raw = String(error).replace(/\x1b\[[0-9;]*m/g, "").replace(/^ERROR:\s*/gm, "").trim();
@@ -52,6 +59,7 @@ function isFailure(error: unknown): error is Failure {
     && "retryAfter" in error && (error.retryAfter === null || (typeof error.retryAfter === "number" && Number.isFinite(error.retryAfter) && error.retryAfter >= 0));
 }
 export function isCancelled(error: unknown): boolean { return isFailure(error) ? error.code === "cancelled" : String(error) === "Cancelled."; }
+export function isNoVideo(error: unknown): boolean { return isFailure(error) && error.code === "no_video"; }
 export function canRetry(error: unknown): boolean { return isFailure(error) ? error.retryable && !error.retryAfter : true; }
 export function errorDetails(error: unknown): string {
   return isFailure(error) ? `${error.code} · ${error.phase}\n${error.technical}${error.retryAfter ? `\nRetry after at least ${error.retryAfter} seconds.` : ""}` : errorLabel(error);

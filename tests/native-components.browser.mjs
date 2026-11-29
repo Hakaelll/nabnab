@@ -33,7 +33,7 @@ try{
   browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   page=await wait(()=>browser.contexts()[0]?.pages().find(page=>page.url().includes(':1420')));
   await wait(async()=>{try{return (await rpc('get_snapshot')).settings.folder;}catch{return false;}});
-  for(const url of ['https://www.instagram.com/p/native-fixture/','https://x.com/native/status/123456','https://www.reddit.com/gallery/nativefixture','https://bsky.app/profile/native.example/post/nativefixture']){
+  for(const url of ['https://www.instagram.com/p/native-fixture/','https://x.com/native/status/123456/photo/1','https://www.reddit.com/gallery/nativefixture','https://bsky.app/profile/native.example/post/nativefixture']){
     await page.locator('[data-page="home"]').click();
     await page.locator('#url').fill(url);
     await page.locator('#load').click();

@@ -31,3 +31,13 @@ Pruebas del 5 de noviembre de 2026, sin cookies. Motores: yt-dlp `2026.10.26`, D
 - [Fragmento público HTTP de Big Buck Bunny](https://www.w3schools.com/html/mov_bbb.mp4): el recorrido de la aplicación real pegó el enlace, esperó la previsualización y pulsó Descargar. Generó MP4 H.264/AAC de 10.026667 s y 788493 bytes. Otro trabajo generó MP3 a 128 kbps de 10.005333 s y 160990 bytes. Un reenvío con solicitud distinta reutilizó el mismo resultado MP4 verificado sin añadir otro archivo de biblioteca. El proveedor del trabajo se comprobó como `HTTP`. Artefacto final: `artifacts/native/run-pBxlPb/results.json`.
 
 Las demás plataformas no tienen una muestra abierta comprobada en este registro y permanecen sin certificar. Un contrato de host o una sesión protegida no sustituye la descarga real de un contenido autorizado.
+
+## X y TikTok, revisión del 29 de noviembre de 2026
+
+Al pegar una publicación de X en Inicio, nabnab consulta sus metadatos para detectar vídeo. También lo hace al enviar esa publicación desde el formulario de X en Plataformas. Si contiene vídeo, abre la preparación de descarga. Si yt-dlp confirma que no hay vídeo, abre el selector de adjuntos y permite explorarlos. Las URLs de fotos y perfiles conservan el acceso directo al selector. Los fallos de sesión, red o límites de solicitudes muestran su diagnóstico.
+
+El perfil MP4 reconoce las dos denominaciones de H.264 (`avc1` y `h264`) y AAC (`mp4a` y `aac`). TikTok usa `h264` y `aac`, por lo que ahora puede elegirse su archivo compatible antes de recurrir a HEVC y convertirlo. La resolución elegida se conserva en el selector de formatos. Si esa resolución solo tiene un códec incompatible, sigue siendo necesaria la conversión local.
+
+La prueba nativa descargó un vídeo público de diez segundos del conjunto de pruebas de yt-dlp con el perfil MP4 y con su resolución máxima anunciada, de 1280 píxeles de alto. Los dos trabajos llegaron a Completado, publicaron archivos H.264/AAC y aparecieron en Biblioteca. La comprobación usó un perfil aislado sin sesiones. Esto acredita esa muestra y esos dos perfiles. [Muestra del extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/tiktok.py) · [Prueba nativa](../tests/native-social-downloads.browser.mjs)
+
+La prueba de interfaz comprueba Inicio y Plataformas, el paso de una publicación sin vídeo a sus adjuntos, los errores de acceso y la sustitución del enlace durante un análisis. Sus respuestas IPC son simuladas. [Prueba de enrutado](../tests/social-routing.browser.mjs)

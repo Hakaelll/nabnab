@@ -2,6 +2,7 @@ import {createFederatedAuthController} from "./federated-auth-ui";
 import {createGalleryAuth} from "./gallery-auth-ui";
 import {escapeHtml as h, type Copy, type Job, type Snapshot} from './contracts';
 import {icon, option, type Icon} from './views-common';
+import {isTwitterPost} from './presentation';
 
 type Group = 'social'|'images'|'audio'|'telegram'|'courses'|'files';
 interface Platform {module?:'telegram'|'courses'|'torrent'|'podcasts'|'files'|'fileSources';federated?:'peertube'|'mastodon';id:string;name:string;host:string;group:Group;operations:string;engine:string;session:string;gallery?:boolean}
@@ -46,12 +47,13 @@ const platforms:Platform[] = [
 interface Asset {id:string;position:number;title:string;author:string|null;kind:string;width:number|null;height:number|null;date:string|null}
 interface Gallery {warnings?:string[];id:string;origin:string;assets:Asset[];offset:number;hasMore:boolean}
 interface Component {id:string;name:string;version:string;size:number;installedSize?:number;license:string;source:string;installed:boolean;enabled:boolean;available:boolean;note?:string|null}
-interface Hooks {command:<T>(name:string,args?:Record<string,unknown>)=>Promise<T>;snapshot:()=>Snapshot;render:()=>void;refresh:()=>Promise<void>;t:Copy;openLink:(url:string)=>void;notify:(message:string)=>void;showError:(error:unknown)=>void}
+interface Hooks {command:<T>(name:string,args?:Record<string,unknown>)=>Promise<T>;snapshot:()=>Snapshot;render:()=>void;refresh:()=>Promise<void>;t:Copy;openLink:(url:string,videoOnly?:boolean)=>void;notify:(message:string)=>void;showError:(error:unknown)=>void}
 export function createPlatformsController(hooks:Hooks){
   const {t}=hooks;const federatedAuth=createFederatedAuthController({command:hooks.command,render:hooks.render,notify:hooks.notify,showError:hooks.showError,t});const galleryAuth=createGalleryAuth({command:hooks.command,render:hooks.render,notify:hooks.notify,t});let consent=false;let query='',group:Group|'all'='all',current:Platform|null=null,url='',gallery:Gallery|null=null,busy=false,collection='',kind='all',minimum='',minimumHeight='',fromDate='',toDate='',components:Component[]|null=null;
   let installingComponent: string | null = null;
+  let inspectedVideoUrl: string | null = null;
   const selected=new Set<string>();
-  function showCatalog(){current=null;gallery=null;selected.clear();}
+  function showCatalog(){current=null;gallery=null;inspectedVideoUrl=null;selected.clear();}
   const previews=new Map<string,string>();const previewing=new Set<string>();const attempted=new Set<string>();
   const labels:Record<Group,[string,string]>={social:['Redes y vídeo','Social and video'],images:['Imágenes','Images'],audio:['Audio','Audio'],telegram:['Telegram','Telegram'],courses:['Cursos','Courses'],files:['Archivos y documentos','Files and documents']};
   function assetVisible(a:Asset){const date=a.date?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];return(kind==='all'||a.kind===kind)&&(!minimum||(a.width!==null&&a.width>=Number(minimum)))&&(!minimumHeight||(a.height!==null&&a.height>=Number(minimumHeight)))&&(!fromDate||(date!==undefined&&date>=fromDate))&&(!toDate||(date!==undefined&&date<=toDate));}
@@ -73,7 +75,7 @@ export function createPlatformsController(hooks:Hooks){
       case 'platform-open':current=platforms.find(p=>p.id===button.dataset.id)??null;gallery=null;url='';collection=current?.name??'';consent=false;hooks.render();if(current?.id==='pixiv')await galleryAuth.load();if(current?.federated==='mastodon')federatedAuth.open(url);return true;
       case 'platform-back':showCatalog();hooks.render();return true;
       case 'platform-group':{const key=button.dataset.id;if(key==='all'||key==='social'||key==='images'||key==='audio'||key==='telegram'||key==='courses'||key==='files')group=key;hooks.render();return true;}
-      case 'gallery-video':hooks.openLink(url);return true;
+      case 'gallery-video':hooks.openLink(url,true);return true;
       case 'gallery-next':await inspect((gallery?.offset??0)+50);return true;
       case 'gallery-select':for(const a of gallery?.assets??[])if(assetVisible(a))selected.add(a.id);hooks.render();return true;
       case 'gallery-clear':selected.clear();hooks.render();return true;
@@ -112,11 +114,11 @@ export function createPlatformsController(hooks:Hooks){
   }
   function handleInput(target:HTMLElement):boolean{
     if(federatedAuth.handleInput(target))return true;
-    if(target instanceof HTMLInputElement){if(target.id==='federated-consent'){consent=target.checked;return true;}if(target.id==='platform-search'){query=target.value;hooks.render();return true;}if(target.id==='platform-url'){url=target.value;return true;}if(target.id==='gallery-collection'){collection=target.value;return true;}if(target.id==='gallery-minimum-height'){minimumHeight=target.value;hooks.render();return true;}if(target.id==='gallery-from-date'){fromDate=target.value;hooks.render();return true;}if(target.id==='gallery-to-date'){toDate=target.value;hooks.render();return true;}if(target.id==='gallery-minimum'){minimum=target.value;hooks.render();return true;}if(target.dataset.galleryAsset){target.checked?selected.add(target.dataset.galleryAsset):selected.delete(target.dataset.galleryAsset);hooks.render();return true;}}
+    if(target instanceof HTMLInputElement){if(target.id==='federated-consent'){consent=target.checked;return true;}if(target.id==='platform-search'){query=target.value;hooks.render();return true;}if(target.id==='platform-url'){url=target.value;inspectedVideoUrl=null;return true;}if(target.id==='gallery-collection'){collection=target.value;return true;}if(target.id==='gallery-minimum-height'){minimumHeight=target.value;hooks.render();return true;}if(target.id==='gallery-from-date'){fromDate=target.value;hooks.render();return true;}if(target.id==='gallery-to-date'){toDate=target.value;hooks.render();return true;}if(target.id==='gallery-minimum'){minimum=target.value;hooks.render();return true;}if(target.dataset.galleryAsset){target.checked?selected.add(target.dataset.galleryAsset):selected.delete(target.dataset.galleryAsset);hooks.render();return true;}}
     if(target instanceof HTMLSelectElement&&target.id==='gallery-kind'){kind=target.value;hooks.render();return true;}return false;
   }
-  async function handleSubmit(form:HTMLFormElement){if(await federatedAuth.handleSubmit(form)||await galleryAuth.handleSubmit(form))return true;if(form.id!=='platform-form')return false;if(current?.gallery)await inspect();else hooks.openLink(url);return true;}
-  function openGallery(input:string){current=platforms.find(p=>p.gallery&&p.host.split(' · ').some(host=>{try{const actual=new URL(input).hostname;return actual===host||actual.endsWith(`.${host}`);}catch{return false;}}))??null;if(!current)return false;url=input;gallery=null;selected.clear();consent=false;collection=current.name;if(current.id==='pixiv')void galleryAuth.load().catch(hooks.showError);return true;}
+  async function handleSubmit(form:HTMLFormElement){if(await federatedAuth.handleSubmit(form)||await galleryAuth.handleSubmit(form))return true;if(form.id!=='platform-form')return false;if(current?.gallery&&(!isTwitterPost(url)||inspectedVideoUrl===url))await inspect();else hooks.openLink(url);return true;}
+  function openGallery(input:string,videoInspected=false){inspectedVideoUrl=videoInspected?input:null;current=platforms.find(p=>p.gallery&&p.host.split(' · ').some(host=>{try{const actual=new URL(input).hostname;return actual===host||actual.endsWith(`.${host}`);}catch{return false;}}))??null;if(!current)return false;url=input;gallery=null;selected.clear();consent=false;collection=current.name;if(current.id==='pixiv')void galleryAuth.load().catch(hooks.showError);return true;}
   async function loadComponents(){components=await hooks.command<Component[]>('optional_components');}
   function renderComponents() {
     const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;

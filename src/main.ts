@@ -41,7 +41,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startGraphics,handleEmblemClick } from "./graphics";
-import { errorLabel, errorDetails, isCancelled, searchKey } from "./presentation";
+import { errorLabel, errorDetails, isCancelled, isNoVideo, isTwitterPost, searchKey } from "./presentation";
 import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type ThumbnailCacheStatus, type VoiceCacheStatus, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
 import { needsPersonalCopyReview } from "./views-downloads";
@@ -148,7 +148,7 @@ const voice=createVoice({command,snapshot:()=>snapshot,refresh,render:renderCurr
 const documentEdits=createDocumentEdits({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const documents=createDocuments({command,snapshot:()=>snapshot,refresh,render:renderLibraryModules,t,share:input=>deviceShare.open(input)});
 const galleryExports=createGalleryExports({command,selected:()=>[...library.selected],refresh,notify,t});
-const platforms=createPlatformsController({command,snapshot:()=>snapshot,refresh,notify,showError,render:renderCurrent,t,openLink:url=>{navigate('home');updateSourceInput(url);clearTimeout(debounce);void inspect(true).catch(showError);}});
+const platforms=createPlatformsController({command,snapshot:()=>snapshot,refresh,notify,showError,render:renderCurrent,t,openLink:(url,videoOnly=false)=>{navigate('home');updateSourceInput(url);clearTimeout(debounce);void inspect(videoOnly).catch(showError);}});
 const sources=createSourcesController({command,openPublicSource:url=>{platformModule="fileSources";navigate("platforms");void fileSources.open(url).catch(showError);},getSnapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent});
 const batches=createBatchController({command,snapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent,onFollowSource:url=>{librarySection='sources';sources.openAdd(url);navigate('library');}});
 const libraryFeatures=createLibraryFeatures({
@@ -679,13 +679,19 @@ async function inspect(skipGallery=false): Promise<void> {
   if(batches.active||parsed.urls.length>1||parsed.invalid||inputUrl&&(/youtube\.com$/.test(inputUrl.hostname))&&(inputUrl.pathname.startsWith('/playlist')||inputUrl.pathname.startsWith('/@')||inputUrl.pathname.startsWith('/channel/'))){await batches.prepare(home.input);return;}
   if(parsed.invalid||parsed.urls.length===0){notify(t("Pega uno o varios enlaces HTTP o HTTPS completos.", "Paste one or more complete HTTP or HTTPS links."),"error");return;}
   if(parsed.truncated){notify(t("Divide el lote en grupos de hasta 100 enlaces.", "Split the batch into groups of up to 100 links."),"error");return;}
-  if(!skipGallery&&parsed.urls.length===1&&platforms.openGallery(parsed.urls[0])){platformModule='catalog';navigate('platforms');return;}
+  const detectTwitterVideo = !skipGallery && isTwitterPost(parsed.urls[0]);
+  if(!skipGallery&&!detectTwitterVideo&&parsed.urls.length===1&&platforms.openGallery(parsed.urls[0])){platformModule='catalog';navigate('platforms');return;}
   if(parsed.urls.length>1){home.selectedUrls=new Set(parsed.urls);renderHome();return;}
   if(home.loading&&analysisUrl===parsed.urls[0])return;
   if(!enginesReady){notify(t("Prepara los motores en Ajustes para analizar enlaces.", "Prepare engines in Settings to analyze links."));return;}
   invalidateAnalysis();const requestId=++generation;analysisRequest=requestId;analysisUrl=parsed.urls[0];home.loading=true;notify("");renderHome();
   try{const result=await command<Media>("inspect_media",{url:parsed.urls[0],requestId});if(requestId!==generation)return;if(result.entries.length){await batches.prepare(home.input);return;}if(!result.hasAudio&&!result.hasVideo&&!result.capabilities.images){platformModule='files';navigate('platforms');advancedFiles.openUrl(parsed.urls[0]);return;}home.media=result;home.selectedUrls=new Set(result.entries.map(entry=>entry.url));home.format=result.capabilities.images?"source":result.entries.length||result.hasVideo?"mp4":"audio";}
-  catch(error){if(requestId===generation)showError(error);}
+  catch(error){
+    if(requestId!==generation)return;
+    if(detectTwitterVideo&&isNoVideo(error)&&platforms.openGallery(parsed.urls[0],true)){
+      platformModule='catalog';navigate('platforms');
+    }else showError(error);
+  }
   finally{if(requestId===generation){home.loading=false;analysisRequest=0;analysisUrl="";renderHome();}}
 }
 async function queueDownload(): Promise<void> {

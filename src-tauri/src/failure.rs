@@ -111,6 +111,14 @@ impl Failure {
             )
         } else if has(&["deno", "javascript", "challenge solver"]) {
             ("javascript", "The JavaScript challenge could not be solved. Check the engine version and runtime.", false)
+        } else if has(&["no video could be found in this tweet"])
+            || (text.contains("[twitter]") && text.contains("is not a video"))
+        {
+            (
+                "no_video",
+                "This post has no video. Browse its attachments instead.",
+                false,
+            )
         } else if has(&["requested format", "no downloadable formats"]) {
             (
                 "format_unavailable",
@@ -227,6 +235,24 @@ impl From<&str> for Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn twitter_images_are_distinct_from_extraction_and_access_failures() {
+        for message in [
+            "yt-dlp.exe: ERROR: [twitter] 123: No video could be found in this tweet",
+            "yt-dlp.exe: ERROR: [twitter] 123: Media #1 is not a video",
+        ] {
+            let failure = Failure::classify(message, "metadata");
+            assert_eq!(failure.code, "no_video");
+            assert!(!failure.retryable);
+        }
+        for message in [
+            "ERROR: [twitter] HTTP Error 429",
+            "ERROR: [twitter] HTTP Error 403",
+            "ERROR: [twitter] Failed to parse JSON",
+        ] {
+            assert_ne!(Failure::classify(message, "metadata").code, "no_video");
+        }
+    }
     #[test]
     fn partial_rename_requires_review_instead_of_automatic_retry() {
         let failure = Failure::classify("The rename operation stopped with partial results. A file appeared at the destination.", "processing");

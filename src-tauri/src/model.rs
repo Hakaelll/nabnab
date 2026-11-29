@@ -409,7 +409,7 @@ pub fn format_args(format: Format, height: Option<u32>) -> Vec<String> {
         Format::Mp4 | Format::Source => {
             let filter = height.map(|h| format!("[height={h}]")).unwrap_or_default();
             let selection = if format == Format::Mp4 {
-                format!("bv{filter}[vcodec^=avc1]+ba[acodec^=mp4a]/b{filter}[vcodec^=avc1][acodec^=mp4a]/bv{filter}+ba/b{filter}/bv{filter}")
+                format!("bv{filter}[vcodec~='^(avc1|h264)']+ba[acodec~='^(mp4a|aac)']/b{filter}[vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)']/bv{filter}+ba/b{filter}/bv{filter}")
             } else {
                 format!("bv{filter}+ba/b{filter}/bv{filter}")
             };
@@ -659,7 +659,7 @@ mod tests {
     }
     #[test]
     fn compatible_profiles_prefer_real_codecs_and_default_to_192k() {
-        assert!(format_args(Format::Mp4, Some(1080))[1].contains("[vcodec^=avc1]"));
+        assert!(format_args(Format::Mp4, Some(1080))[1].contains("[vcodec~='^(avc1|h264)']"));
         assert!(format_args(Format::M4a, None)[1].contains("[acodec^=mp4a]"));
         assert!(format_args(Format::Mp3, None).contains(&"192K".to_owned()));
     }

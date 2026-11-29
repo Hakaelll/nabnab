@@ -1,6 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { durationLabel, bytesLabel, validWebUrl, errorLabel, errorDetails, isCancelled, canRetry } from "../src/presentation.ts";
+import { durationLabel, bytesLabel, validWebUrl, errorLabel, errorDetails, isCancelled, canRetry, isTwitterPost, isNoVideo } from "../src/presentation.ts";
+
+test("X posts are inspected for video while profiles stay in the gallery", () => {
+  for (const link of ["https://x.com/author/status/123", "https://mobile.twitter.com/author/status/123/video/2", "https://x.com/i/web/status/123?s=20"]) {
+    assert.equal(isTwitterPost(link), true, link);
+  }
+  for (const link of ["https://x.com/author", "https://x.com/author/media", "https://x.com/author/status/123/photo/1", "https://fake-x.com/author/status/123", "https://x.com.evil.test/author/status/123", "file:///author/status/123", "invalid"]) {
+    assert.equal(isTwitterPost(link), false, link);
+  }
+});
+
+test("only a confirmed absence of video opens the attachment fallback", () => {
+  const failure = { code: "no_video", message: "No video in this post.", technical: "", phase: "metadata", retryable: false, retryAfter: null };
+  assert.equal(isNoVideo(failure), true);
+  for (const code of ["authentication", "rate_limited", "network", "extraction", "cancelled"]) {
+    assert.equal(isNoVideo({ ...failure, code }), false);
+  }
+  assert.equal(isNoVideo("No video in this post."), false);
+});
 
 test("duration and throughput handle missing values and hour boundaries", () => {
   assert.equal(durationLabel(null), "Duration unavailable");
