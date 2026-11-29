@@ -72,6 +72,15 @@ const fixture = `
         queue: {tracks: ["volume-track"], order: [0], cursor: 0}}));
     }
   }
+  if (location.search === "?remove-playing") {
+    const ids = ["playing", "queued", "following"];
+    state.library.push(...ids.map(id => ({id, path: "C:/Downloads/" + id + ".wav", name: id + ".wav",
+      kind: "audio", size: 320044, duration: 20, collections: [], tags: []})));
+    localStorage.setItem("nabnab.playback.v1", JSON.stringify({
+      preferences: {volume: 0.36, shuffled: true},
+      queue: {tracks: ["following", "queued", "playing", "queued"], order: [2, 1, 3, 0], cursor: 0},
+    }));
+  }
   if (location.search === "?stickers") {
     fixture.stickerPreviews = [];
     const image = {kind: "image", width: 320, height: 240, size: 2048, collections: []};
@@ -253,8 +262,8 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route("http://nabmedia.localhost/volume-track", async route => {
-    const wave = Buffer.alloc(16044);
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following)$/, async route => {
+    const wave = Buffer.alloc(route.request().url().endsWith("volume-track") ? 16044 : 320044);
     wave.write("RIFF", 0);
     wave.writeUInt32LE(wave.length - 8, 4);
     wave.write("WAVEfmt ", 8);
@@ -269,7 +278,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -871,8 +880,32 @@ try {
   await page.evaluate(() => fixture.dubTracks.reject("Active track failure"));
   await page.locator(".dub-expanded [role=alert]").getByText("Active track failure", {exact: true}).waitFor();
 
+  await page.goto(base + "?remove-playing");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator("#audio-toggle").click();
+  await page.waitForFunction(() => document.querySelector("#audio-engine").currentTime > 0);
+  const removeFile = async id => {
+    const row = page.locator(".media-item").filter({hasText: id + ".wav"});
+    await row.getByRole("checkbox").check();
+    await page.locator('.selection-toolbar [data-action="remove-media"]').click();
+    await page.locator('[data-action="confirm-remove-media"]').click();
+    await row.waitFor({state: "hidden"});
+  };
+  const savedQueue = () => page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).queue);
+  await removeFile("queued");
+  assert.deepEqual(await savedQueue(), {tracks: ["following", "playing"], order: [1, 0], cursor: 0});
+  const engine = page.locator("#audio-engine");
+  assert.equal(await engine.evaluate(media => media.paused), false);
+  await removeFile("playing");
+  assert.deepEqual((await savedQueue()).tracks, ["following"]);
+  assert.equal(await engine.evaluate(media => media.dataset.localPlayer), "following");
+  assert.equal(await engine.evaluate(media => media.paused), true);
+  await removeFile("following");
+  assert.equal(await savedQueue(), null);
+  assert.equal(await engine.getAttribute("src"), null);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal, archive playlists, and dubbing cancellation passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
 } finally {
   await browser.close();
 }

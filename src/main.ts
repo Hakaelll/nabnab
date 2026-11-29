@@ -607,12 +607,13 @@ function updateActivity(): void {
   required("#activity").hidden=page==='downloads'||working.length+pending.length===0;
   required("#activity-text").textContent=working.length?`${working.length} ${t("en curso", "in progress")} · ${stateLabel(working[0].state,t)}`:`${pending.length} ${t("pendientes", "pending")}`;
 }
-function applySnapshot(next: Snapshot): void {
+function applySnapshot(next: Snapshot, removedLibraryId?: string): void {
   snapshot=next;
-  audioPlayer.syncDesktopWheel();
   for(const id of downloads.selected)if(!snapshot.jobs.some(job=>job.id===id))downloads.selected.delete(id);
   for(const id of library.selected)if(!snapshot.library.some(item=>item.id===id))library.selected.delete(id);
   for(const id of tools.ids)if(!snapshot.library.some(item=>item.id===id))tools.ids.delete(id);
+  if (removedLibraryId) audioPlayer.forgetLibraryItem(removedLibraryId);
+  audioPlayer.syncDesktopWheel();
   renderCurrent();
 }
 async function refresh(): Promise<void> { applySnapshot(await command<Snapshot>("get_snapshot")); }
@@ -1060,7 +1061,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     }
     case 'confirm-remove-media': {
       required<HTMLDialogElement>("#library-remove-confirm").close();
-      applySnapshot(await command<Snapshot>("remove_library", {id}));
+      applySnapshot(await command<Snapshot>("remove_library", {id}), id);
       if (page === "library" && librarySection === "files" && document.activeElement === document.body) {
         document.getElementById("library-search")?.focus({preventScroll: true});
       }

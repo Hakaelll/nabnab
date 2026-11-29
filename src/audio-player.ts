@@ -43,6 +43,19 @@ interface Comparison {
   restoreAtEnd: boolean;
 }
 
+function withoutLibraryItem(queue: PlaybackQueue | null, id: string): PlaybackQueue | null {
+  if (!queue?.tracks.includes(id)) return queue;
+  const tracks: string[] = [];
+  const positions = queue.tracks.map(track => track === id ? -1 : tracks.push(track) - 1);
+  const order = queue.order.map(index => positions[index]).filter(index => index >= 0);
+  if (!order.length) return null;
+  const retainedBefore = queue.order.slice(0, queue.cursor).filter(index => positions[index] >= 0).length;
+  return {
+    tracks, order, cursor: Math.min(retainedBefore, order.length - 1),
+    resumeAudioId: queue.resumeAudioId === id ? undefined : queue.resumeAudioId,
+  };
+}
+
 export function createAudioPlayer(hooks: Hooks) {
   const { t } = hooks;
   const stored = readPlayback();
@@ -774,6 +787,44 @@ export function createAudioPlayer(hooks: Hooks) {
     hooks.render();
   }
 
+  function forgetLibraryItem(id: string) {
+    const active = currentId();
+    const before = currentQueue();
+    const remaining = withoutLibraryItem(before, id);
+    if (comparison?.queue?.tracks.includes(id)) {
+      const saved = comparison.queue;
+      comparison.queue = withoutLibraryItem(saved, id);
+      if (saved.tracks[saved.order[saved.cursor]] === id) {
+        comparison.time = 0;
+        comparison.playing = false;
+        comparison.sleep = "off";
+        comparison.sleepUntil = 0;
+        comparison.stopAt = 0;
+      }
+      saveSession();
+    }
+    if (before === remaining) return;
+    if (active === id && comparison) { restoreComparison(false); return; }
+    if (!remaining) { close(); return; }
+
+    trackWheel?.dismiss();
+    tracks = remaining.tracks;
+    order = remaining.order;
+    resumeAudioId = remaining.resumeAudioId;
+    if (active === id) {
+      const available = (index: number) => isPlayable(hooks.item(tracks[index]));
+      const next = order.findIndex((index, position) => position >= remaining.cursor && available(index));
+      const fallback = next < 0 ? order.findIndex(available) : next;
+      cursor = -1;
+      if (fallback >= 0) activate(fallback, false, true, false);
+      else close();
+    } else {
+      cursor = remaining.cursor;
+      saveSession();
+      render();
+    }
+  }
+
   function move(direction: 1 | -1, manual: boolean) {
     if (!media || cursor < 0) return;
     if (direction === -1 && media.currentTime > 3) { seek(0); return; }
@@ -1195,7 +1246,7 @@ export function createAudioPlayer(hooks: Hooks) {
     return true;
   }
 
-  return { mount, render, restore, play, playAt, playFrom, compareTrack, auditionTrack, restoreComparison, comparison: () => comparison?.queue ? "queue" : comparison ? "empty" : undefined, pause: () => media?.pause(), add, playNext, remove, input, click, key, current, nextEntries, seek, persist, detachMini, openFloatingMini,
+  return { mount, render, restore, play, playAt, playFrom, compareTrack, auditionTrack, restoreComparison, comparison: () => comparison?.queue ? "queue" : comparison ? "empty" : undefined, pause: () => media?.pause(), add, playNext, remove, forgetLibraryItem, input, click, key, current, nextEntries, seek, persist, detachMini, openFloatingMini,
     nativeMiniRestored: (dock: boolean) => { setDetached(false); if (dock) dockMini(); },
     syncDesktopWheel, wheelAction, isExpanded: () => expanded, isDetached: () => detached,
     timeFor: (id: string) => id === currentId() && matchesSource() && media?.readyState ? media.currentTime : undefined,
