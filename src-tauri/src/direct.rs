@@ -859,7 +859,7 @@ async fn download_named_with_network(
         return Err("The selected file exceeds its download size limit.".into());
     }
     if let Some(filename) = filename { validate_filename(filename)?; }
-    parsed_url(url, network)?;
+    let requested_resource = parsed_url(url, network)?;
     let metadata = fs::symlink_metadata(staging)
         .map_err(|_| "The owned download staging folder is unavailable.")?;
     #[cfg(windows)]
@@ -911,43 +911,59 @@ async fn download_named_with_network(
         network,
     )
     .await?;
-    if offset > 0 && response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+    // A 416 can confirm that every byte of the same published file is already on disk.
+    let complete_partial = offset > 0
+        && response.status() == StatusCode::RANGE_NOT_SATISFIABLE
+        && filename.is_some()
+        && expected_size == Some(offset)
+        && response.url() == &requested_resource
+        && saved.as_ref().map(|state| &state.etag) == etag(&response).as_ref()
+        && response.headers().get(header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("bytes */"))
+            .and_then(|value| value.parse::<u64>().ok()) == Some(offset);
+    if offset > 0 && response.status() == StatusCode::RANGE_NOT_SATISFIABLE && !complete_partial {
         offset = 0;
         response = fetch(url, None, None, false, cancel.clone(), network).await?;
     }
-    successful(&response)?;
-    let extension = if let Some(filename) = filename {
-        let content_type = response.headers().get(header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).unwrap_or("").split(';').next().unwrap_or("").trim();
-        if content_type.eq_ignore_ascii_case("text/html") && !filename.to_ascii_lowercase().ends_with(".html") && !filename.to_ascii_lowercase().ends_with(".htm") {
-            return Err("The source returned an HTML page instead of the selected file.".into());
-        }
-        None
-    } else { Some(media_type(&response)?.extension) };
-    let length = content_length(&response)?;
     let tag = etag(&response);
-    let total = if response.status() == StatusCode::PARTIAL_CONTENT {
-        let (start, end, total) = range_header(&response)?;
-        if offset == 0
-            || start != offset
-            || total != end.checked_add(1)
-            || length.is_some_and(|length| length != end - start + 1)
-            || saved.as_ref().map(|state| &state.etag) != tag.as_ref()
-        {
-            return Err("The resumed response has an invalid Content-Range or changed strong ETag. The partial was preserved.".into());
-        }
-        total
+    let (extension, total) = if complete_partial {
+        (None, Some(offset))
     } else {
-        if response.headers().contains_key(header::CONTENT_RANGE) {
-            return Err("A full response unexpectedly included Content-Range.".into());
-        }
-        offset = 0;
-        length
+        successful(&response)?;
+        let extension = if let Some(filename) = filename {
+            let content_type = response.headers().get(header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).unwrap_or("").split(';').next().unwrap_or("").trim();
+            if content_type.eq_ignore_ascii_case("text/html") && !filename.to_ascii_lowercase().ends_with(".html") && !filename.to_ascii_lowercase().ends_with(".htm") {
+                return Err("The source returned an HTML page instead of the selected file.".into());
+            }
+            None
+        } else { Some(media_type(&response)?.extension) };
+        let length = content_length(&response)?;
+        let total = if response.status() == StatusCode::PARTIAL_CONTENT {
+            let (start, end, total) = range_header(&response)?;
+            if offset == 0
+                || start != offset
+                || total != end.checked_add(1)
+                || length.is_some_and(|length| length != end - start + 1)
+                || saved.as_ref().map(|state| &state.etag) != tag.as_ref()
+            {
+                return Err("The resumed response has an invalid Content-Range or changed strong ETag. The partial was preserved.".into());
+            }
+            total
+        } else {
+            if response.headers().contains_key(header::CONTENT_RANGE) {
+                return Err("A full response unexpectedly included Content-Range.".into());
+            }
+            offset = 0;
+            length
+        };
+        (extension, total)
     };
     if matches!((expected_size, total), (Some(expected), Some(declared)) if expected != declared) {
         return Err(PUBLISHED_SIZE_MISMATCH.into());
     }
     let total = expected_size.or(total);
-    let same_resource = response.url() == &parsed_url(url, network)?;
+    let same_resource = response.url() == &requested_resource;
     if total.is_some_and(|length| length > max_bytes) { return Err("The selected file exceeds its download size limit.".into()); }
     if offset > 0 && !same_resource {
         return Err("The resumed resource changed its URL. The partial was preserved.".into());
@@ -960,19 +976,21 @@ async fn download_named_with_network(
     // Strong validators belong to one resource URI, not a different redirect target.
     let mut prefix = Vec::new();
     let mut checked_prefix = offset > 0 || filename.is_some();
-    if offset > 0 {
+    if offset > 0 && filename.is_none() {
         let mut first = File::open(&part)
             .map_err(|_| "Could not inspect the resumed partial.")?
             .take(PREFIX_LIMIT as u64);
         first
             .read_to_end(&mut prefix)
             .map_err(|_| "Could not inspect the resumed partial.")?;
-        if filename.is_none() { prefix_ready(&prefix, true)?; }
+        prefix_ready(&prefix, true)?;
         prefix.clear();
     }
     let mut file = partial_file(&part, offset)?;
     // Truncate an ignored-Range partial before installing the replacement validator.
-    save_resume(staging, &hash, tag.as_deref().filter(|_| same_resource))?;
+    if !complete_partial {
+        save_resume(staging, &hash, tag.as_deref().filter(|_| same_resource))?;
+    }
     let start = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
     let mut downloaded = offset;
@@ -991,7 +1009,9 @@ async fn download_named_with_network(
     };
     report(downloaded);
     loop {
-        let chunk = tokio::select! { _ = cancellation(cancel.clone()) => return Err(crate::engine::CANCELLED.into()), chunk = response.chunk() => chunk.map_err(|_| "The direct transfer was interrupted. Its owned partial was kept for retry.")? };
+        let chunk = if complete_partial { None } else {
+            tokio::select! { _ = cancellation(cancel.clone()) => return Err(crate::engine::CANCELLED.into()), chunk = response.chunk() => chunk.map_err(|_| "The direct transfer was interrupted. Its owned partial was kept for retry.")? }
+        };
         let Some(chunk) = chunk else {
             break;
         };
@@ -1316,6 +1336,45 @@ mod tests {
         assert_eq!(requests.len(), 2);
         assert!(requests.iter().all(|request| request.to_ascii_lowercase().contains("range: bytes=3-")));
         cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn a_complete_published_partial_requires_matching_version_and_length() {
+        for (tag, range, reuse) in [
+            ("\"stable\"", "bytes */6", true),
+            ("\"different\"", "bytes */6", false),
+            ("W/\"stable\"", "bytes */6", false),
+            ("\"stable\"", "bytes */7", false),
+        ] {
+            let mut replies = vec![reply(
+                "416 Range Not Satisfiable",
+                &[("Content-Range", range), ("ETag", tag), ("Content-Type", "text/html")],
+                b"range error",
+            )];
+            if !reuse {
+                replies.push(reply("200 OK", &[("Content-Length", "6"), ("Content-Type", "text/csv")], b"ABCDEF"));
+            }
+            let fixture = Fixture::start(replies);
+            let path = stage();
+            fs::write(path.join(PART), b"abcdef").unwrap();
+            let hash = url_hash(&format!("{}\ndataset.csv", fixture.url));
+            save_resume(&path, &hash, Some("\"stable\"")).unwrap();
+            let (_sender, cancel) = watch::channel(false);
+            let output = download_named_with_network(
+                &fixture.url, &path, Some("dataset.csv"), Some(6), cancel,
+                1, |_| {}, fixture.network,
+            ).await.unwrap();
+            assert_eq!(fs::read(output).unwrap(), if reuse { b"abcdef" } else { b"ABCDEF" });
+            assert!(path.join(COMPLETED).is_file());
+            assert!(!path.join(PART).exists());
+            let requests = fixture.finish();
+            assert_eq!(requests.len(), if reuse { 1 } else { 2 });
+            assert!(requests[0].to_ascii_lowercase().contains("range: bytes=6-"));
+            if !reuse {
+                assert!(!requests[1].to_ascii_lowercase().contains("range:"));
+            }
+            cleanup(&path);
+        }
     }
 
     #[tokio::test]
