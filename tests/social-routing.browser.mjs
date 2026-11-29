@@ -15,6 +15,19 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?archive-playlist") {
+    fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
+      source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0}];
+    const candidates = ["studio", "live"].map(id => ({
+      id, title: "Song (" + id + ")", artist: "Fixture Artist", album: null, duration: 180, versionMatches: false,
+    }));
+    state.library.push(...candidates.map(item => ({id: item.id, path: "C:/Downloads/" + item.id + ".mp3",
+      name: item.title + ".mp3", kind: "audio", size: 4096, duration: 180, collections: [], tags: []})));
+    fixture.archivePlaylist = {kind: "list", name: "Evening songs", rows: [{
+      entry: {kind: "remote", url: "https://open.spotify.com/track/fixture", title: "Song"},
+      artist: "Fixture Artist", duration: 180, version: null, candidates,
+    }]};
+  }
   if (location.search === "?course-notes") {
     const lesson = (id, title) => ({id, title, learned: false, assets: [], notes: []});
     const course = (id, title, lessons) => ({
@@ -200,7 +213,12 @@ const fixture = `
     if (cmd === "cache_status") return fixture.thumbnailCache ?? {bytes: 0, files: 0};
     if (cmd === "voice_cache_status") return {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
-    if (cmd === "personal_archive_list") return [];
+    if (cmd === "personal_archive_list") return fixture.archives ?? [];
+    if (cmd === "personal_archive_records" && fixture.archives) return {
+      rows: [{id: "evening", title: "Evening songs", source: "Playlist1.json", time: null, playedMs: null, trackCount: 1}],
+      total: 1, start: null, end: null, playedMs: null,
+    };
+    if (cmd === "personal_archive_match" && fixture.archivePlaylist) return fixture.archivePlaylist;
     if (cmd === "personal_archive_choose") return {source: "facebook-export.zip", fingerprint: "fixture", bytes: 100,
       categories: [
         {category: "posts", availability: "empty", files: 1, records: 0, formats: ["json"]},
@@ -236,7 +254,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -774,8 +792,36 @@ try {
   await page.getByText("Quitado de la biblioteca. El archivo se conserva en el disco.", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").map(call => call.args.id)), ["clip"]);
 
+  await page.goto(base + "?archive-playlist");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="archives"]').click();
+  await page.locator('[data-action="archive-open"][data-id="spotify"]').click();
+  await page.locator('[data-action="archive-category"][data-id="playlists"]').click();
+  const archivePlaylist = page.locator('[data-action="archive-match"][data-id="evening"]');
+  await page.locator("#archive-query").fill("Evening");
+  await page.locator("#archive-query").press("Enter");
+  await archivePlaylist.click();
+  const playlistHeading = page.locator("#audio-import-heading");
+  const backToArchive = page.getByRole("button", {name: "Volver a archivos personales", exact: true});
+  await playlistHeading.waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "audio-import-heading");
+  await backToArchive.press("Enter");
+  await archivePlaylist.waitFor();
+  assert.equal(await archivePlaylist.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.locator("#archive-query").inputValue(), "Evening");
+  await archivePlaylist.press("Enter");
+  await page.locator("#audio-match-summary-0").click();
+  assert.equal(await page.locator("#audio-match-0-original").isChecked(), true);
+  await page.locator("#audio-match-0-file-live").check();
+  await page.locator('[data-action="audio-import-review"]').click();
+  await page.locator(".audio-list-entries").getByText("Song (live)", {exact: true}).waitFor();
+  await backToArchive.press("Enter");
+  await archivePlaylist.waitFor();
+  assert.equal(await archivePlaylist.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "audio_playlist_save")), false);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, and library removal passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal, and archive playlist review passed.");
 } finally {
   await browser.close();
 }

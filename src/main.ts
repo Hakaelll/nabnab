@@ -217,7 +217,16 @@ const audioLibrary=createAudioLibrary({
 const personalArchives=createPersonalArchives({
   command, render: renderCurrent, notify, t,
   prepareLinks: async links => { navigate("home"); await batches.prepare(links.join("\n")); },
-  openPlaylist: preview => { librarySection = "audio"; navigate("library"); audioLibrary.openArchivePlaylist(preview); },
+  openPlaylist: (preview, record) => {
+    librarySection = "audio";
+    navigate("library");
+    audioLibrary.openArchivePlaylist(preview, () => {
+      librarySection = "archives";
+      navigate("library");
+      const action = document.querySelector<HTMLElement>(`[data-action="archive-match"][data-id="${CSS.escape(record)}"]`);
+      (action ?? document.getElementById("archive-title"))?.focus();
+    });
+  },
   returnToHeading: () => { required("#main").scrollTop = 0; document.getElementById("archive-title")?.focus({ preventScroll: true }); },
 });
 const organization=createOrganizationController({command,snapshot:()=>snapshot,refresh,render:renderCurrent,t});

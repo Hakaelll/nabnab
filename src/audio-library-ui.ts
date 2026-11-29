@@ -158,6 +158,7 @@ export function createAudioLibrary(hooks: Hooks) {
   let milliseconds = false;
   let importPage = 0;
   let reviewOrigin: string | null = null;
+  let archivePlaylistBack: (() => void) | null = null;
   const resolutions = new Map<number, string>();
   const matchQueries = new Map<number, string>();
   let audition: { index: number; id: string; title: string } | null = null;
@@ -568,7 +569,7 @@ export function createAudioLibrary(hooks: Hooks) {
             : action("audio-rematch-list", t("Buscar grabación", "Find recording"), "search", "quiet", `id="audio-review-entry-${index}" data-index="${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`)}</li>`;
       }).join("")}</ol>` : `<p class="field-note">${t("Selecciona pistas en Audio para añadirlas a una lista.", "Select tracks in Audio to add them to a playlist.")}</p>`}
       ${editing ? `<div class="button-group"><button class="button primary" type="submit" form="audio-playlist-form" ${disabled()}>${t("Guardar lista", "Save playlist")}</button>
-        ${action("audio-cancel-list", t("Cancelar", "Cancel"), undefined, "quiet", disabled())}
+        ${action("audio-cancel-list", archivePlaylistBack ? t("Volver a archivos personales", "Back to personal archives") : t("Cancelar", "Cancel"), archivePlaylistBack ? "back" : undefined, "quiet", disabled())}
         ${editing.id ? action("audio-remove-list", t("Eliminar lista", "Delete playlist"), undefined, "quiet", disabled()) : ""}</div>` : ""}</div>`;
   }
 
@@ -577,7 +578,9 @@ export function createAudioLibrary(hooks: Hooks) {
     const instruction = preview.kind === "csv" ? t("Confirma qué contiene cada columna.", "Confirm what each column contains.")
       : rematching ? t("Elige una grabación para sustituir una referencia en esta lista.", "Choose a recording to replace a reference in this playlist.")
         : t("Compara las grabaciones locales.", "Compare local recordings.");
-    const header = `<div class="page-heading"><div><h2 id="audio-import-heading" tabindex="-1">${h(preview.name)}</h2><p>${instruction}</p></div>${action("audio-cancel-import", rematching ? t("Cerrar revisión", "Close review") : t("Cerrar importación", "Close import"), "close", "quiet", disabled())}</div>`;
+    const closeLabel = archivePlaylistBack ? t("Volver a archivos personales", "Back to personal archives")
+      : rematching ? t("Cerrar revisión", "Close review") : t("Cerrar importación", "Close import");
+    const header = `<div class="page-heading"><div><h2 id="audio-import-heading" tabindex="-1">${h(preview.name)}</h2><p>${instruction}</p></div>${action("audio-cancel-import", closeLabel, archivePlaylistBack ? "back" : "close", "quiet", disabled())}</div>`;
     if (preview.kind === "csv") {
       const labels: Record<Column, string> = {
         locator: t("Ruta o URL", "Path or URL"), id: t("Identificador", "Identifier"), title: tagName("title"),
@@ -737,6 +740,7 @@ export function createAudioLibrary(hooks: Hooks) {
     const saved = await hooks.command<AudioPlaylist[]>("audio_playlist_save", { id, name, entries });
     activeList = id ?? saved.at(-1)?.id ?? "";
     editing = null;
+    archivePlaylistBack = null;
     await hooks.refresh();
   }
 
@@ -934,11 +938,13 @@ export function createAudioLibrary(hooks: Hooks) {
       }); break;
       case "audio-cancel-read": if (request) await hooks.command("cancel_file_source_inspection", { requestId: request }); break;
       case "audio-create-list":
+        archivePlaylistBack = null;
         editing = { id: null, name: "", entries: category === "playlists" ? [] : [...selected].flatMap(id => { const item = itemFor(id); return item ? [localEntry(item)] : []; }) };
         category = "playlists"; hooks.render(); document.getElementById("audio-playlist-name")?.focus(); break;
       case "audio-import-list": await run(async () => {
         const preview = await hooks.command<ImportPreview | null>("audio_playlist_choose");
         if (!preview) return;
+        archivePlaylistBack = null;
         imported = preview;
         mapping = {};
         resetMatchReview();
@@ -955,6 +961,7 @@ export function createAudioLibrary(hooks: Hooks) {
         await run(async () => {
           const preview = await hooks.command<ImportPreview>("audio_playlist_rematch", { listId: list.id });
           await hooks.refresh();
+          archivePlaylistBack = null;
           imported = preview;
           resetMatchReview();
           reviewOrigin = button.id;
@@ -972,7 +979,11 @@ export function createAudioLibrary(hooks: Hooks) {
       case "audio-cancel-import": {
         const saved = imported?.kind === "list" && imported.listId !== undefined;
         const origin = reviewOrigin;
-        imported = null; resetMatchReview(); hooks.render();
+        const back = archivePlaylistBack;
+        archivePlaylistBack = null;
+        imported = null; resetMatchReview();
+        if (back) { back(); break; }
+        hooks.render();
         if (saved) (document.getElementById(origin ?? "audio-rematch-list") ?? document.getElementById("audio-active-list"))?.focus();
       } break;
       case "audio-audition": {
@@ -1014,8 +1025,15 @@ export function createAudioLibrary(hooks: Hooks) {
         imported = null; resetMatchReview();
         hooks.render(); document.getElementById("audio-playlist-name")?.focus();
       } break;
-      case "audio-edit-list": if (list) { editing = { id: list.id, name: list.name, entries: [...list.entries] }; hooks.render(); } break;
-      case "audio-cancel-list": editing = null; hooks.render(); break;
+      case "audio-edit-list": if (list) { archivePlaylistBack = null; editing = { id: list.id, name: list.name, entries: [...list.entries] }; hooks.render(); } break;
+      case "audio-cancel-list": {
+        const back = archivePlaylistBack;
+        archivePlaylistBack = null;
+        editing = null;
+        if (back) back();
+        else hooks.render();
+        break;
+      }
       case "audio-remove-list": if (editing?.id) await run(async () => {
         await hooks.command("audio_playlist_remove", { id: editing?.id });
         activeList = ""; editing = null; await hooks.refresh();
@@ -1176,12 +1194,14 @@ export function createAudioLibrary(hooks: Hooks) {
     return true;
   }
 
-  function openArchivePlaylist(preview: ImportPreview) {
+  function openArchivePlaylist(preview: ImportPreview, back: () => void) {
     category = "playlists";
     imported = preview;
     editing = null;
     resetMatchReview();
+    archivePlaylistBack = back;
     hooks.render();
+    document.getElementById("audio-import-heading")?.focus();
   }
 
   function selectBook(id: string): boolean {

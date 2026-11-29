@@ -105,7 +105,7 @@ interface Hooks {
   render(): void;
   notify(message: string, kind: "success" | "info"): void;
   prepareLinks(links: string[]): Promise<void>;
-  openPlaylist(preview: ImportPreview): void;
+  openPlaylist(preview: ImportPreview, record: string): void;
   returnToHeading(): void;
   t: Copy;
 }
@@ -896,10 +896,16 @@ export function createPersonalArchives(hooks: Hooks) {
           id: archiveId, category: postAttachments ? "media" : category, record: button.dataset.id, consent: privateOpen,
         })) hooks.notify(t("Copia guardada.", "Copy saved."), "success");
       }); break;
-      case "archive-match": await run(async () => {
-        const match = await hooks.command<ImportPreview>("personal_archive_match", { id: archiveId, record: button.dataset.id });
-        hooks.openPlaylist(match);
-      }); break;
+      case "archive-match": {
+        const id = archiveId;
+        const record = button.dataset.id;
+        if (!record) break;
+        await run(async () => {
+          const match = await hooks.command<ImportPreview>("personal_archive_match", { id, record });
+          if (visible && archiveId === id && category === "playlists") hooks.openPlaylist(match, record);
+        });
+        break;
+      }
     }
     return true;
   }

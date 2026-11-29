@@ -51,6 +51,8 @@ In **Listening**, switch between **History**, **Artists and shows**, and **Track
 
 ![Tracks and episodes grouped by time in Windows with synthetic history](personal-archive-listening-groups.png)
 
+In **Playlists**, choose **Match in Audio** to compare local recordings. From the review or the unsaved playlist, choose **Back to personal archives** to discard the draft and return to the same playlist with your archive search in place.
+
 Contacts and messages require explicit selection at import and explicit reveal when browsing. Private CSV export asks for confirmation and writes readable text to the chosen destination. The archive index uses Windows DPAPI. Managed media resides in a user-restricted local directory and can be copied out with **Save copy**. Personal archives live outside the ordinary Library index used by global search, portable collections, CLI, and MCP.
 
 Reimporting the same SHA-256 package under the same provider and account adds missing records and categories. Nabnab extracts missing media and reports how many selected files it reused. It counts each managed copy once. Open **Provenance → Remove import** to delete the indexed records and managed media copies while preserving the source export.
