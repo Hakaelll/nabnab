@@ -18,6 +18,8 @@ En el mini flotante de audio, **Salto rápido** sustituye temporalmente los cont
 
 Usa **↑** y **↓** para subir o bajar el volumen cinco puntos en vídeo o música. En la barra y el mini, el atajo funciona cuando el foco está en el reproductor. Los controles de formulario mantienen su manejo habitual con las flechas. En silencio, **↓** conserva el silencio y **↑** empieza en el 5 %. El botón **Activar sonido** recupera el último nivel audible, incluso tras reiniciar con el volumen a cero.
 
+Con el foco en el reproductor, **K** alterna entre reproducir y pausar, **←** y **→** buscan cinco segundos, **J** y **L** buscan diez y **M** activa o desactiva el silencio. **Ctrl + ←** y **Ctrl + →** recorren la cola. **Espacio** activa el botón enfocado. Los campos y sliders conservan sus propias teclas.
+
 | Muestra verificada en Windows | Resultado |
 | --- | --- |
 | MP4 vertical, H.264 y AAC, 360 × 640 | Vídeo, búsqueda temporal y reanudación |

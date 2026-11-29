@@ -4,6 +4,7 @@ import type { AudioPlaylist, LocalTrack } from "./library-types";
 import { createMiniPlayer, hasPlayerArtwork, playerArtist } from "./mini-player";
 import type { createSceneControls } from "./music-scene-controls";
 import { audiobookResumePosition, chapterAt, isAudiobook, isPlayable, isSleepTimer, playbackRates, readPlayback, resumePosition, savePlayback, sleepTimerOptions, type PlaybackQueue, type SleepTimer } from "./playback-preferences";
+import { playbackShortcut } from "./playback-shortcuts";
 import { connectPlaybackSignal } from "./playback-signal";
 import { createPlaybackStage, type StageState } from "./playback-stage";
 import { durationLabel } from "./presentation";
@@ -1100,14 +1101,17 @@ export function createAudioPlayer(hooks: Hooks) {
     const target = event.target;
     const inMini = target instanceof HTMLElement && mini?.contains(target);
     if ((inMini || detached) && event.key === "Escape") { void restoreMini().then(restored => { if (restored) dockMini(); }); return true; }
-    if ((event.key === "ArrowUp" || event.key === "ArrowDown")
-      && !event.altKey && !event.metaKey && !event.shiftKey && !event.ctrlKey
-      && target instanceof HTMLElement && (inMini || host && !host.hidden && host.contains(target))
-      && !target.closest("input, select, textarea, [contenteditable]:not([contenteditable='false'])")) {
-      stepVolume(event.key === "ArrowUp" ? 1 : -1);
-      return true;
+    if (!media || !(target instanceof HTMLElement) || !(inMini || host && !host.hidden && host.contains(target))) return false;
+    const shortcut = playbackShortcut(event);
+    switch (shortcut?.kind) {
+      case "toggle": click("audio-player-toggle"); break;
+      case "seek": seek(media.currentTime + shortcut.seconds); break;
+      case "volume": stepVolume(shortcut.direction); break;
+      case "mute": mute(); break;
+      case "track": move(shortcut.direction, true); break;
+      default: return false;
     }
-    return false;
+    return true;
   }
 
   function openExternal(id: string) {

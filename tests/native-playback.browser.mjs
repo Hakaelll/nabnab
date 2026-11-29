@@ -1948,11 +1948,46 @@ async function verifyVideoChapters(initial) {
   assert.equal(await chapters.inputValue(), "");
   await chapters.selectOption("15");
   await clickStage("back");
+  const compactToggle = page.locator("#audio-toggle");
+  const compactSeek = page.locator("#audio-seek");
+  await compactToggle.press("j");
+  await wait(async () => Math.abs((await playing()).time - 5) < 0.05);
+  await compactSeek.press("ArrowRight");
+  await wait(async () => Math.abs((await playing()).time - 5.1) < 0.05);
+  await compactToggle.press("l");
+  await wait(async () => Math.abs((await playing()).time - 15.1) < 0.05);
+  await compactToggle.press("m");
+  assert.equal((await playing()).muted, true);
+  await page.locator("#audio-mute").press("Space");
+  assert.equal((await playing()).muted, false);
+  assert.equal((await playing()).paused, true);
+  await compactToggle.press("k");
+  await wait(async () => !(await playing()).paused);
+  await compactToggle.press("k");
+  await wait(async () => (await playing()).paused);
+
+  await page.locator("#audio-mini").click();
+  const miniToggle = page.locator("#mini-toggle");
+  const pausedAt = (await playing()).time;
+  await miniToggle.press("ArrowLeft");
+  await wait(async () => Math.abs((await playing()).time - (pausedAt - 5)) < 0.05);
+  assert.equal((await playing()).paused, true);
+  await miniToggle.press("m");
+  assert.equal((await playing()).muted, true);
+  await miniToggle.press("m");
+  await miniToggle.press("k");
+  await wait(async () => !(await playing()).paused);
+  await miniToggle.press("k");
+  await wait(async () => (await playing()).paused);
+  await page.locator("#mini-dock").press("Space");
+  await compactToggle.waitFor();
+  assert.equal((await playing()).paused, true);
+
   await play(plain.id);
   await wait(async () => (await playing()).id === plain.id && !(await playing()).paused);
   assert.equal(await stage().locator(".stage-chapter-mark").count(), 0);
   assert.doesNotMatch(await seek.getAttribute("aria-valuetext"), /Apertura|Recorrido|Cierre/);
-  console.log("Native MP4 chapter markers, preview, keyboard and source changes passed at 900 and 1180 px.");
+  console.log("Native chapter previews, shortcuts in the compact and mini players, and source changes passed at 900 and 1180 px.");
 }
 
 try {

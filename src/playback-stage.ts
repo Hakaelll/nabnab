@@ -3,6 +3,7 @@ import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
 import { durationLabel } from "./presentation";
 import { createPlaybackPreview } from "./playback-preview";
 import { chapterAt, playbackRates, type PlaybackPreferences } from "./playback-preferences";
+import { playbackShortcut } from "./playback-shortcuts";
 import { createStyledCaptions } from "./styled-captions";
 import { icon, option, type Icon } from "./views-common";
 
@@ -586,28 +587,21 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
       else hooks.back();
       return true;
     }
-    if (event.target instanceof HTMLElement && event.target.closest("input, select, textarea, [contenteditable]:not([contenteditable='false'])")) return false;
-    const lower = event.key.toLowerCase();
-    if (event.altKey || event.metaKey || event.shiftKey) return false;
-    if (event.ctrlKey) {
-      if (lower === "arrowleft" || lower === "arrowright") { hooks.move(lower === "arrowleft" ? -1 : 1); return true; }
-      return false;
-    }
-    if (lower === " " && event.target instanceof HTMLButtonElement) return false;
-    switch (lower) {
-      case " ": case "k": toggleOnSurface(); break;
-      case "arrowleft": case "j": hooks.seek(media.currentTime - (lower === "j" ? 10 : 5)); break;
-      case "arrowright": case "l": hooks.seek(media.currentTime + (lower === "l" ? 10 : 5)); break;
-      case "arrowup": case "arrowdown": {
-        hooks.stepVolume(lower === "arrowup" ? 1 : -1);
+    const shortcut = playbackShortcut(event);
+    switch (shortcut?.kind) {
+      case "toggle": toggleOnSurface(); break;
+      case "seek": hooks.seek(media.currentTime + shortcut.seconds); break;
+      case "track": hooks.move(shortcut.direction); break;
+      case "volume": {
+        hooks.stepVolume(shortcut.direction);
         const sound = hooks.sound();
         const audibleVolume = sound.muted ? 0 : sound.volume;
         showFeedback(`${icon(audibleVolume === 0 ? "muted" : "volume")}<span>${Math.round(audibleVolume * 100)}%</span>`, "volume");
         break;
       }
-      case "m": hooks.mute(); break;
-      case "f": hooks.fullscreen(); break;
-      case "c": if (item?.kind !== "video") return false; toggleCaptions(); break;
+      case "mute": hooks.mute(); break;
+      case "fullscreen": hooks.fullscreen(); break;
+      case "captions": if (item?.kind !== "video") return false; toggleCaptions(); break;
       default: return false;
     }
     return true;
