@@ -527,6 +527,21 @@ pub(crate) fn partial_len(path: &Path) -> Result<Option<u64>, String> {
     Ok(regular(path)?.map(|metadata| metadata.len()))
 }
 
+pub(crate) fn unfinished_bytes(staging: &Path) -> Result<u64, String> {
+    if regular(&staging.join(COMPLETED))?.is_some() {
+        return Ok(0);
+    }
+    Ok(partial_len(&staging.join(PART))?.unwrap_or(0))
+}
+
+pub(crate) fn discard_unfinished(staging: &Path) -> Result<(), String> {
+    if unfinished_bytes(staging)? > 0 {
+        fs::remove_file(staging.join(PART))
+            .map_err(|error| write_error(error, "Could not discard the direct partial."))?;
+    }
+    Ok(())
+}
+
 fn read_resume(staging: &Path, hash: &str) -> Result<Option<Resume>, String> {
     let path = staging.join(RESUME);
     let Some(metadata) = regular(&path)? else {
@@ -890,11 +905,11 @@ async fn download_named_with_network(
         }
     }
     let part = staging.join(PART);
-    let saved = read_resume(staging, &hash)?;
     let mut offset = regular(&part)?.map_or(0, |metadata| metadata.len());
     if offset > max_bytes {
         return Err("The owned direct partial exceeds its size limit.".into());
     }
+    let saved = if offset > 0 { read_resume(staging, &hash)? } else { None };
     if saved.is_none() || expected_size.is_some_and(|size| offset > size) {
         offset = 0;
     }

@@ -798,7 +798,7 @@ async function importMedia(folders: boolean, intoTools=false): Promise<void> {
   applySnapshot(next);if(next.library.length>previous.size)notify(t("Importado sin copiar ni modificar los originales.", "Imported without copying or modifying originals."),"success");
 }
 async function importUrlFile(path?: string): Promise<void> {const urls=await command<string[]>("import_url_file",path?{path}:undefined);if(urls.length){if(page!=='home')navigate('home');updateSourceInput(urls.join("\n"));}}
-async function actOnJobs(ids: string[], action: "cancel"|"retry"|"pause"): Promise<void> {if(ids.length)applySnapshot(await command<Snapshot>("job_action",{ids,action}));}
+async function actOnJobs(ids: string[], action: "cancel"|"retry"|"pause"|"discard-partial"): Promise<void> {if(ids.length)applySnapshot(await command<Snapshot>("job_action",{ids,action}));}
 async function loadSettingsSection(): Promise<void> {
   if(!desktop)return;const section=preferences.section;
   if(section==='engines'){await platforms.loadComponents();preferences.engines=await command<EngineStatus[]>("engine_status");enginesReady=preferences.engines.length>=4&&preferences.engines.every(engine=>engine.status==='installed');}
@@ -988,6 +988,16 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       break;
     }
     case 'cancel-job':await actOnJobs([id],'cancel');break;
+    case 'discard-direct-partial': {
+      const moveFocus = document.activeElement === button;
+      const scope = inspectorBody.contains(button) ? inspectorBody : required('#page-content');
+      await actOnJobs([id], 'discard-partial');
+      if (moveFocus && !button.isConnected && document.activeElement === document.body) {
+        [...scope.querySelectorAll<HTMLElement>('[data-action="retry-job"], [data-action="review-public-file"]')]
+          .find(control => control.dataset.id === id)?.focus();
+      }
+      break;
+    }
     case 'pause-job': {
       const moveFocus = document.activeElement === button;
       const scope = inspectorBody.contains(button) ? inspectorBody : required('#page-content');

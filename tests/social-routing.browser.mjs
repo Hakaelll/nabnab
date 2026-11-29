@@ -190,6 +190,10 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "job_action" && args.action === "discard-partial" && location.search === "?thumbnail") {
+      state.jobs = state.jobs.map(job => args.ids.includes(job.id) ? {...job, progress: null} : job);
+      return state;
+    }
     if (cmd === "library_search" && ["?palette-ranking", "?course-notes", "?remove-playing"].includes(location.search)) return [];
     if (cmd === "remove_library") {
       state.library = state.library.filter(item => item.id !== args.id);
@@ -493,17 +497,28 @@ try {
   const record = "https://zenodo.org/records/123";
   await page.evaluate(async record => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
-    await emit("job-update", {
+    const job = {
       ...fixture.state.jobs[0], title: "Large dataset", provider: "Zenodo", updatedAt: 5,
       source: {kind: "publicFile", selection: {sourceUrl: record, assetId: "large", filename: "large.csv"}},
       state: "error", error: {code: "disk_full", technical: "8000 bytes needed, 2000 bytes available."},
-    });
+      progress: {phase: "direct-partial", downloaded: 4096},
+    };
+    fixture.state.jobs[0] = job;
+    await emit("job-update", job);
   }, record);
   await row.getByText(/Falta espacio en la carpeta de descargas/).waitFor();
+  await row.getByText(/4 KB en el parcial/).waitFor();
   assert.equal(await row.getByRole("button", {name: "Reintentar", exact: true}).isEnabled(), true);
   await row.locator('[data-action="inspect-job"]').press("Enter");
   await jobDetails.getByText("Diagnóstico técnico", {exact: true}).press("Enter");
   await jobDetails.getByText("8000 bytes needed, 2000 bytes available.", {exact: true}).waitFor();
+  await jobDetails.getByText("Parcial en disco", {exact: true}).waitFor();
+  const discard = jobDetails.getByRole("button", {name: "Descartar parcial", exact: true});
+  await discard.press("Enter");
+  await discard.waitFor({state: "hidden"});
+  const retry = jobDetails.getByRole("button", {name: "Reintentar", exact: true});
+  assert.equal(await retry.evaluate(button => button === document.activeElement), true);
+  assert.equal(await row.getByText(/4 KB en el parcial/).count(), 0);
   await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
   await page.evaluate(async record => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");

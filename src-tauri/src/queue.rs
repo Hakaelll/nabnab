@@ -338,6 +338,15 @@ impl Job {
             && self.error.as_ref().is_some_and(|error| matches!(error.code.as_str(), "webdav_interrupted" | "mounted_interrupted"))
     }
 
+    fn can_have_direct_partial(&self) -> bool {
+        self.automation.is_none() && matches!(self.source, Source::Download { .. } | Source::PublicFile { .. })
+    }
+
+    fn has_direct_partial(&self) -> bool {
+        self.can_have_direct_partial() && matches!(self.state, JobState::Error | JobState::Paused)
+            && self.progress.as_ref().is_some_and(|progress| progress.phase == "direct-partial")
+    }
+
     pub fn recover(&mut self) {
         if self.state.active()
             || self.state == JobState::Pending
@@ -349,6 +358,10 @@ impl Job {
             self.progress = None;
             self.next_retry_at = None;
             self.updated_at = now();
+        }
+        if self.run_id > 0 && self.can_have_direct_partial() && matches!(self.state, JobState::Error | JobState::Paused) {
+            self.progress = stage_path(self).ok().and_then(|(_, path)| owned_stage(self, &path).ok())
+                .and_then(|staging| direct_partial_progress(&staging, self.run_id));
         }
         if self.run_id == 0 || (!matches!(self.state, JobState::Paused | JobState::Cancelled) && !self.interrupted_personal_copy()) {
             return;
@@ -934,7 +947,7 @@ pub(crate) fn automation_cancel(state:&AppState,id:&str,client_id:&str)->Result<
     action_authorized(state,&[id.to_owned()],"cancel",Some(client_id))
 }
 fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:Option<&str>) -> Result<(), String> {
-    if ids.len() > 1000 || !matches!(action, "cancel" | "retry" | "pause") {
+    if ids.len() > 1000 || !matches!(action, "cancel" | "retry" | "pause" | "discard-partial") {
         return Err("Invalid queue action.".into());
     }
     let mut guard = state.repository.lock().unwrap();
@@ -977,6 +990,17 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
     for index in indices {
         let job = &mut repo.data.jobs[index];
         match action {
+            "discard-partial" if job.has_direct_partial() => {
+                if state.runtime.active.lock().unwrap().contains_key(&job.id) {
+                    cleanup_error = Some("Wait for the download to finish stopping before discarding its partial.".into());
+                    continue;
+                }
+                if let Err(error) = discard_direct_partial(job) {
+                    cleanup_error = Some(error);
+                    continue;
+                }
+                job.progress = None;
+            }
             "cancel"
                 if job.state.active()
                     || matches!(job.state, JobState::Pending | JobState::Paused)
@@ -1167,6 +1191,22 @@ fn owned_stage(job: &Job, staging: &Path) -> Result<PathBuf, String> {
         );
     }
     Ok(canonical)
+}
+
+fn direct_partial_progress(staging: &Path, run_id: u64) -> Option<Progress> {
+    let bytes = crate::direct::unfinished_bytes(staging).ok()?;
+    (bytes > 0).then_some(Progress {
+        request_id: run_id, phase: "direct-partial".into(), percent: None, speed: None,
+        downloaded: Some(bytes as f64), total: None,
+    })
+}
+
+fn discard_direct_partial(job: &Job) -> Result<(), String> {
+    let (_, staging) = stage_path(job)?;
+    match fs::symlink_metadata(&staging) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        _ => crate::direct::discard_unfinished(&owned_stage(job, &staging)?),
+    }
 }
 
 fn discard_personal_partial(job: &Job) -> Result<(), String> {
@@ -2018,6 +2058,10 @@ async fn execute(app: AppHandle, state: Arc<AppState>, job: Job, cancel: watch::
                             current.state = JobState::Pending;
                         } else if current.state != JobState::Cancelled {
                             current.state = JobState::Error;
+                            if !size_mismatch && current.can_have_direct_partial() {
+                                current.progress = staging.as_ref().ok()
+                                    .and_then(|path| direct_partial_progress(path, job.run_id));
+                            }
                         }
                         current.error = Some(error);
                     }
@@ -2909,6 +2953,46 @@ mod tests {
         assert!(reopened.data.jobs[0].interrupted_personal_copy());
         assert!(reopened.data.jobs[0].progress.is_none());
         drop(reopened);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn discarding_an_owned_direct_partial_keeps_the_failed_job_and_other_files() {
+        let (root, mut repo) = fixture();
+        let jobs = enqueue_download(&mut repo, vec!["https://example.org/sample.mp4".into()], vec![],
+            Format::Mp4, None, None, None, "discard-direct").unwrap();
+        let id = jobs[0].id.clone();
+        let job = &mut repo.data.jobs[0];
+        job.run_id = 1;
+        job.state = JobState::Error;
+        job.error = Some(Failure::classify(crate::direct::INSUFFICIENT_TRANSFER_SPACE, "download").into());
+        let staging = stage(job).unwrap();
+        let partial = staging.join(".direct-source.part");
+        let kept = root.join("media").join("existing.mp4");
+        fs::write(&partial, b"abcdef").unwrap();
+        fs::write(&kept, b"existing").unwrap();
+        repo.save().unwrap();
+        drop(repo);
+
+        let repo = Repository::open(&root, &root.join("media")).unwrap();
+        assert_eq!(repo.data.jobs[0].progress.as_ref().and_then(|progress| progress.downloaded), Some(6.0));
+        let state = AppState::default();
+        *state.repository.lock().unwrap() = Some(repo);
+        let (sender, _cancel) = watch::channel(false);
+        state.runtime.active.lock().unwrap().insert(id.clone(), sender);
+        assert!(action(&state, std::slice::from_ref(&id), "discard-partial").is_err());
+        assert!(partial.is_file());
+        state.runtime.active.lock().unwrap().remove(&id);
+        action(&state, &[id], "discard-partial").unwrap();
+        assert!(!partial.exists());
+        assert_eq!(fs::read(kept).unwrap(), b"existing");
+        let repo = state.repository.lock().unwrap();
+        let job = &repo.as_ref().unwrap().data.jobs[0];
+        assert_eq!(job.state, JobState::Error);
+        assert_eq!(job.error.as_ref().unwrap().code, "disk_full");
+        assert!(job.progress.is_none());
+        drop(repo);
+        drop(state);
         fs::remove_dir_all(root).unwrap();
     }
 
