@@ -18,7 +18,8 @@ const chaptersOnly = process.env.NABNAB_RESEARCH_CHAPTER_FILTERS_ONLY === "1";
 const communityOnly = process.env.NABNAB_RESEARCH_COMMUNITY_ONLY === "1";
 const zenodoOnly = process.env.NABNAB_RESEARCH_ZENODO_ONLY === "1";
 const arxivDetailsOnly = process.env.NABNAB_RESEARCH_ARXIV_DETAILS_ONLY === "1";
-const allProviders = !languageOnly && !chaptersOnly && !communityOnly && !zenodoOnly && !arxivDetailsOnly;
+const arxivCopiesOnly = process.env.NABNAB_RESEARCH_ARXIV_COPIES_ONLY === "1";
+const allProviders = !languageOnly && !chaptersOnly && !communityOnly && !zenodoOnly && !arxivDetailsOnly && !arxivCopiesOnly;
 const port = process.env.NABNAB_RESEARCH_DEBUG_PORT || 9259;
 const endpoint = `http://127.0.0.1:${port}`;
 const child = spawn(process.env.NABNAB_RESEARCH_TEST_EXE ?? path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
@@ -272,7 +273,7 @@ try {
     return { exactVersion: "2506.08399v1", queueUnchanged: true };
   });
 
-  if (allProviders) await verify("arXiv", async () => {
+  if (allProviders || arxivCopiesOnly) await verify("arXiv", async () => {
     const paper = "2506.08399";
     const source = await inspect(`https://arxiv.org/abs/${paper}`);
     assert.deepEqual(source.assets.map(asset => asset.version), ["v2", "v1"]);
@@ -285,6 +286,33 @@ try {
       const result = await queue(source, asset, Number(headers.headers.get("content-length")), "document");
       assert.equal(result.bytes.subarray(0, 5).toString(), "%PDF-");
       saved.push(result);
+      if (version !== "v1") continue;
+      await page.locator("#url").fill(source.sourceUrl);
+      await page.locator("#load").click();
+      const filter = page.getByRole("combobox", { name: "Copia local" });
+      const versionOne = page.getByRole("checkbox", { name: /^Versión 1 · / });
+      const versionTwo = page.getByRole("checkbox", { name: /^Versión 2 · / });
+      await filter.selectOption("saved");
+      assert.equal(await versionOne.count(), 1);
+      assert.equal(await versionTwo.count(), 0);
+      await filter.selectOption("missing");
+      assert.equal(await versionOne.count(), 0);
+      await page.getByRole("button", { name: "Marcar versiones sin copia" }).press("Enter");
+      assert.equal(await versionTwo.isChecked(), true);
+      const review = page.getByRole("button", { name: "Solo seleccionados" });
+      assert.equal(await review.evaluate(button => button === document.activeElement), true);
+      await review.press("Enter");
+      const selectedHeading = page.getByRole("heading", { name: "Versiones seleccionadas" });
+      await selectedHeading.waitFor();
+      assert.equal(await page.locator("[data-file-source-select]:checked").count(), 1);
+      assert.equal((await getSnapshot()).jobs.length, 1);
+      for (const [width, height] of [[1180, 780], [900, 620]]) {
+        await page.setViewportSize({ width, height });
+        assert.ok(await page.locator(".file-sources").evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+        await versionTwo.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(data, `arxiv-selected-${width}.png`) });
+      }
+      if (arxivCopiesOnly) return { saved: "v1", selected: "v2", jobs: 1 };
     }
     assert.notEqual(saved[0].item.path, saved[1].item.path);
     assert.notDeepEqual(saved[0].bytes, saved[1].bytes);
@@ -363,6 +391,7 @@ try {
   });
   const expected = communityOnly ? ["Zenodo community"] : chaptersOnly ? ["LibriVox chapter filters"] : languageOnly ? ["LibriVox language"] : zenodoOnly ? ["Zenodo"]
     : arxivDetailsOnly ? ["arXiv version details"]
+    : arxivCopiesOnly ? ["arXiv"]
     : ["LibriVox language", "arXiv", "Zenodo", "LibriVox"];
   assert.deepEqual(results, expected, errors.map(String).join("\n"));
 } catch (error) {

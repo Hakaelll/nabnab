@@ -147,7 +147,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
   function canReviewPublicSelection() {
     return tab === "public" && publicPage !== null && publicPage.assets.length > 0
-      && (publicPage.provider === "zenodo" || publicPage.provider === "librivox");
+      && (publicPage.provider === "zenodo" || publicPage.provider === "librivox" || isArxivFamily(publicPage));
   }
   function matchesCopyFilter(hasCopy: boolean) {
     return localCopyFilter === "all" || hasCopy === (localCopyFilter === "saved");
@@ -291,22 +291,24 @@ export function createFileSources(hooks: FileSourceHooks) {
       t(`Registro ${record.recordId}`, `Record ${record.recordId}`), record.familyId && t(`Familia ${record.familyId}`, `Family ${record.familyId}`)];
     return `<p class="field-note">${h(metadata.filter(Boolean).join(" · "))}</p>`;
   }
-  function publicRows(visible: PublicAsset[], reviewing: boolean, localChapters: ReadonlySet<string>, savedZenodo: ReadonlyMap<string, LibraryItem> | null): string {
+  function publicRows(visible: PublicAsset[], reviewing: boolean, localChapters: ReadonlySet<string>, copies: ReadonlyMap<string, LibraryItem> | null): string {
     if (isZenodoCommunity(publicPage)) return "";
     if (isZenodoHistory(publicPage)) return publicPage?.entries.length ? "" : `<p class="file-source-empty">${t("Zenodo no devolvió versiones públicas para esta familia.", "Zenodo returned no public versions for this family.")}</p>`;
     if (!publicPage || !publicPage.assets.length && publicPage.entries.length) return "";
     const { provider, rights } = publicPage;
     const research = provider === "arxiv" || provider === "librivox" || provider === "zenodo";
-    const copies = provider === "arxiv" ? arxivCopies(hooks.library()) : savedZenodo;
-    const group = provider === "arxiv" ? t("Versiones del PDF", "PDF versions")
+    const group = provider === "arxiv" ? reviewing ? t("Versiones seleccionadas", "Selected versions") : t("Versiones del PDF", "PDF versions")
       : provider === "librivox" ? reviewing ? t("Capítulos seleccionados", "Selected chapters") : t("Capítulos", "Chapters")
       : reviewing ? t("Archivos seleccionados", "Selected files") : t("Archivos disponibles", "Available files");
     const empty = reviewing ? provider === "librivox" ? t("No hay capítulos seleccionados.", "No chapters are selected.") : t("No hay archivos seleccionados.", "No files are selected.")
       : provider === "librivox" ? t("No hay capítulos con estos filtros.", "No chapters match these filters.")
         : t("No hay archivos con este filtro.", "No files match this filter.");
-    const markVisible = !reviewing && savedZenodo && publicPage.assets.length
+    const markVisible = !reviewing && isArxivFamily(publicPage) && copies && publicPage.assets.length
+      ? action("file-source-select-arxiv-missing", t("Marcar versiones sin copia", "Select versions without a copy"), "list", "quiet",
+        busy || publicSelected.size >= 199 || !visible.some(asset => !copies.has(asset.id) && !publicSelected.has(asset.id)) ? "disabled" : "")
+      : !reviewing && provider === "zenodo" && copies && publicPage.assets.length
       ? action("file-source-select-zenodo-missing", t("Marcar archivos sin copia", "Select files without a copy"), "list", "quiet",
-        busy || publicSelected.size >= 199 || !visible.some(asset => !savedZenodo.has(asset.id) && !publicSelected.has(asset.id)) ? "disabled" : "")
+        busy || publicSelected.size >= 199 || !visible.some(asset => !copies.has(asset.id) && !publicSelected.has(asset.id)) ? "disabled" : "")
       : provider === "librivox" && !reviewing && visible.length
         ? action("file-source-select-chapters", localCopyFilter === "missing"
           ? t("Marcar capítulos sin copia", "Select chapters without a copy") : t("Seleccionar capítulos visibles", "Select visible chapters"),
@@ -399,7 +401,8 @@ export function createFileSources(hooks: FileSourceHooks) {
     const localCount = localChapters.size;
     const zenodoFiles = isPublic && publicPage?.provider === "zenodo" && !isSearch;
     const savedZenodo = zenodoFiles && publicPage ? zenodoCopies(publicPage.assets, hooks.library()) : null;
-    const localCopies = chapters ? localChapters : savedZenodo;
+    const savedFiles = isPublic && publicPage?.provider === "arxiv" ? arxivCopies(hooks.library()) : savedZenodo;
+    const localCopies = family ? savedFiles : chapters ? localChapters : savedZenodo;
     const canReview = canReviewPublicSelection();
     const reviewing = canReview && publicSelectionReview;
     const visibleAssets = isPublic ? publicPage?.assets.filter(reviewing ? asset => publicSelected.has(asset.id) : asset =>
@@ -442,7 +445,7 @@ export function createFileSources(hooks: FileSourceHooks) {
           ${isPublic && publicPage?.provider === "archive" ? `<select id="file-source-kind" aria-label="${t("Tipo de archivo", "File type")}">${option("all", t("Originales y derivados", "Originals and derivatives"), filter)}${option("original", t("Solo originales", "Originals only"), filter)}${option("derivative", t("Solo derivados", "Derivatives only"), filter)}</select>` : ""}
           ${chapters ? chapterLanguageFilter(chapters, reviewing) + readerFilter(chapters, reviewing) : ""}
           ${localCopies ? `<select id="file-source-copy-filter" aria-label="${t("Copia local", "Local copy")}" ${reviewing || busy ? "disabled" : ""}>
-            ${option("all", chapters ? t("Todos los capítulos", "All chapters") : t("Todos los archivos", "All files"), localCopyFilter)}
+            ${option("all", family ? t("Todas las versiones", "All versions") : chapters ? t("Todos los capítulos", "All chapters") : t("Todos los archivos", "All files"), localCopyFilter)}
             ${option("missing", t("Sin copia local", "Without a local copy"), localCopyFilter)}
             ${option("saved", t("En Biblioteca", "In Library"), localCopyFilter)}
           </select>` : ""}
@@ -450,7 +453,7 @@ export function createFileSources(hooks: FileSourceHooks) {
           <span${chapters || zenodoFiles ? ' aria-live="polite"' : ""}>${chapters ? t(`${visibleAssets.length} de ${chapters.length} capítulos cargados`, `${visibleAssets.length} of ${chapters.length} loaded chapters`)
             : zenodoFiles ? t(`${visibleAssets.length} de ${loadedCount} archivos cargados`, `${visibleAssets.length} of ${loadedCount} loaded files`)
               : `${loadedCount} ${t("cargados", "loaded")}`}</span>
-        </div>` : ""}${isPublic ? publicRows(visibleAssets, reviewing, localChapters, savedZenodo) : cloudRows()}
+        </div>` : ""}${isPublic ? publicRows(visibleAssets, reviewing, localChapters, savedFiles) : cloudRows()}
         ${cursor ? `<div class="file-source-pagination"><p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : isSearch ? t(`${publicPage?.entries.length ?? 0} resultados cargados.`, `${publicPage?.entries.length ?? 0} results loaded.`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !catalogReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
   }
   function handleInput(element: HTMLElement): boolean {
@@ -678,16 +681,20 @@ export function createFileSources(hooks: FileSourceHooks) {
         });
       } break;
       case "file-source-select-chapters":
-      case "file-source-select-zenodo-missing": {
-        const zenodo = name === "file-source-select-zenodo-missing";
-        if (!busy && !publicSelectionReview && publicPage?.provider === (zenodo ? "zenodo" : "librivox")) {
-          if (zenodo && localCopyFilter === "saved") break;
-          const saved = zenodo ? zenodoCopies(publicPage.assets, hooks.library())
+      case "file-source-select-zenodo-missing":
+      case "file-source-select-arxiv-missing": {
+        const provider = name === "file-source-select-arxiv-missing" ? "arxiv"
+          : name === "file-source-select-zenodo-missing" ? "zenodo" : "librivox";
+        const missingOnly = provider !== "librivox";
+        if (!busy && !publicSelectionReview && publicPage?.provider === provider) {
+          if (missingOnly && localCopyFilter === "saved") break;
+          const saved = provider === "arxiv" ? arxivCopies(hooks.library())
+            : provider === "zenodo" ? zenodoCopies(publicPage.assets, hooks.library())
             : librivoxCopies(publicPage.assets[0]?.audiobook?.bookId, hooks.library());
           for (const asset of publicPage.assets) {
             if (!matchesPublicFilter(asset) || publicSelected.has(asset.id)) continue;
             const hasCopy = saved.has(asset.id);
-            if (zenodo ? hasCopy : !matchesCopyFilter(hasCopy)) continue;
+            if (missingOnly ? hasCopy : !matchesCopyFilter(hasCopy)) continue;
             if (publicSelected.size >= 199) {
               hooks.notify(t("Se alcanzó el límite de 199 archivos por lote.", "The 199-file batch limit was reached."));
               break;
