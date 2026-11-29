@@ -947,8 +947,12 @@ fn action_authorized(state: &AppState, ids: &[String], action: &str, client_id:O
     }
     if action == "retry" {
         for index in &indices {
-            if repo.data.jobs[*index].automation.is_some(){return Err("Automation approvals are single use. Prepare and approve a new plan to run this operation again.".into());}
-            if let Source::Download { url, .. } = &repo.data.jobs[*index].source {
+            let job = &repo.data.jobs[*index];
+            if job.automation.is_some(){return Err("Automation approvals are single use. Prepare and approve a new plan to run this operation again.".into());}
+            if job.error.as_ref().is_some_and(|error| error.code == "public_file_changed") {
+                return Err(crate::file_sources::SELECTION_CHANGED.into());
+            }
+            if let Source::Download { url, .. } = &job.source {
                 check_cooldown(repo, url).map_err(|failure| failure.technical)?;
             }
         }

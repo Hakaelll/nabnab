@@ -145,6 +145,28 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail").length), 1);
   assert.equal(await page.evaluate(() => window.thumbnailReloads), 0);
 
+  await page.locator("#job-search").fill("");
+  const record = "https://zenodo.org/records/123";
+  await page.evaluate(async record => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {
+      ...fixture.state.jobs[0], title: "Changed dataset", provider: "Zenodo", updatedAt: 3,
+      source: { kind: "publicFile", selection: { sourceUrl: record, assetId: "large", filename: "large.csv" } },
+      state: "error", error: { code: "public_file_changed", retryable: false },
+    });
+  }, record);
+  const reviewSource = row.getByRole("button", { name: "Revisar origen" });
+  await reviewSource.waitFor();
+  assert.equal(await row.locator('[data-action="retry-job"]').count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Reintentar errores" }).isEnabled(), false);
+  await reviewSource.press("Enter");
+  const recordHeading = page.getByRole("heading", { name: "Dataset fixture" });
+  await recordHeading.waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent === "Dataset fixture");
+  const reviewed = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "public_source_inspect"));
+  assert.equal(reviewed.at(-1).args.url, record);
+  assert.equal(await page.locator("[data-file-source-select]:checked").count(), 0);
+
   await load();
   await page.setViewportSize({ width: 900, height: 620 });
   await inspect("https://zenodo.org/records/123");

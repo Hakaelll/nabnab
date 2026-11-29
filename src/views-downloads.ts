@@ -10,6 +10,7 @@ function sourceLabel(job:Job,t:Copy):string{switch(job.source.kind){case 'voice'
 function profileLabel(job:Job,t:Copy):string{switch(job.source.kind){case 'voice':return t('Narración WAV','WAV narration');case 'dubVoice':return t('Voz sincronizada WAV','Synchronized WAV voice');case 'dubVideo':return t('Copia con doblaje MKV','MKV dubbed copy');case 'capture':return t('Finalizar captura','Finalize capture');case 'imageAssets':return job.source.options.kind;case 'background':return `${t('Eliminar fondo','Remove background')} · ${job.source.selection.options.format.toUpperCase()}`;case 'upscale':return `${t('Ampliar','Upscale')} ×${job.source.selection.options.scale}`;case 'sticker':return job.source.selection.options.profile.startsWith('telegram')?'Telegram · Sticker':'WhatsApp · Sticker';case 'fileAnalysis':return t('Comparación de archivos','File comparison');case 'fileRename':return t('Renombrar','Rename');case 'fileUndo':return t('Deshacer renombrado','Undo rename');case 'portableExport':return t('Exportar ZIP','Export ZIP');case 'portableImport':return t('Importar colección','Import collection');case 'webArchive':return job.source.format.toUpperCase();case 'documentEdit':return job.source.options.kind;case 'ocr':return job.source.options.output;case 'ocrText':return t('Texto corregido','Corrected text');case 'publicFile':return job.source.selection.filename;case 'personalFile':return job.source.selection.path.at(-1)??t('Copia local','Local copy');case 'cloudFile':return job.source.selection.exportMime??t('Archivo original','Original file');case 'attribution':return t('Ficha de atribución','Attribution record');case 'advancedFile':return 'HTTP';case 'palette':return t('Paleta','Palette');case 'stems':return t('Separar pistas · FLAC','Separate stems · FLAC');case 'audioTagsCopy':return t('Copia con etiquetas','Tagged copy');case 'audioPreview':return t('Escucha previa · 20 s','Audio preview · 20 s');case 'captionEdit':return t('Editar subtítulos','Edit subtitles');case 'captionTranslation':return t('Traducir subtítulos','Translate subtitles');case 'captionTranslationExport':return t('Exportar traducción','Export translation');case 'mediaEdit':return job.source.options.kind;case 'providerExport':return job.source.operation;case 'download':return job.source.format;case 'transform':return toolName(job.source.options.kind,t);case 'live':return t('Grabación limitada','Limited recording');case 'telegram':return job.source.attachment.kind;case 'torrent':return 'BitTorrent';case 'document':return job.source.options.operation;case 'galleryExport':return t('Galería local','Local gallery');}}
 function jobErrorLabel(job: Job, t: Copy): string {
   switch (job.error?.code) {
+    case "public_file_changed": return t("El archivo publicado cambió o ya no está disponible. Revisa el origen.", "The published file changed or is no longer available. Review the source.");
     case "partial_operation": return t("El renombrado quedó parcial. Revisa su historial para continuar o deshacer.", "The rename is partial. Review its history to resume or undo.");
     case "mounted_interrupted":
     case "webdav_interrupted": {
@@ -37,6 +38,12 @@ export function needsPersonalCopyReview(job: Job): job is Job & { source: Extrac
   return job.state === "error" && job.source.kind === "personalFile"
     && (code === "mounted_changed" || code === "webdav_changed" || code === "sftp_changed");
 }
+export function needsPublicFileReview(job: Job): job is Job & { source: Extract<Job["source"], { kind: "publicFile" }> } {
+  return job.state === "error" && job.source.kind === "publicFile" && job.error?.code === "public_file_changed";
+}
+export function canRetryFailedJob(job: Job): boolean {
+  return (job.state === "error" || job.state === "cancelled") && !needsPersonalCopyReview(job) && !needsPublicFileReview(job);
+}
 function savedPersonalBytes(job: Job): number {
   return job.state === "paused" && job.source.kind === "personalFile" ? job.progress?.downloaded ?? 0 : 0;
 }
@@ -61,6 +68,7 @@ function jobActions(job: Job, t: Copy): string {
   const cancel = hasPartial ? discard : t("Cancelar", "Cancel");
   return `${job.source.kind==="captionTranslation"&&job.state==="completed"?action("translation-open-draft",t("Abrir borrador","Open draft"),"document","icon-button",id):""}${job.source.kind==='live'&&job.state==='downloading'&&job.progress?.phase.startsWith('recording:')?action("stop-recording",t("Detener y guardar","Stop and save"),"check","secondary",id):""}${(job.state === "pending"||job.source.kind==='voice'&&activeStates.includes(job.state)||(job.source.kind==='torrent'||job.source.kind==='advancedFile'||canPauseCopy)&&job.state==='downloading') ? action("pause-job", t("Pausar", "Pause"), "pause", "icon-button", id + ` title="${t("Pausar trabajo", "Pause job")}"`) : ""}
     ${needsPersonalCopyReview(job) ? action("review-personal-copy", t("Revisar versión", "Review version"), "file", "secondary", id)
+      : needsPublicFileReview(job) ? action("review-public-file", t("Revisar origen", "Review source"), "file", "icon-button", id + ` title="${t("Revisar origen", "Review source")}"`)
       : ["error", "cancelled", "paused"].includes(job.state) ? action("retry-job", retry, "retry", "icon-button", id + ` title="${retry}"`) : ""}
     ${cancellableStates.includes(job.state) || hasPartial ? action("cancel-job", cancel, "close", "icon-button", id + ` title="${cancel}"`) : ""}`;
 }
@@ -97,8 +105,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
   const playablePaths = new Set(snapshot.library.filter(isPlayable).map(item => item.path));
   const previewItems = new Map(snapshot.library.filter(item => !item.missing && (item.kind === "image" || item.kind === "video")).map(item => [item.path, item.id]));
   const filters: [DownloadView["filter"],string][] = [["all",t("Todas", "All")],["activity",t("Actividad", "Activity")],["pending",t("Pendientes", "Pending")],["completed",t("Completadas", "Completed")],["error",t("Errores", "Errors")]];
-  const canRetrySelected = view.selected.size > 0 && snapshot.jobs.some(job => view.selected.has(job.id)
-    && (job.state === "error" || job.state === "cancelled") && !needsPersonalCopyReview(job));
+  const canRetrySelected = snapshot.jobs.some(job => view.selected.has(job.id) && canRetryFailedJob(job));
   const counts = { all: snapshot.jobs.length, activity: 0, pending: 0, completed: 0, error: 0 };
   for (const job of snapshot.jobs) {
     if (activeStates.includes(job.state)) counts.activity++;

@@ -44,7 +44,7 @@ import { startGraphics,handleEmblemClick } from "./graphics";
 import { errorLabel, errorDetails, isCancelled, isNoVideo, isTwitterPost, searchKey } from "./presentation";
 import { activeStates, cancellableStates, defaultToolOptions, initialSettings, sourceUrls, type BridgeStatus, type Copy, type DownloadView, type EngineStatus, type HomeState, type Job, type LibraryView, type Page, type SessionStatus, type Settings, type SettingsSection, type SettingsView, type ThumbnailCacheStatus, type VoiceCacheStatus, type Snapshot, type Startup, type ToolKind, type ToolOptions, type ToolsView, type Media } from "./contracts";
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
-import { needsPersonalCopyReview } from "./views-downloads";
+import { canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
 import {createBatchController} from './batch-ui';
 import {createSourcesController} from './sources-ui';
@@ -948,8 +948,16 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       const job = snapshot.jobs.find(job => job.id === id);
       if (job && needsPersonalCopyReview(job)) await personalServers.reviewCopy(job.id, job.source.selection);
     } break;
+    case 'review-public-file': {
+      const job = snapshot.jobs.find(job => job.id === id);
+      if (!job || !needsPublicFileReview(job)) break;
+      platformModule = 'fileSources';
+      navigate('platforms');
+      await fileSources.open(job.source.selection.sourceUrl);
+      (document.querySelector<HTMLElement>('.file-source-result-heading h2[tabindex]') ?? document.getElementById('file-source-url'))?.focus();
+    } break;
     case 'cancel-selected':await actOnJobs(snapshot.jobs.filter(job=>downloads.selected.has(job.id)&&cancellableStates.includes(job.state)).map(job=>job.id),'cancel');break;
-    case 'retry-selected':await actOnJobs(snapshot.jobs.filter(job=>downloads.selected.has(job.id)&&['error','cancelled'].includes(job.state)&&!needsPersonalCopyReview(job)).map(job=>job.id),'retry');break;
+    case 'retry-selected':await actOnJobs(snapshot.jobs.filter(job=>downloads.selected.has(job.id)&&canRetryFailedJob(job)).map(job=>job.id),'retry');break;
     case 'clear-job-selection':downloads.selected.clear();renderCurrent();break;
     case 'copy-job-error':{const job=snapshot.jobs.find(job=>job.id===id);if(job?.error)await copyText(job.error.technical);break;}
     case 'library-filter':{const value=button.dataset.filter;if(isLibraryFilter(value)){library.filter=value;library.offset=0;renderCurrent();}break;}

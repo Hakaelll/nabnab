@@ -4,6 +4,9 @@ use std::{collections::HashMap, sync::{Arc, Mutex}};
 use tauri::State;
 use tokio::sync::watch;
 
+pub(crate) const SELECTION_CHANGED: &str =
+    "The selected source file changed. Inspect it again to create a new local version.";
+
 #[derive(Default)]
 pub struct BrowserState {
     active: Mutex<HashMap<u64, watch::Sender<bool>>>,
@@ -59,7 +62,7 @@ impl PublicSelection {
             || self.sha256.as_ref().is_some_and(|hash|asset.sha256.as_ref()!=Some(hash))
             || self.checksum.as_ref().is_some_and(|checksum|asset.checksum.as_ref()!=Some(checksum))
             || !chapter_matches
-        { return Err("The selected source file changed. Inspect it again to create a new local version.".into()); }
+        { return Err(SELECTION_CHANGED.into()); }
         Ok(())
     }
 }

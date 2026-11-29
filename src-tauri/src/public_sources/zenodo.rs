@@ -376,12 +376,12 @@ pub(super) async fn resolve(target: &ZenodoTarget, id: &str) -> Result<Asset, St
     let key = id.strip_prefix(&format!("zenodo:{record_id}:")).ok_or("Invalid Zenodo file identifier.")?;
     let raw = metadata(format!("{RECORDS}/{record_id}")).await?;
     if id_field(&raw["id"]) != Some(*record_id) || !files_open(&raw) {
-        return Err("This Zenodo record version no longer exposes its files publicly.".into());
+        return Err(crate::file_sources::SELECTION_CHANGED.into());
     }
     file_list(&raw).into_iter()
         .find(|file| file["key"].as_str().or(file["filename"].as_str()) == Some(key))
         .and_then(|file| asset(&raw, *record_id, file))
-        .ok_or_else(|| "The selected Zenodo file is no longer available.".into())
+        .ok_or_else(|| crate::file_sources::SELECTION_CHANGED.into())
 }
 
 #[cfg(test)]
