@@ -31,9 +31,13 @@ const fixture = `
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
         assets: [["large", 1610612736], ["unknown", null], ["small", 100]].map(([id, size]) => ({
           id, size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
+          version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e" : null,
         }))};
     }
-    if (cmd === "queue_public_files") return [];
+    if (cmd === "queue_public_files") {
+      if (fixture.staleZenodo) throw "ZENODO_REVIEW_CHANGED";
+      return [];
+    }
     if (cmd === "thumbnail") return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     if (cmd === "inspect_media") {
       if (fixture.pending) return new Promise(resolve => { fixture.resolve = resolve; });
@@ -194,10 +198,22 @@ try {
     await summary.scrollIntoViewIfNeeded();
     await page.screenshot({ path: process.env.NABNAB_ZENODO_REVIEW_CAPTURE });
   }
-  await page.getByRole("button", {name: "Confirmar descarga", exact: true}).click();
+  await page.evaluate(() => { fixture.staleZenodo = true; });
+  await page.getByRole("button", {name: "Confirmar descarga", exact: true}).press("Enter");
   const queued = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files"));
   assert.equal(queued.length, 1);
   assert.deepEqual(queued[0].args.assetIds, ["large", "unknown"]);
+  assert.deepEqual(queued[0].args.reviewedFiles, {
+    large: { filename: "large.csv", size: 1610612736, version: "v1", checksum: "md5:d41d8cd98f00b204e9800998ecf8427e" },
+    unknown: { filename: "unknown.csv", size: null, version: "v1", checksum: null },
+  });
+  assert.match(await page.locator(".file-source-selection").getByRole("alert").innerText(), /Actualiza la lista/);
+  const refreshFiles = page.getByRole("button", {name: "Actualizar archivos", exact: true});
+  assert.equal(await refreshFiles.evaluate(button => document.activeElement === button), true);
+  await page.keyboard.press("Enter");
+  await file("large").waitFor();
+  assert.equal(await page.locator("[data-file-source-select]:checked").count(), 0);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
   assert.deepEqual(errors, []);
   console.log("X video routing, download thumbnail stability and Zenodo review passed.");
 } finally {

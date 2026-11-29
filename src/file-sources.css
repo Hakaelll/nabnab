@@ -103,6 +103,7 @@ label.file-source-row { cursor: pointer; }
 .file-source-selection-title > span { color: var(--muted); font-size: 12px; flex: 1; }
 .file-source-selection > label { color: var(--muted); font-size: 12px; display: grid; gap: 8px; }
 .file-source-selection > label input { width: 100%; }
+.file-source-selection > .field-note { grid-column: 1 / -1; margin: 0; }
 .file-source-destination { min-width: 0; align-self: center; position: relative; }
 .file-source-destination > span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .file-source-destination > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }

@@ -140,6 +140,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let chapterLanguage = "";
   let query = "";
   let publicSelectionReview = false;
+  let zenodoReviewStale = false;
   let busy: "inspect" | "verify" | "queue" | "connect" | "configure" | "revoke" | null = null;
   let checkedCopy: { id: string; matches: boolean } | null = null;
   let arxivDetails: { id: string; page: PublicPage } | null = null;
@@ -152,7 +153,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   const publicSelected = new Map<string, PublicAsset>();
   const cloudSelected = new Map<string, CloudEntry>();
   const exports = new Map<string, string>();
-  function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; checkedCopy = null; arxivDetails = null; }
+  function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; zenodoReviewStale = false; checkedCopy = null; arxivDetails = null; }
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
   function canReviewPublicSelection() {
     return tab === "public" && publicPage !== null && publicPage.assets.length > 0
@@ -387,7 +388,9 @@ export function createFileSources(hooks: FileSourceHooks) {
       : t(`${size.unknown} archivos sin tamaño publicado`, `${size.unknown} files without a published size`) : "";
     const total = [known, unknown].filter(Boolean).join(" + ");
     const review = tab === "public" && publicPage?.provider === "zenodo" && needsDatasetReview(size);
+    const stale = tab === "public" && zenodoReviewStale;
     const queueLabel = busy === "queue" ? t("Añadiendo…", "Adding…")
+      : stale ? t("Actualizar archivos", "Refresh files")
       : review && !publicSelectionReview ? t("Revisar descarga", "Review download")
       : review ? t("Confirmar descarga", "Confirm download")
       : t("Añadir a Descargas", "Add to Downloads");
@@ -400,7 +403,8 @@ export function createFileSources(hooks: FileSourceHooks) {
       <div class="file-source-destination"><span>${t("Destino", "Destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>
         ${hooks.chooseFolder ? action("file-source-destination", t("Cambiar", "Change"), "folder", "quiet", busy ? "disabled" : "") : ""}
       </div>
-      ${action("file-source-queue", queueLabel, review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length ? "disabled" : "")}
+      ${stale ? `<p class="field-note" role="alert">${t("La selección ya no coincide con la ficha guardada. Actualiza la lista y vuelve a elegir los archivos.", "The selection no longer matches the saved record. Refresh the list and choose the files again.")}</p>` : ""}
+      ${action("file-source-queue", queueLabel, stale ? "retry" : review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length && !stale ? "disabled" : "")}
     </div>`;
   }
   function connectionCard(provider: CloudProvider): string {
@@ -685,6 +689,12 @@ export function createFileSources(hooks: FileSourceHooks) {
       } break;
       case "file-source-queue": {
         if (busy) break;
+        if (tab === "public" && zenodoReviewStale && publicPage) {
+          url = publicPage.sourceUrl;
+          await inspectPublic();
+          (document.querySelector<HTMLElement>(".file-source-result-heading h2") ?? document.getElementById("file-source-url"))?.focus();
+          break;
+        }
         if (tab === "public" && publicPage?.provider === "zenodo" && !publicSelectionReview
           && needsDatasetReview(selectionSize([...publicSelected.values()]))) {
           publicSelectionReview = true;
@@ -694,12 +704,28 @@ export function createFileSources(hooks: FileSourceHooks) {
         }
         const sourceUrl = publicPage?.sourceUrl;
         const assetIds = [...publicSelected.keys()];
+        const reviewedFiles = publicPage?.provider === "zenodo" && tab === "public"
+          ? Object.fromEntries([...publicSelected.values()].map(({ id, filename, size, version, checksum }) =>
+            [id, { filename, size, version, checksum: checksum ?? null }]))
+          : undefined;
         const selections = [...cloudSelected.values()].map(entry => ({ ...entry.selection, exportMime: entry.exports.length ? exports.get(entry.selection.id) ?? entry.selection.exportMime ?? entry.exports[0]?.mime ?? null : null }));
         if (tab === "public" ? !sourceUrl || !assetIds.length : !selections.length) break;
+        const restoreQueueFocus = document.activeElement === element;
         await perform("queue", async () => {
-          await hooks.command(tab === "public" ? "queue_public_files" : "queue_cloud_files", tab === "public" ? { sourceUrl, assetIds, collection: collection.trim(), clientRequest: crypto.randomUUID() } : { selections, collection: collection.trim(), clientRequest: crypto.randomUUID() });
+          const request = { collection: collection.trim(), clientRequest: crypto.randomUUID() };
+          try {
+            if (tab === "public") await hooks.command("queue_public_files", { ...request, sourceUrl, assetIds, reviewedFiles });
+            else await hooks.command("queue_cloud_files", { ...request, selections });
+          } catch (failure) {
+            if (!reviewedFiles || errorMessage(failure) !== "ZENODO_REVIEW_CHANGED") throw failure;
+            zenodoReviewStale = true;
+            return;
+          }
           clearSelection(); await hooks.refresh(); hooks.notify(t("Selección añadida a Descargas.", "Selection added to Downloads."), "success");
         });
+        if (zenodoReviewStale && restoreQueueFocus) {
+          document.querySelector<HTMLElement>('[data-action="file-source-queue"]')?.focus();
+        }
       } break;
       case "cloud-status": await loadConnections(); break;
       case "cloud-configure-open": {

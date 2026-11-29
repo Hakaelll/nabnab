@@ -49,10 +49,13 @@ const rpc = (name, args = {}) => page.evaluate(async ({ name, args }) => {
 }, { name, args });
 const inspect = url => rpc("public_source_inspect", { url, cursor: null, requestId: ++requestId });
 const getSnapshot = () => rpc("get_snapshot");
+const zenodoReview = ({ id, filename, size, version, checksum }) => ({ [id]: { filename, size, version, checksum } });
 
 async function queue(source, asset, size, kind) {
   assert.ok(size > 0 && size <= 2 * 1024 * 1024);
-  const jobs = await rpc("queue_public_files", { sourceUrl: source.sourceUrl, assetIds: [asset.id], collection: "Prueba de fuentes públicas", clientRequest: randomUUID() });
+  const jobs = await rpc("queue_public_files", { sourceUrl: source.sourceUrl, assetIds: [asset.id],
+    collection: "Prueba de fuentes públicas", clientRequest: randomUUID(),
+    reviewedFiles: source.provider === "zenodo" ? zenodoReview(asset) : undefined });
   assert.equal(jobs.length, 1);
   const { job, item } = await wait(async () => {
     const snapshot = await getSnapshot();
@@ -371,6 +374,15 @@ try {
     const asset = source.assets.find(value => value.filename === "Fig_3b_left.csv");
     assert.equal(asset.size, 450);
     assert.equal(asset.checksum, "md5:e9cdc5528564d20d0516ef90a9e3a980");
+    for (const reviewedFiles of [
+      zenodoReview({ ...asset, size: null }),
+      zenodoReview({ ...asset, checksum: "md5:d41d8cd98f00b204e9800998ecf8427e" }),
+    ]) {
+      await assert.rejects(rpc("queue_public_files", {
+        sourceUrl: source.sourceUrl, assetIds: [asset.id], collection: "", clientRequest: randomUUID(), reviewedFiles,
+      }), /ZENODO_REVIEW_CHANGED$/);
+    }
+    assert.equal((await getSnapshot()).jobs.length, 0);
     const { item } = await queue(source, asset, asset.size, "document");
     assert.equal(item.name, "Fig_3b_left.csv");
     const jobCount = (await getSnapshot()).jobs.length;

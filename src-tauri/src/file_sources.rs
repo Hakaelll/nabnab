@@ -168,19 +168,48 @@ fn collection(value: &str) -> Result<String, String> {
     Ok(value.trim().to_owned())
 }
 
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewedZenodoFile {
+    filename: String,
+    size: Option<u64>,
+    version: Option<String>,
+    checksum: Option<String>,
+}
+
 #[tauri::command]
-pub fn queue_public_files(state: State<Arc<AppState>>, source_url: String, asset_ids: Vec<String>, collection: String, client_request: String) -> Result<Vec<queue::Job>, String> {
+pub fn queue_public_files(state: State<Arc<AppState>>, source_url: String, asset_ids: Vec<String>, collection: String, client_request: String, reviewed_files: Option<HashMap<String, ReviewedZenodoFile>>) -> Result<Vec<queue::Job>, String> {
     let collection = self::collection(&collection)?;
     if asset_ids.is_empty() || asset_ids.len() > 199 { return Err("Select 1–199 files from the inspected source.".into()); }
     let mut tasks = {
+        const ZENODO_REVIEW_CHANGED: &str = "ZENODO_REVIEW_CHANGED";
         let pages = state.file_sources.pages.lock().unwrap();
-        let page = pages.get(&source_url).ok_or("Inspect the source again before downloading its files.")?;
+        let page = pages.get(&source_url).ok_or(if reviewed_files.is_some() {
+            ZENODO_REVIEW_CHANGED
+        } else {
+            "Inspect the source again before downloading its files."
+        })?;
+        let zenodo = page.provider == public_sources::Provider::Zenodo;
         let mut tasks = Vec::new();
         let mut selected = std::collections::HashSet::new();
         let mut attribution = Vec::new();
         for id in asset_ids {
             if !selected.insert(id.clone()) { continue; }
-            let asset = page.assets.iter().find(|a| a.id == id).ok_or("Select only files listed in the inspected source.")?;
+            let asset = page.assets.iter().find(|a| a.id == id).ok_or(if zenodo {
+                ZENODO_REVIEW_CHANGED
+            } else {
+                "Select only files listed in the inspected source."
+            })?;
+            if zenodo {
+                let reviewed = reviewed_files.as_ref().and_then(|files| files.get(&id));
+                let current = ReviewedZenodoFile {
+                    filename: asset.filename.clone(), size: asset.size,
+                    version: asset.version.clone(), checksum: asset.checksum.clone(),
+                };
+                if reviewed != Some(&current) {
+                    return Err(ZENODO_REVIEW_CHANGED.into());
+                }
+            }
             crate::direct::validate_filename(&asset.filename)?;
             let selection = PublicSelection {
                 source_url: asset.source_url.clone(), asset_id: asset.id.clone(), filename: asset.filename.clone(),
