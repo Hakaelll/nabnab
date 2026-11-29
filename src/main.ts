@@ -635,6 +635,7 @@ async function locateMedia(id: string): Promise<void> {
 }
 function navigate(next: Page): void {
   arxivReaderId = null;
+  if (next !== "platforms" || platformModule !== "fileSources") fileSources.leave();
   if(next!=='downloads')courseDownloadOrigin=null;
   if(next!=='tools'){voice.deactivate();stemsTool.leave();}
   else if(localToolModule!=='stems')stemsTool.leave();

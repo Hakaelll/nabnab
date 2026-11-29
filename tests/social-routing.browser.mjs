@@ -15,6 +15,12 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?zenodo-copy") {
+    state.library.push({id: "zenodo-local", path: "C:/Downloads/large.csv", kind: "file", name: "large.csv",
+      duration: null, size: 1610612736, collections: [], tags: [],
+      details: {contentId: "large", sourceVersion: "v1", sourceChecksum: "md5:d41d8cd98f00b204e9800998ecf8427e"}});
+    fixture.copyChecks = [];
+  }
   if (location.search === "?arxiv") {
     const paper = "2506.08399";
     const sourceUrl = "https://arxiv.org/abs/" + paper;
@@ -241,6 +247,7 @@ const fixture = `
           version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e" : null,
         }))};
     }
+    if (cmd === "verify_zenodo_copy") return new Promise(resolve => fixture.copyChecks.push({resolve, requestId: args.requestId}));
     if (cmd === "queue_public_files") {
       if (fixture.staleZenodo) throw "ZENODO_REVIEW_CHANGED";
       return [];
@@ -314,7 +321,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?arxiv", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1052,8 +1059,33 @@ try {
     [{id: "arxiv-local", page: 2}, {id: "arxiv-local", page: 2}]);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "open_media")), false);
 
+  await page.goto(base + "?zenodo-copy");
+  const openDataset = async () => {
+    await page.locator('button[data-page="platforms"]').click();
+    await page.locator('[data-action="open-fileSources"][data-id="zenodo"]').click();
+    await page.locator("#file-source-url").fill("https://zenodo.org/records/123");
+    await page.locator("#file-source-url").press("Enter");
+  };
+  const verifyCopy = page.getByRole("button", {name: "Verificar copia de large.csv", exact: true});
+  await openDataset();
+  await verifyCopy.click();
+  await page.waitForFunction(() => fixture.copyChecks.length === 1);
+  await page.locator('button[data-page="home"]').click();
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "cancel_file_source_inspection" &&
+    call.args.requestId === fixture.copyChecks[0].requestId));
+  await openDataset();
+  await verifyCopy.click();
+  await page.waitForFunction(() => fixture.copyChecks.length === 2);
+  await page.evaluate(() => fixture.copyChecks[0].resolve(false));
+  await page.getByText("Comprobando el archivo local…", {exact: true}).waitFor();
+  assert.equal(await page.getByText("El checksum es distinto.", {exact: true}).count(), 0);
+  await page.evaluate(() => fixture.copyChecks[1].resolve(true));
+  await page.getByText("El checksum coincide.", {exact: true}).waitFor();
+  assert.equal(await verifyCopy.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, arXiv reading, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
+  console.log("Social downloads, source and archive reviews, arXiv reading, Zenodo checksum cancellation, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
 } finally {
   await browser.close();
 }

@@ -175,12 +175,24 @@ export function createFileSources(hooks: FileSourceHooks) {
     hooks.render();
   }
   async function perform(kind: NonNullable<typeof busy>, operation: (requestId: number) => Promise<void>) {
-    if (busy) return;
+    if (busy) return false;
     const requestId = ++requestCounter;
     activeRequest = requestId; busy = kind; error = ""; hooks.render();
     try { await operation(requestId); }
     catch (failure) { if (activeRequest === requestId) error = errorMessage(failure); }
     finally { if (activeRequest === requestId) { busy = null; hooks.render(); } }
+    return activeRequest === requestId;
+  }
+
+  function cancelInspection() {
+    const requestId = activeRequest;
+    activeRequest = ++requestCounter;
+    busy = null;
+    return hooks.command("cancel_file_source_inspection", { requestId });
+  }
+
+  function leave() {
+    if (busy === "verify") void cancelInspection().catch(() => {});
   }
   async function inspectPublic(cursor: string | null = null, showMissingChapters = false) {
     const input = publicPage && cursor ? publicPage.sourceUrl : url.trim();
@@ -684,16 +696,15 @@ export function createFileSources(hooks: FileSourceHooks) {
         const id = element.dataset.id;
         if (!id || busy || publicPage?.provider !== "zenodo") break;
         checkedCopy = null;
-        await perform("verify", async requestId => {
+        const current = await perform("verify", async requestId => {
           const matches = await hooks.command<boolean>("verify_zenodo_copy", { libraryId: id, requestId });
           if (activeRequest === requestId) checkedCopy = { id, matches };
         });
-        if (busy === null) document.querySelector<HTMLElement>(`[data-action="verify-zenodo-copy"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        if (current) document.querySelector<HTMLElement>(`[data-action="verify-zenodo-copy"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       } break;
       case "file-source-cancel": {
         if (busy !== "inspect" && busy !== "connect" && busy !== "verify") break;
-        const requestId = activeRequest; activeRequest = ++requestCounter; busy = null;
-        try { await hooks.command("cancel_file_source_inspection", { requestId }); } catch (failure) { hooks.showError(failure); }
+        try { await cancelInspection(); } catch (failure) { hooks.showError(failure); }
         hooks.render();
       } break;
       case "file-source-queue": {
@@ -829,5 +840,5 @@ export function createFileSources(hooks: FileSourceHooks) {
       if (returnToSource) focusPublicResult();
     }
   }
-  return { render, handleClick, handleSubmit, handleInput, open, openCatalog, openPersonal, renderConnections, loadConnections };
+  return { render, handleClick, handleSubmit, handleInput, open, openCatalog, openPersonal, renderConnections, loadConnections, leave };
 }
