@@ -23,6 +23,14 @@ const fixture = `
       url: "https://zenodo.org/communities/example", items, settings: {automatic: false, intervalHours: null},
       baseline: {complete: true, inspected: items.length, total: items.length, hasMore: false}}];
   }
+  if (location.search === "?references") {
+    const selection = {serverId: "webdav-fixture", path: ["Folder", "example.pdf"],
+      stamp: {size: 4096, modified: null, etag: '"first"'}};
+    fixture.server = {servers: [{id: selection.serverId, name: "WebDAV fixture", kind: "webdav", location: "https://example.org/dav/"}],
+      references: [{id: "reference", serverName: "WebDAV fixture", contentId: "personal:proof", selection}]};
+    state.library.push({id: "local", path: "C:/Downloads/example.pdf", kind: "document", name: "example.pdf",
+      duration: null, size: 4096, collections: [], details: {contentId: "personal:proof"}});
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -46,6 +54,14 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "personal_servers_status") return fixture.server ?? {servers: [], references: []};
+    if (cmd === "personal_server_browse") {
+      if (fixture.serverMode === "offline") throw "Folder unavailable in fixture";
+      if (fixture.serverMode === "missing") return [];
+      const {path, stamp} = fixture.server.references[0].selection;
+      return [{path, directory: false, stamp: {...stamp, etag: fixture.serverMode === "changed" ? '"second"' : stamp.etag}}];
+    }
+    if (cmd === "personal_server_copy") return [];
     if (cmd === "translation_drafts") return fixture.translation ? [fixture.translation.id] : [];
     if (cmd === "translation_read") return fixture.translation;
     if (cmd === "translation_edit") {
@@ -129,7 +145,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -459,6 +475,33 @@ try {
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "public_source_inspect").map(call => call.args.url)),
     ["https://zenodo.org/records/123"]);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
+
+  await page.goto(base + "?references");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="references"]').click();
+  const referenceRow = page.locator('[data-action="personal-reference"][data-id="reference"]');
+  await referenceRow.click();
+  const reviewReference = page.getByRole("button", {name: "Revisar en servidor"});
+  const copyReference = page.getByRole("button", {name: "Obtener copia local"});
+  const returnToReferences = page.getByRole("button", {name: "Volver a referencias"});
+  for (const [mode, label] of [
+    ["offline", "Carpeta inaccesible en la última revisión"],
+    ["missing", "Archivo ausente en la última revisión"],
+    ["changed", "Versión distinta en la última revisión"],
+  ]) {
+    await page.evaluate(mode => { fixture.serverMode = mode; }, mode);
+    await reviewReference.click();
+    await returnToReferences.click();
+    await referenceRow.getByText(new RegExp(label)).waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-id") === "reference");
+    assert.equal(await copyReference.isDisabled(), true);
+    assert.equal(await page.getByRole("button", {name: "Mostrar carpeta de la copia"}).isEnabled(), true);
+  }
+  await page.evaluate(() => { fixture.serverMode = "restored"; });
+  await reviewReference.click();
+  await returnToReferences.click();
+  await copyReference.click();
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy").map(call => call.args.referenceId)), ["reference"]);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");

@@ -111,7 +111,7 @@ const personalServers=createPersonalServers({
   folder: () => snapshot.settings.folder,
   chooseFolder: () => { void chooseFolder().then(renderCurrent).catch(showError); },
   openBrowser: () => { platformModule = "fileSources"; navigate("platforms"); fileSources.openPersonal(); },
-  openReferences: () => { librarySection = "references"; navigate("library"); void personalServers.load(); },
+  openReferences: async () => { librarySection = "references"; navigate("library"); await personalServers.load(); },
   openDownload: jobId => {
     navigate("downloads");
     const selector = `[data-action="review-personal-copy"][data-id="${CSS.escape(jobId)}"]`;

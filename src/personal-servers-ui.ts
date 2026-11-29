@@ -11,6 +11,7 @@ interface SelectionChange { path: string; state: "changed" | "missing" }
 interface Server { id: string; name: string; kind: Kind; location: string }
 interface Reference { id: string; serverName: string; selection: PersonalSelection; contentId: string }
 interface Review { kind: "reference" | "copy"; id: string; selection: PersonalSelection }
+type ReferenceIssue = "folderUnavailable" | "missing" | "changed";
 interface ServerStatus { servers: Server[]; references: Reference[] }
 interface Challenge { challenge: number; fingerprint: string }
 type Operation = "read" | "probe" | "save" | "copy";
@@ -24,7 +25,7 @@ interface Hooks {
   folder(): string;
   chooseFolder(): void;
   openBrowser(): void;
-  openReferences(): void;
+  openReferences(): Promise<void>;
   openDownload(jobId: string): void;
   t: Copy;
 }
@@ -46,6 +47,7 @@ export function createPersonalServers(hooks: Hooks) {
   let selectionChanges: SelectionChange[] = [];
   let referenceId = "";
   let referenceQuery = "";
+  const referenceIssues = new Map<string, { stamp: Stamp; issue: ReferenceIssue }>();
   let reviewing: Review | null = null;
   let copyQueued = false;
   let error: { operation: Operation; message: string } | null = null;
@@ -62,6 +64,10 @@ export function createPersonalServers(hooks: Hooks) {
   const disabled = () => busy ? "disabled" : "";
   const label = (value: string[]) => value.join("/");
   const sameStamp = (left: Stamp, right: Stamp) => left.size === right.size && left.modified === right.modified && left.etag === right.etag;
+  const referenceIssue = (ref: Reference) => {
+    const check = referenceIssues.get(ref.id);
+    return check && sameStamp(check.stamp, ref.selection.stamp) ? check.issue : null;
+  };
   const selectedEntries = () => [...selected].flatMap(index => {
     const entry = entries?.[index];
     return entry && !entry.directory ? [entry] : [];
@@ -112,7 +118,12 @@ export function createPersonalServers(hooks: Hooks) {
         status = await hooks.command<ServerStatus>("personal_servers_status");
         if (cancelled || !activeServer()) return;
       }
-      const listing = await hooks.command<Entry[]>("personal_server_browse", { serverId: id, path: folder, requestId });
+      const listing = await hooks.command<Entry[]>("personal_server_browse", { serverId: id, path: folder, requestId }).catch(failure => {
+        if (!cancelled && review?.kind === "reference") {
+          referenceIssues.set(review.id, { stamp: review.selection.stamp, issue: "folderUnavailable" });
+        }
+        throw failure;
+      });
       if (cancelled) return;
       entries = listing;
       pendingRefresh = [];
@@ -124,7 +135,15 @@ export function createPersonalServers(hooks: Hooks) {
         else selectionChanges.push({ path: key, state: match ? "changed" : "missing" });
       }
       const index = reviewedIndex();
-      if (index >= 0 && review?.kind === "reference") selected.add(index);
+      if (review?.kind === "reference") {
+        const stamp = review.selection.stamp;
+        if (index < 0) referenceIssues.set(review.id, { stamp, issue: "missing" });
+        else {
+          selected.add(index);
+          if (sameStamp(stamp, listing[index].stamp)) referenceIssues.delete(review.id);
+          else referenceIssues.set(review.id, { stamp, issue: "changed" });
+        }
+      }
     });
     if (folderError()) document.getElementById("personal-reload")?.focus();
   }
@@ -333,6 +352,16 @@ export function createPersonalServers(hooks: Hooks) {
     });
     const chosen = visible.find(reference => reference.id === referenceId);
     const connected = (ref: Reference) => status?.servers.some(server => server.id === ref.selection.serverId);
+    const issueLabels: Record<ReferenceIssue, string> = {
+      folderUnavailable: t("Carpeta inaccesible en la última revisión", "Folder unavailable at last review"),
+      missing: t("Archivo ausente en la última revisión", "File missing at last review"),
+      changed: t("Versión distinta en la última revisión", "Different version at last review"),
+    };
+    const referenceState = (ref: Reference) => {
+      if (!connected(ref)) return t("Servidor desconectado", "Server disconnected");
+      const issue = referenceIssue(ref);
+      return issue ? issueLabels[issue] : t("Remota", "Remote");
+    };
     const copies = new Map<string, LibraryItem>();
     for (const item of hooks.library()) {
       const contentId = item.details?.contentId;
@@ -349,7 +378,7 @@ export function createPersonalServers(hooks: Hooks) {
       ${visible.length ? `<div class="file-source-entries">${visible.map(reference => `
         <div class="personal-server-row ${reference.id === referenceId ? "is-selected" : ""}">
         <button class="file-source-entry" data-action="personal-reference" data-id="${h(reference.id)}" aria-pressed="${reference.id === referenceId}" ${disabled()}>
-          <span><strong>${h(reference.selection.path.at(-1) ?? "")}</strong><small>${h(reference.serverName)} · ${h(label(reference.selection.path))} · ${connected(reference) ? t("Remota", "Remote") : t("Servidor desconectado", "Server disconnected")}
+          <span><strong>${h(reference.selection.path.at(-1) ?? "")}</strong><small>${h(reference.serverName)} · ${h(label(reference.selection.path))} · ${h(referenceState(reference))}
             ${copies.has(reference.contentId) ? ` · ${t("Copia local disponible", "Local copy available")}` : ""}</small></span>${icon("link")}</button>
         ${action("personal-remove-reference", t("Quitar referencia", "Remove reference"), undefined, "quiet", `data-id="${h(reference.id)}" ${disabled()}`)}</div>`).join("")}</div>`
         : !busy ? `<p class="file-source-empty">${references.length ? t("Ninguna referencia coincide con la búsqueda.", "No references match your search.")
@@ -357,7 +386,7 @@ export function createPersonalServers(hooks: Hooks) {
       ${chosen ? `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${h(chosen.selection.path.at(-1) ?? "")}</strong><span>${chosen.selection.stamp.size === null ? t("Tamaño desconocido", "Unknown size") : bytesLabel(chosen.selection.stamp.size)}</span></div>
         ${destination()}<div class="button-group">
           ${action("personal-review-reference", t("Revisar en servidor", "Review on server"), "folder", "secondary", busy || !connected(chosen) ? "disabled" : "")}
-          ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) ? "disabled" : "")}
+          ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
           ${localCopy ? action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", "primary", `data-id="${h(localCopy.id)}"`) : ""}
         </div></div>` : ""}</section>`;
   }
@@ -443,7 +472,12 @@ export function createPersonalServers(hooks: Hooks) {
     const selections = selectedEntries().map(entry => ({ serverId, path: entry.path, stamp: entry.stamp }));
     switch (name) {
       case "personal-open": reviewing = null; hooks.openBrowser(); await load(); break;
-      case "personal-references": hooks.openReferences(); break;
+      case "personal-references": {
+        const reviewedReferenceId = reviewing?.kind === "reference" ? reviewing.id : null;
+        reviewing = null;
+        await hooks.openReferences();
+        if (reviewedReferenceId) document.querySelector<HTMLElement>(`[data-action="personal-reference"][data-id="${CSS.escape(reviewedReferenceId)}"]`)?.focus({ preventScroll: true });
+      } break;
       case "personal-back-download": if (reviewing?.kind === "copy") {
         const { id } = reviewing;
         reviewing = null;
@@ -497,6 +531,7 @@ export function createPersonalServers(hooks: Hooks) {
       case "personal-remove":
       case "personal-remove-reference": await run("save", async () => {
         status = await hooks.command<ServerStatus>("personal_server_remove", { id, reference: name === "personal-remove-reference" });
+        if (name === "personal-remove-reference") referenceIssues.delete(id);
         if (id === referenceId) referenceId = "";
         if (id === serverId) { serverId = ""; entries = null; path = []; reviewing = null; pendingRefresh = []; selectionChanges = []; selected.clear(); }
       }); break;
@@ -520,6 +555,7 @@ export function createPersonalServers(hooks: Hooks) {
       case "personal-copy-reference": {
         const reference = activeReference();
         const useReference = name === "personal-copy-reference";
+        if (useReference && reference && referenceIssue(reference)) break;
         const recovering = name === "personal-copy-version";
         const reviewed = recovering && reviewing?.kind === "copy" && !copyQueued ? entries?.[reviewedIndex()] : undefined;
         const files = recovering ? reviewed ? [{ serverId, path: reviewed.path, stamp: reviewed.stamp }] : []
