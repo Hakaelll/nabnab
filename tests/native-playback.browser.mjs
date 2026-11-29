@@ -1254,8 +1254,65 @@ async function renderPreviews() {
   console.log(`Rendered ${names.length * 2} native WebGL previews to ${output}`);
 }
 
+async function verifySceneRotation() {
+  await page.locator('button[data-page="downloads"]').click();
+  const scenesAtCheckpoints = await page.evaluate(async () => {
+    const { createSceneControls } = await import("/src/music-scene-controls.ts");
+    const settingsKey = "nabnab.music-scenes.v1";
+    const saved = localStorage.getItem(settingsKey);
+    localStorage.setItem(settingsKey, JSON.stringify({scene: 0, automatic: true, interval: 15, quality: "low"}));
+    const host = document.createElement("section");
+    Object.assign(host.style, {position: "fixed", inset: "0 auto auto 0", width: "320px", height: "180px"});
+    host.innerHTML = '<div id="music-scene-controls"></div>';
+    document.body.append(host);
+    const raf = window.requestAnimationFrame;
+    const cancelRaf = window.cancelAnimationFrame;
+    const frames = new Map();
+    let handle = 0;
+    window.requestAnimationFrame = callback => { frames.set(++handle, callback); return handle; };
+    window.cancelAnimationFrame = id => frames.delete(id);
+    const signal = {bass: 0, mids: 0, highs: 0, level: 0.2, attack: 0, stereo: 0, waveform: new Float32Array(48)};
+    const controls = createSceneControls(host, spanish => spanish, () => signal);
+    try {
+      controls.show();
+      controls.playing(true);
+      await new Promise(resolve => raf(() => raf(resolve)));
+      let time = performance.now();
+      const step = (milliseconds, attack) => {
+        const callbacks = [...frames.values()];
+        frames.clear();
+        if (!callbacks.length) throw Error("No scene frame was scheduled.");
+        time += milliseconds;
+        signal.attack = attack;
+        for (const callback of callbacks) callback(time);
+        return JSON.parse(localStorage.getItem(settingsKey)).scene;
+      };
+      const staleAttack = [step(33, 0.8), step(15_100, 0.8)];
+      step(40, 0.1);
+      const nextAttack = step(40, 0.8);
+      const ambient = [step(15_100, 0), step(2_000, 0)];
+      controls.playing(false);
+      controls.playing(true);
+      const resumed = step(20_000, 0.8);
+      host.querySelector("#scene-lock").click();
+      const locked = step(20_000, 0.8);
+      return {staleAttack, nextAttack, ambient, resumed, locked};
+    } finally {
+      controls.release();
+      window.requestAnimationFrame = raf;
+      window.cancelAnimationFrame = cancelRaf;
+      host.remove();
+      if (saved === null) localStorage.removeItem(settingsKey);
+      else localStorage.setItem(settingsKey, saved);
+    }
+  });
+  assert.deepEqual(scenesAtCheckpoints, {staleAttack: [0, 0], nextAttack: 1, ambient: [1, 2], resumed: 2, locked: 2});
+  console.log("Native scene rotation waited for a new attack, advanced after two quiet seconds, and respected scene lock.");
+}
+
 async function verifyPlayback(initial) {
   if (process.env.NABNAB_RENDER_SCENES === "1") {
+    await verifySceneRotation();
     await renderPreviews();
     return;
   }

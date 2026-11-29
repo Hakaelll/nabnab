@@ -12,6 +12,8 @@ interface SceneSettings extends VisualSettings {
 }
 
 const key = "nabnab.music-scenes.v1";
+const rotationMaxWait = 2;
+const attackThreshold = 0.35;
 const sceneIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < scenes.length;
 
 function read(): SceneSettings {
@@ -42,6 +44,7 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
   host.prepend(surface);
   const settings = read();
   let seconds = 0;
+  let strongAttack = false;
   let visible = false;
   let showFavorites = false;
   let graphUnavailable = false;
@@ -53,10 +56,15 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     graphicsUnavailable = failed;
     surface.dataset.fallback = String(failed);
     render();
-  }, elapsed => {
+  }, (elapsed, attack) => {
+    const isStrong = attack >= attackThreshold;
+    const newAttack = isStrong && !strongAttack;
+    strongAttack = isStrong;
     if (!settings.automatic || settings.locked) return;
     seconds += elapsed;
-    if (seconds >= settings.interval) move(1, settings.shuffled);
+    if (seconds >= settings.interval && (newAttack || seconds >= settings.interval + rotationMaxWait)) {
+      move(1, settings.shuffled);
+    }
   });
 
   function apply() {
@@ -144,7 +152,7 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     release() { visible = false; visualizer.release(); },
     playing: visualizer.playing,
     visibility: visualizer.visibility,
-    reset: visualizer.reset,
+    reset() { strongAttack = false; visualizer.reset(); },
     render,
     unavailable() { graphUnavailable = true; render(); },
   };

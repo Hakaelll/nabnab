@@ -119,7 +119,7 @@ function renderer(canvas: HTMLCanvasElement) {
 export interface VisualSettings { scene: number; color: boolean; intensity: number; quality: Quality }
 
 export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: number, playing: boolean) => PlaybackSignal | undefined,
-  reducedMotion: () => boolean, failure: (failed: boolean) => void, tick: (seconds: number) => void) {
+  reducedMotion: () => boolean, failure: (failed: boolean) => void, tick: (seconds: number, attack: number) => void) {
   let surface: ReturnType<typeof renderer> | undefined;
   let frame = 0, last = 0, nextDue = 0, clock = 0, drive = 0, elapsed = 4, tail = 0, previous = 0, slowFrames = 0;
   let active = false, playing = false, blocked = false, adaptive = false, windowVisible = true;
@@ -161,7 +161,7 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
       surface.draw(settings.scene, progress === 1 ? settings.scene : previous,
         progress * progress * (3 - 2 * progress), settings.color, settings.intensity, clock, drive, dt, input);
       failure(false);
-      if (playing) tick(dt);
+      if (playing && !staticFrame) tick(delay / 1000, input.attack);
       tail = Math.max(0, tail - dt);
       if (!staticFrame && (playing || tail > 0)) schedule();
       else last = nextDue = 0;
@@ -201,6 +201,7 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
     playing(next: boolean) {
       if (next === playing) return;
       playing = next;
+      last = nextDue = 0;
       if (!next) { tail = 0.55; elapsed = 3.6; }
       schedule();
     },
