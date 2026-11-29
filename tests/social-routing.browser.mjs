@@ -24,14 +24,18 @@ const fixture = `
   }
   if (location.search === "?upscale") {
     state.library.push({id: "image", path: "C:/Downloads/fixture.png", kind: "image", name: "fixture.png", width: 320, height: 240});
+    state.library.push({id: "audio", path: "C:/Downloads/fixture.wav", kind: "audio", name: "fixture.wav", duration: 8});
+    fixture.pendingSamples = [];
   }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
     if (cmd === "optional_components" && location.search === "?upscale") {
-      return ["upscale", "background"].map(id => ({id, installed: true, enabled: true, available: true}));
+      return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
+    if (cmd === "stems_preview") return {previewId: args.requestId, seconds: 8, channels: 2, originalChannels: 2};
+    if (cmd === "stems_sample") return new Promise((_, reject) => fixture.pendingSamples.push(reject));
     if (cmd === "image_assets_inspect") return {images: [{width: 320, height: 240}]};
     if (cmd === "upscale_preview" || cmd === "background_preview") {
       const canvas = document.createElement("canvas");
@@ -293,8 +297,27 @@ try {
     const mask = document.getElementById("background-mask");
     return mask.scrollTop < previousTop && mask.scrollTop === document.getElementById("background-result").scrollTop;
   }, previousTop);
+  await page.getByRole("button", { name: "Ver categorías", exact: true }).click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
+  await page.locator("#stems-source").selectOption("audio");
+  const generate = page.getByRole("button", { name: "Generar muestra", exact: true });
+  await generate.click();
+  await page.waitForFunction(() => fixture.pendingSamples.length === 3);
+  await page.getByRole("button", { name: "Cancelar muestra", exact: true }).press("Enter");
+  assert.equal(await generate.isEnabled(), true);
+  assert.equal(await generate.evaluate(button => button === document.activeElement), true);
+  await page.evaluate(() => {
+    for (const reject of fixture.pendingSamples.splice(0)) reject("The prepared sample was released.");
+  });
+  const calls = await page.evaluate(() => fixture.calls);
+  const previewId = calls.find(call => call.cmd === "stems_preview").args.requestId;
+  assert.ok(calls.some(call => call.cmd === "stems_release" && call.args.previewId === previewId));
+  assert.ok(calls.some(call => call.cmd === "cancel_file_source_inspection" && call.args.requestId === previewId));
+  assert.equal(await page.locator(".stems-lane, .stems-tool [role=alert]").count(), 0);
+  assert.ok(!calls.some(call => call.cmd === "job_action"));
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source review and synchronized image comparisons passed.");
+  console.log("Social downloads, source review, image comparisons and sample cancellation passed.");
 } finally {
   await browser.close();
 }

@@ -208,10 +208,15 @@ export function createStemsTool(hooks: Hooks) {
 
   function leave() {
     revision++;
-    if (requestId) void hooks.command("cancel_file_source_inspection", { requestId }).catch(() => {});
+    if (requestId) cancelSampleRequest(requestId);
     busy = false; requestId = 0; error = "";
     discard();
     hooks.restoreComparison();
+  }
+
+  function cancelSampleRequest(id: number) {
+    void hooks.command("cancel_file_source_inspection", { requestId: id }).catch(() => {});
+    void hooks.command("stems_release", { previewId: id }).catch(() => {});
   }
 
   function trackButtons() {
@@ -308,16 +313,19 @@ export function createStemsTool(hooks: Hooks) {
           const id = requestId;
           hooks.render();
           const prepared = await hooks.command<Preview>("stems_preview", { libraryId, start, requestId: id });
-          const audio = new AudioContext({ sampleRate: 44100 });
+          let audio: AudioContext | undefined;
           try {
+            if (revision !== active) return;
+            const decoder = new AudioContext({ sampleRate: 44100 });
+            audio = decoder;
             const samples = await Promise.all(labels().map(async (_, track) =>
-              audio.decodeAudioData(await hooks.command<ArrayBuffer>("stems_sample", { previewId: prepared.previewId, track }))));
+              decoder.decodeAudioData(await hooks.command<ArrayBuffer>("stems_sample", { previewId: prepared.previewId, track }))));
             if (revision !== active) return;
             waveforms = sampleWaveforms(samples);
             context = audio; buffers = samples; preview = prepared;
           } finally {
-            if (context !== audio) {
-              void audio.close();
+            if (!audio || context !== audio) {
+              if (audio) void audio.close();
               void hooks.command("stems_release", { previewId: prepared.previewId }).catch(() => {});
             }
           }
@@ -325,7 +333,14 @@ export function createStemsTool(hooks: Hooks) {
         return true;
       }
       case "stems-cancel":
-        if (requestId) await hooks.command("cancel_file_source_inspection", { requestId });
+        if (requestId) {
+          cancelSampleRequest(requestId);
+          revision++;
+          busy = false;
+          requestId = 0;
+          hooks.render();
+          document.querySelector<HTMLElement>('[data-action="stems-preview"]')?.focus({ preventScroll: true });
+        }
         return true;
       case "stems-track":
         chosen = Number(button.dataset.index);
