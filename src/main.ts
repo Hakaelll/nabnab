@@ -422,7 +422,7 @@ function renderInspector(force=false): void {
   const itemId = arxivReaderId ?? (page === "library" && librarySection === "files" ? library.detailId : null);
   const item = itemId ? snapshot.library.find(item => item.id === itemId) : null;
   const readingArxiv = Boolean(item && item.id === arxivReaderId);
-  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}`:item?`media:${item.id}:${item.path}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
+  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.state}:${job.progress?.phase??""}`:item?`media:${item.id}:${item.path}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
   dialog.classList.toggle("is-arxiv-reader", readingArxiv);
   if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");

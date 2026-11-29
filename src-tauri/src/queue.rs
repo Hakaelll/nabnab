@@ -1046,7 +1046,7 @@ fn progress(app: &AppHandle, state: &AppState, id: &str, run_id: u64, update: Pr
             .find(|j| j.id == id && j.run_id == run_id && j.state.active())
         {
             job.state = match update.phase.as_str() {
-                  "processing" | "converting" => JobState::Processing,
+                "waiting-for-processing" | "processing" | "converting" => JobState::Processing,
                 "verifying" => JobState::Verifying,
                 _ => JobState::Downloading,
             };
@@ -2079,7 +2079,7 @@ async fn run(
             let subtitle_only =
                 work.is_some_and(|o| o.subtitle_mode == crate::options::SubtitleMode::Only);
             let audio_permit = if !format.is_video() && !direct_download {
-                Some(processing_permit(state, cancel.clone()).await?)
+                Some(download_processing_permit(state, cancel.clone(), run_id, &emit).await?)
             } else {
                 None
             };
@@ -2177,12 +2177,12 @@ async fn run(
                 }
                 crate::checked_output(staging, raw.trim())?
             };
-            phase(app, state, &job.id, run_id, JobState::Processing)?;
             let _permit = if audio_permit.is_none() {
-                Some(processing_permit(state, cancel.clone()).await?)
+                Some(download_processing_permit(state, cancel.clone(), run_id, &emit).await?)
             } else {
                 None
             };
+            phase(app, state, &job.id, run_id, JobState::Processing)?;
             if *cancel.borrow() {
                 return Err(engine::CANCELLED.into());
             }
@@ -2534,6 +2534,32 @@ async fn validate_download_url(input: &str) -> Result<String, String> {
         crate::model::validate_url(input)
     } else {
         providers::validate_remote(input).await
+    }
+}
+
+async fn download_processing_permit(
+    state: &AppState,
+    cancel: watch::Receiver<bool>,
+    run_id: u64,
+    emit: &impl Fn(Progress),
+) -> Result<tokio::sync::OwnedSemaphorePermit, String> {
+    if *cancel.borrow() {
+        return Err(engine::CANCELLED.into());
+    }
+    match state.runtime.processing.clone().try_acquire_owned() {
+        Ok(permit) => Ok(permit),
+        Err(tokio::sync::TryAcquireError::Closed) => Err("The processing queue stopped.".into()),
+        Err(tokio::sync::TryAcquireError::NoPermits) => {
+            emit(Progress {
+                request_id: run_id,
+                phase: "waiting-for-processing".into(),
+                percent: None,
+                speed: None,
+                downloaded: None,
+                total: None,
+            });
+            processing_permit(state, cancel).await
+        }
     }
 }
 
@@ -2976,7 +3002,17 @@ mod tests {
             .unwrap();
         let (sender, cancel) = watch::channel(false);
         let shared = state.clone();
-        let pending = tokio::spawn(async move { processing_permit(&shared, cancel).await });
+        let (entered, mut waiting) = tokio::sync::mpsc::unbounded_channel();
+        let pending = tokio::spawn(async move {
+            download_processing_permit(&shared, cancel, 41, &|update| {
+                entered.send(update).unwrap();
+            }).await
+        });
+        let update = tokio::time::timeout(std::time::Duration::from_secs(1), waiting.recv())
+            .await.unwrap().unwrap();
+        assert_eq!(update.phase, "waiting-for-processing");
+        assert_eq!(update.request_id, 41);
+        assert_eq!(update.percent, None);
         sender.send(true).unwrap();
         let outcome = tokio::time::timeout(std::time::Duration::from_secs(1), pending)
             .await
@@ -2985,6 +3021,11 @@ mod tests {
         assert_eq!(outcome.unwrap_err(), engine::CANCELLED);
         drop(held);
         assert_eq!(state.runtime.processing.available_permits(), 1);
+        let (_sender, cancel) = watch::channel(false);
+        let permit = download_processing_permit(&state, cancel, 42, &|_| panic!("a free slot should not report a wait"))
+            .await.unwrap();
+        assert_eq!(state.runtime.processing.available_permits(), 0);
+        drop(permit);
     }
 
 }

@@ -433,6 +433,31 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail").length), 1);
   assert.equal(await page.evaluate(() => window.thumbnailReloads), 0);
 
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    await emit("job-update", {...fixture.state.jobs[0], updatedAt: 2, state: "processing",
+      progress: {phase: "waiting-for-processing", percent: null}});
+  });
+  await row.getByText("En espera de procesamiento", {exact: true}).waitFor();
+  assert.equal(await row.getByRole("progressbar").count(), 0);
+  assert.equal(await row.getByRole("button", {name: "Cancelar", exact: true}).isEnabled(), true);
+  await row.locator('[data-action="inspect-job"]').press("Enter");
+  const jobDetails = page.locator(".inspector-body");
+  await jobDetails.getByText("En espera de procesamiento", {exact: true}).waitFor();
+  const conversionBar = row.getByRole("progressbar", {name: /Conversión/});
+  for (const percent of [null, 42]) {
+    await page.evaluate(async percent => {
+      const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+      await emit("job-update", {...fixture.state.jobs[0], updatedAt: 2, state: "processing",
+        progress: {phase: "converting", percent}});
+    }, percent);
+    await jobDetails.getByText("Convirtiendo", {exact: true}).waitFor();
+    await page.waitForFunction(value => document.querySelector(".job-row [role=progressbar]")?.getAttribute("aria-valuenow") === value,
+      percent === null ? null : "42.0");
+    assert.equal(await conversionBar.count(), 1);
+  }
+  await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+
   await page.locator("#job-search").fill("");
   for (const downloaded of [4096, null]) {
     await page.evaluate(async downloaded => {

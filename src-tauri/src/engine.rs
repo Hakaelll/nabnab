@@ -281,11 +281,15 @@ pub(crate) async fn convert_video(
     request_id: u64,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<String, String> {
+    if *cancel.borrow() {
+        return Err(CANCELLED.into());
+    }
     let mut command = Command::new(root.join("ffmpeg.exe"));
     if duration.is_some() {
         command.args(["-nostats", "-progress", "pipe:1"]);
     }
     command.args(args);
+    emit_phase(&emit, request_id, "converting");
     observe_process(command, cancel, request_id, false, duration, emit).await
 }
 
