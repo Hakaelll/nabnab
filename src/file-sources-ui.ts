@@ -102,6 +102,15 @@ function fileSize(value: number | null, t: Copy): string {
   if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(1)} MiB`;
   return `${(value / 1024 ** 3).toFixed(2)} GiB`;
 }
+function selectionSize(selected: readonly { size: number | null }[]) {
+  return selected.reduce(({ bytes, unknown }, item) => ({
+    bytes: bytes + (item.size ?? 0),
+    unknown: unknown + (item.size === null ? 1 : 0),
+  }), { bytes: 0, unknown: 0 });
+}
+function needsDatasetReview(size: ReturnType<typeof selectionSize>): boolean {
+  return size.unknown > 0 || size.bytes >= 1024 ** 3;
+}
 function errorMessage(error: unknown): string {
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.message;
@@ -371,10 +380,28 @@ export function createFileSources(hooks: FileSourceHooks) {
   function selectionFooter(): string {
     const selected = tab === "public" ? [...publicSelected.values()] : [...cloudSelected.values()];
     if (tab === "public" ? !publicPage?.assets.length : !cloudPage) return "";
-    const knownSize = selected.reduce((sum, item) => sum + (item.size ?? 0), 0);
-    const unknown = selected.some(item => item.size === null);
-    const total = unknown && knownSize === 0 ? fileSize(null, t) : fileSize(knownSize, t) + (unknown ? ` + ${t("tamaño pendiente", "unknown size")}` : "");
-    return `<div class="file-source-selection"><div class="file-source-selection-title"><strong>${selected.length} ${t(selected.length === 1 ? "seleccionado" : "seleccionados", "selected")}</strong><span>${selected.length ? h(total) : t("Selecciona los archivos que quieras conservar", "Select the files you want to keep")}</span>${selected.length ? action("file-source-clear", t("Quitar selección", "Clear selection"), undefined, "quiet", busy ? "disabled" : "") : ""}</div><label>${t("Colección, opcional", "Collection, optional")}<input id="file-source-collection" value="${h(collection)}" maxlength="120" placeholder="${t("Sin colección", "No collection")}" ${busy ? "disabled" : ""}></label><div class="file-source-destination"><span>${t("Destino", "Destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>${hooks.chooseFolder ? action("file-source-destination", t("Cambiar", "Change"), "folder", "quiet", busy ? "disabled" : "") : ""}</div>${action("file-source-queue", busy === "queue" ? t("Añadiendo…", "Adding…") : t("Añadir a Descargas", "Add to Downloads"), "downloads", "primary", busy || !selected.length ? "disabled" : "")}</div>`;
+    const size = selectionSize(selected);
+    const known = size.unknown < selected.length ? fileSize(size.bytes, t) : "";
+    const unknown = size.unknown ? size.unknown === 1
+      ? t("1 archivo sin tamaño publicado", "1 file without a published size")
+      : t(`${size.unknown} archivos sin tamaño publicado`, `${size.unknown} files without a published size`) : "";
+    const total = [known, unknown].filter(Boolean).join(" + ");
+    const review = tab === "public" && publicPage?.provider === "zenodo" && needsDatasetReview(size);
+    const queueLabel = busy === "queue" ? t("Añadiendo…", "Adding…")
+      : review && !publicSelectionReview ? t("Revisar descarga", "Review download")
+      : review ? t("Confirmar descarga", "Confirm download")
+      : t("Añadir a Descargas", "Add to Downloads");
+    return `<div class="file-source-selection">
+      <div class="file-source-selection-title"><strong>${selected.length} ${t(selected.length === 1 ? "seleccionado" : "seleccionados", "selected")}</strong>
+        <span>${selected.length ? h(total) : t("Selecciona los archivos que quieras conservar", "Select the files you want to keep")}</span>
+        ${selected.length ? action("file-source-clear", t("Quitar selección", "Clear selection"), undefined, "quiet", busy ? "disabled" : "") : ""}
+      </div>
+      <label>${t("Colección, opcional", "Collection, optional")}<input id="file-source-collection" value="${h(collection)}" maxlength="120" placeholder="${t("Sin colección", "No collection")}" ${busy ? "disabled" : ""}></label>
+      <div class="file-source-destination"><span>${t("Destino", "Destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>
+        ${hooks.chooseFolder ? action("file-source-destination", t("Cambiar", "Change"), "folder", "quiet", busy ? "disabled" : "") : ""}
+      </div>
+      ${action("file-source-queue", queueLabel, review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length ? "disabled" : "")}
+    </div>`;
   }
   function connectionCard(provider: CloudProvider): string {
     const connection = status(provider);
@@ -658,6 +685,13 @@ export function createFileSources(hooks: FileSourceHooks) {
       } break;
       case "file-source-queue": {
         if (busy) break;
+        if (tab === "public" && publicPage?.provider === "zenodo" && !publicSelectionReview
+          && needsDatasetReview(selectionSize([...publicSelected.values()]))) {
+          publicSelectionReview = true;
+          hooks.render();
+          document.querySelector<HTMLElement>('[data-action="file-source-review"]')?.focus();
+          break;
+        }
         const sourceUrl = publicPage?.sourceUrl;
         const assetIds = [...publicSelected.keys()];
         const selections = [...cloudSelected.values()].map(entry => ({ ...entry.selection, exportMime: entry.exports.length ? exports.get(entry.selection.id) ?? entry.selection.exportMime ?? entry.exports[0]?.mime ?? null : null }));

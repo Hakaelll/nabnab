@@ -26,6 +26,14 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "public_source_inspect") {
+      const sourceUrl = "https://zenodo.org/records/123";
+      return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
+        assets: [["large", 1610612736], ["unknown", null], ["small", 100]].map(([id, size]) => ({
+          id, size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
+        }))};
+    }
+    if (cmd === "queue_public_files") return [];
     if (cmd === "thumbnail") return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     if (cmd === "inspect_media") {
       if (fixture.pending) return new Promise(resolve => { fixture.resolve = resolve; });
@@ -131,8 +139,40 @@ try {
   await row.getByText("Updated clip", {exact: true}).waitFor();
   assert.equal(await thumb.evaluate(image => image === window.savedThumbnail), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "thumbnail").length), 1);
+
+  await load();
+  await page.setViewportSize({ width: 900, height: 620 });
+  await inspect("https://zenodo.org/records/123");
+  const summary = page.locator(".file-source-selection-title");
+  const files = page.locator("[data-file-source-select]");
+  const file = id => page.locator(`[data-file-source-select="${id}"]`);
+  await file("small").check();
+  assert.match(await summary.innerText(), /100 B/);
+  assert.equal(await page.getByRole("button", {name: "Añadir a Descargas", exact: true}).isEnabled(), true);
+  await file("small").uncheck();
+  await file("large").check();
+  await page.getByRole("button", {name: "Revisar descarga", exact: true}).press("Enter");
+  assert.equal(await page.getByRole("button", {name: "Solo seleccionados"}).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 0);
+  await page.getByRole("button", {name: "Solo seleccionados"}).press("Enter");
+  await file("unknown").check();
+  await page.locator("#file-source-query").fill("large");
+  assert.equal(await files.count(), 1);
+  assert.match(await summary.innerText(), /1\.50 GiB \+ 1 archivo sin tamaño publicado/);
+  await page.getByRole("button", {name: "Revisar descarga", exact: true}).press("Enter");
+  assert.equal(await files.count(), 2);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 0);
+  assert.equal(await page.locator(".file-sources").evaluate(element => element.scrollWidth > element.clientWidth + 1), false);
+  if (process.env.NABNAB_ZENODO_REVIEW_CAPTURE) {
+    await summary.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.NABNAB_ZENODO_REVIEW_CAPTURE });
+  }
+  await page.getByRole("button", {name: "Confirmar descarga", exact: true}).click();
+  const queued = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files"));
+  assert.equal(queued.length, 1);
+  assert.deepEqual(queued[0].args.assetIds, ["large", "unknown"]);
   assert.deepEqual(errors, []);
-  console.log("X video routing and download thumbnail stability passed.");
+  console.log("X video routing, download thumbnail stability and Zenodo review passed.");
 } finally {
   await browser.close();
 }
