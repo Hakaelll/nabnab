@@ -15,6 +15,14 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?followed") {
+    const items = Array.from({length: 101}, (_, index) => ({contentId: "catalog-item-" + index,
+      title: "Dataset " + index, creator: "Catalog fixture", url: "https://zenodo.org/records/123",
+      publishedAt: null, state: "review", jobIds: []}));
+    state.sources = [{id: "followed", name: "Saved catalog", kind: "publicSearch", status: "ready",
+      url: "https://zenodo.org/communities/example", items, settings: {automatic: false, intervalHours: null},
+      baseline: {complete: true, inspected: items.length, total: items.length, hasMore: false}}];
+  }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
@@ -121,7 +129,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -432,6 +440,25 @@ try {
   await incompatibleSaved.getByText("1 archivo incompatible.", {exact: true}).waitFor();
   assert.equal(await incompatibleSaved.getByText(/0 registros/).count(), 0);
   assert.equal(await incompatibleSaved.getByRole("checkbox").isDisabled(), true);
+
+  await page.goto(base + "?followed");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="sources"]').click();
+  await page.getByRole("button", {name: /Saved catalog/}).click();
+  await page.locator("#source-search").fill("Dataset");
+  await page.locator('[data-action="source-items-next"]').click();
+  const sourceRow = page.locator('[data-action="source-release-files"][data-id="catalog-item-100"]');
+  await sourceRow.press("Enter");
+  const recordTitle = page.getByRole("heading", {name: "Dataset fixture"});
+  await recordTitle.waitFor();
+  assert.equal(await recordTitle.evaluate(node => node === document.activeElement), true);
+  await page.getByRole("button", {name: "Volver a la fuente"}).press("Enter");
+  await sourceRow.waitFor();
+  assert.equal(await page.locator("#source-search").inputValue(), "Dataset");
+  assert.equal(await sourceRow.evaluate(node => node === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "public_source_inspect").map(call => call.args.url)),
+    ["https://zenodo.org/records/123"]);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");

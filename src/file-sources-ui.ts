@@ -130,6 +130,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let loadingLanguages = false;
   let publicPage: PublicPage | null = null;
   let catalogReturn: { page: PublicPage; entryId: string; mode: CatalogSearch | null } | null = null;
+  let returnToSource: (() => void) | null = null;
   let cloudPage: CloudPage | null = null;
   let connections: ConnectionStatus[] | null = null;
   let connectionEditor: CloudProvider | null = null;
@@ -155,6 +156,10 @@ export function createFileSources(hooks: FileSourceHooks) {
   const exports = new Map<string, string>();
   function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; zenodoReviewStale = false; checkedCopy = null; arxivDetails = null; }
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
+  function focusPublicResult() {
+    (document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']")
+      ?? document.querySelector<HTMLElement>('[data-action="file-source-back-results"]'))?.focus();
+  }
   function canReviewPublicSelection() {
     return tab === "public" && publicPage !== null && publicPage.assets.length > 0
       && (publicPage.provider === "zenodo" || publicPage.provider === "librivox" || isArxivFamily(publicPage));
@@ -449,13 +454,15 @@ export function createFileSources(hooks: FileSourceHooks) {
         : languageBrowse ? t("Seguir idioma", "Follow language")
         : isSearch ? t("Seguir búsqueda", "Follow search") : t("Seguir versiones", "Follow releases");
     const previousCatalog = catalogReturn?.page ?? null;
-    const returnLabel = isZenodoHistory(previousCatalog) ? t("Volver a versiones", "Back to versions")
+    const canReturn = catalogReturn || returnToSource;
+    const returnLabel = returnToSource && !catalogReturn ? t("Volver a la fuente", "Back to source")
+      : isZenodoHistory(previousCatalog) ? t("Volver a versiones", "Back to versions")
       : isZenodoCommunity(previousCatalog) ? t("Volver a la comunidad", "Back to community") : t("Volver a resultados", "Back to results");
     const hasPage = isPublic ? Boolean(publicPage) : Boolean(cloudPage);
     const cursor = isPublic ? publicPage?.nextCursor : cloudPage?.nextCursor;
     return `${header}
-      ${isPublic ? catalogReturn ? "" : `<form id="file-source-form" class="file-source-form"><label for="file-source-url">${t("Enlace, identificador o DOI", "Link, identifier or DOI")}</label><div><input id="file-source-url" type="text" required value="${h(url)}" maxlength="8192" placeholder="https://… · arXiv:2401.00001 · 10.5281/zenodo.1234" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button type="submit" class="button secondary" ${busy ? "disabled" : ""}>${icon("search")}${t("Explorar", "Browse")}</button></div><p class="field-note">GitHub Releases · Internet Archive · Wikimedia Commons · arXiv · Zenodo · LibriVox</p></form>${catalogSearch()}` : `<div class="file-source-cloud-toolbar"><div><strong>${h(cloudName(provider))}</strong><p class="field-note">${t("Solo los archivos a los que tu cuenta tiene acceso.", "Only files your account can access.")}</p></div>${action("file-source-cloud-root", t("Mis archivos", "My files"), "folder", "secondary", busy || !status(provider)?.connected ? "disabled" : "")}${action("cloud-configure-open", t("Conexión", "Connection"), "settings", "quiet", `data-provider="${tab}" ${busy ? "disabled" : ""}`)}</div><form id="cloud-shared-form" class="file-source-form"><label for="cloud-shared-url">${t("Enlace compartido, opcional", "Shared link, optional")}</label><div><input id="cloud-shared-url" type="url" value="${h(sharedUrl ?? "")}" maxlength="8192" placeholder="https://…" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button class="button secondary" type="submit" ${busy || !status(provider)?.connected ? "disabled" : ""}>${t("Abrir enlace", "Open link")}</button></div></form>${connectionEditor === tab || !status(provider)?.connected ? connectionCard(provider) : ""}`}
-      ${isPublic && catalogReturn ? `<div class="file-source-return">${action("file-source-back-results", returnLabel, "back", "quiet", busy ? "disabled" : "")}</div>` : ""}
+      ${isPublic ? canReturn ? "" : `<form id="file-source-form" class="file-source-form"><label for="file-source-url">${t("Enlace, identificador o DOI", "Link, identifier or DOI")}</label><div><input id="file-source-url" type="text" required value="${h(url)}" maxlength="8192" placeholder="https://… · arXiv:2401.00001 · 10.5281/zenodo.1234" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button type="submit" class="button secondary" ${busy ? "disabled" : ""}>${icon("search")}${t("Explorar", "Browse")}</button></div><p class="field-note">GitHub Releases · Internet Archive · Wikimedia Commons · arXiv · Zenodo · LibriVox</p></form>${catalogSearch()}` : `<div class="file-source-cloud-toolbar"><div><strong>${h(cloudName(provider))}</strong><p class="field-note">${t("Solo los archivos a los que tu cuenta tiene acceso.", "Only files your account can access.")}</p></div>${action("file-source-cloud-root", t("Mis archivos", "My files"), "folder", "secondary", busy || !status(provider)?.connected ? "disabled" : "")}${action("cloud-configure-open", t("Conexión", "Connection"), "settings", "quiet", `data-provider="${tab}" ${busy ? "disabled" : ""}`)}</div><form id="cloud-shared-form" class="file-source-form"><label for="cloud-shared-url">${t("Enlace compartido, opcional", "Shared link, optional")}</label><div><input id="cloud-shared-url" type="url" value="${h(sharedUrl ?? "")}" maxlength="8192" placeholder="https://…" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button class="button secondary" type="submit" ${busy || !status(provider)?.connected ? "disabled" : ""}>${t("Abrir enlace", "Open link")}</button></div></form>${connectionEditor === tab || !status(provider)?.connected ? connectionCard(provider) : ""}`}
+      ${isPublic && canReturn ? `<div class="file-source-return">${action("file-source-back-results", returnLabel, "back", "quiet", busy ? "disabled" : "")}</div>` : ""}
       ${error ? `<div class="file-source-error" role="alert">${icon("error")}<span>${h(error)}</span></div>` : ""}${busy === "inspect" || busy === "connect" || busy === "verify" ? `<div class="file-source-progress" role="status"><span>${busy === "connect" ? t("Esperando autorización en el navegador…", "Waiting for browser authorization…") : busy === "verify" ? t("Comprobando el archivo local…", "Checking the local file…") : t("Consultando archivos del origen…", "Reading source files…")}</span>${action("file-source-cancel", t("Cancelar", "Cancel"), "close", "quiet")}</div>` : ""}
       ${hasPage ? `<div class="file-source-results"><div class="file-source-result-heading"><div>
         <span class="file-source-eyebrow">${isPublic ? zenodoHistory ? t("Zenodo · Historial de versiones", "Zenodo · Version history")
@@ -575,7 +582,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         const value = element.dataset.tab;
         if (value === "personal") { openPersonal(); await hooks.loadPersonal(); break; }
         if (busy || value !== "public" && (!value || !isCloud(value))) break;
-        tab = value; error = ""; cloudPage = null; publicPage = null; catalogReturn = null; url = ""; folder = null; sharedUrl = null; trail = []; clearSelection(); hooks.render();
+        tab = value; error = ""; cloudPage = null; publicPage = null; catalogReturn = null; returnToSource = null; url = ""; folder = null; sharedUrl = null; trail = []; clearSelection(); hooks.render();
         if (value !== "public") { await loadConnections(); if (status(value)?.connected) await browseCloud(); }
       } break;
       case "file-source-versions": {
@@ -596,15 +603,17 @@ export function createFileSources(hooks: FileSourceHooks) {
           url = entry.url;
           searchMode = null;
           await inspectPublic();
-          if (catalogReturn) {
-            const target = document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']")
-              ?? document.querySelector<HTMLElement>('[data-action="file-source-back-results"]');
-            target?.focus();
-          }
+          if (catalogReturn) focusPublicResult();
         }
       } break;
       case "file-source-back-results": {
-        if (!catalogReturn || busy) break;
+        if (busy) break;
+        if (!catalogReturn) {
+          const restoreSource = returnToSource;
+          returnToSource = null;
+          restoreSource?.();
+          break;
+        }
         const { page, entryId, mode } = catalogReturn;
         catalogReturn = null;
         publicPage = page;
@@ -788,12 +797,13 @@ export function createFileSources(hooks: FileSourceHooks) {
     }
     return true;
   }
-  function openPersonal() { tab = "personal"; hooks.render(); }
+  function openPersonal() { returnToSource = null; tab = "personal"; hooks.render(); }
   function openCatalog(id: CatalogSearch | "zenodo") {
     if (busy) return;
     tab = "public";
     publicPage = null;
     catalogReturn = null;
+    returnToSource = null;
     clearSelection();
     error = "";
     url = "";
@@ -803,8 +813,9 @@ export function createFileSources(hooks: FileSourceHooks) {
     hooks.render();
     document.getElementById(id === "zenodo" ? "file-source-url" : "file-source-catalog-query")?.focus();
   }
-  async function open(input?: string, showMissingChapters = false) {
+  async function open(input?: string, options: { showMissingChapters?: boolean; returnToSource?: () => void } = {}) {
     if (busy) return;
+    returnToSource = options.returnToSource ?? null;
     error = "";
     if (!input) { hooks.render(); await loadConnections(); return; }
     let host = "";
@@ -812,7 +823,11 @@ export function createFileSources(hooks: FileSourceHooks) {
     const cloud: CloudProvider | null = host === "drive.google.com" || host === "docs.google.com" ? "drive" : host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com") ? "onedrive" : host === "dropbox.com" || host.endsWith(".dropbox.com") ? "dropbox" : null;
     clearSelection(); publicPage = null; catalogReturn = null; cloudPage = null; query = ""; folder = null; trail = [];
     if (cloud) { tab = cloud; sharedUrl = input; await loadConnections(); if (status(cloud)?.connected) await browseCloud(); else hooks.render(); }
-    else { tab = "public"; url = input; searchMode = null; sharedUrl = null; await inspectPublic(null, showMissingChapters); }
+    else {
+      tab = "public"; url = input; searchMode = null; sharedUrl = null;
+      await inspectPublic(null, options.showMissingChapters);
+      if (returnToSource) focusPublicResult();
+    }
   }
   return { render, handleClick, handleSubmit, handleInput, open, openCatalog, openPersonal, renderConnections, loadConnections };
 }

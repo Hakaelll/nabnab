@@ -13,7 +13,7 @@ interface SourceHooks {
   showError(error: unknown): void;
   t: Copy;
   render(): void;
-  openPublicSource?(url: string): void;
+  openPublicSource?(url: string, contentId: string): void;
 }
 type EditorKind = "youtube" | Exclude<SourceKind, "channel" | "playlist">;
 interface Editor { id: string | null; name: string; url: string; settings: SourceSettings; paused: boolean; kind: EditorKind; publicFeed: boolean }
@@ -204,7 +204,7 @@ export function createSourcesController(hooks: SourceHooks) {
       case "source-export-opml": await perform(async () => { const result = await hooks.command<{ exported: number; omitted: number }>("export_podcast_opml"); hooks.notify(result.exported + " " + t("exportadas", "exported") + " · " + result.omitted + " " + t("privadas excluidas", "private feeds omitted"), "success"); }); break;
       case "source-export-m3u": if (source) await perform(async () => { await hooks.command("export_podcast_m3u", { id: source.id }); hooks.notify(t("Lista local exportada.", "Local playlist exported."), "success"); }); break;
       case "source-back": detailId = null; selected.clear(); query = ""; break;
-      case "source-release-files": if (source && fileReview(source.kind)) { const result = source.items.find(item => item.contentId === element.dataset.id); if (result) hooks.openPublicSource?.(result.url); } break;
+      case "source-release-files": if (source && fileReview(source.kind)) { const result = source.items.find(item => item.contentId === element.dataset.id); if (result) hooks.openPublicSource?.(result.url, result.contentId); } break;
       case "source-open": detailId = element.dataset.id ?? null; selected.clear(); query = ""; itemFilter = "all"; itemOffset = 0; break;
       case "source-edit": if (source) editor = { id: source.id, name: source.name, url: source.url, settings: structuredClone(source.settings), paused: source.status === "paused", kind: source.kind === "channel" || source.kind === "playlist" ? "youtube" : source.kind, publicFeed: Boolean(source.publicFeedUrl) }; break;
       case "source-edit-cancel": editor = null; break;

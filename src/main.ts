@@ -150,7 +150,16 @@ const documentEdits=createDocumentEdits({command,snapshot:()=>snapshot,refresh,r
 const documents=createDocuments({command,snapshot:()=>snapshot,refresh,render:renderLibraryModules,t,share:input=>deviceShare.open(input)});
 const galleryExports=createGalleryExports({command,selected:()=>[...library.selected],refresh,notify,t});
 const platforms=createPlatformsController({command,snapshot:()=>snapshot,refresh,notify,showError,render:renderCurrent,t,openLink:(url,videoOnly=false)=>{navigate('home');updateSourceInput(url);clearTimeout(debounce);void inspect(videoOnly).catch(showError);}});
-const sources=createSourcesController({command,openPublicSource:url=>{platformModule="fileSources";navigate("platforms");void fileSources.open(url).catch(showError);},getSnapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent});
+const sources=createSourcesController({command,openPublicSource:(url,contentId)=>{
+  platformModule="fileSources";
+  navigate("platforms");
+  void fileSources.open(url, { returnToSource: () => {
+    librarySection="sources";
+    navigate("library");
+    const row = document.querySelector<HTMLElement>(`[data-action="source-release-files"][data-id="${CSS.escape(contentId)}"]`);
+    (row ?? document.getElementById("source-search"))?.focus({preventScroll:true});
+  } }).catch(showError);
+},getSnapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent});
 const batches=createBatchController({command,snapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent,onFollowSource:url=>{librarySection='sources';sources.openAdd(url);navigate('library');}});
 const libraryFeatures=createLibraryFeatures({
   command, snapshot:()=>snapshot, refresh, notify, showError, t,
@@ -983,7 +992,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'open-audiobook-catalog':{
       if(!/^[1-9]\d{0,19}$/.test(id))break;
       platformModule='fileSources';navigate('platforms');
-      await fileSources.open(`https://librivox.org/api/feed/audiobooks/id/${id}`, button.dataset.missingChapters === "true");
+      await fileSources.open(`https://librivox.org/api/feed/audiobooks/id/${id}`, { showMissingChapters: button.dataset.missingChapters === "true" });
       (document.querySelector<HTMLElement>('.file-source-result-heading h2[tabindex]')??document.getElementById('file-source-url'))?.focus();
     }break;
     case 'play-media':case 'play-selection':case 'play-job':{
