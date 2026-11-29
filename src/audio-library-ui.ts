@@ -394,16 +394,25 @@ export function createAudioLibrary(hooks: Hooks) {
           if (!item.missing) later = Math.min(later, chapter);
         }
         const missingThrough = Number.isFinite(later) ? later - 1 : known;
-        if (!Number.isFinite(missingThrough)) continue;
-        const missing = missingThrough === end + 1
-          ? t(`Falta el capítulo ${end + 1} en Biblioteca.`, `Chapter ${end + 1} is missing from Library.`)
-          : t(`Faltan los capítulos ${end + 1}–${missingThrough} en Biblioteca.`, `Chapters ${end + 1}–${missingThrough} are missing from Library.`);
-        if (book) return `<p class="audio-edition-gap" role="status">${h(missing)}</p>`;
         const source = librivoxEdition(key);
+        let missing: string;
+        if (Number.isFinite(missingThrough)) {
+          missing = missingThrough === end + 1
+            ? t(`Falta el capítulo ${end + 1} en Biblioteca.`, `Chapter ${end + 1} is missing from Library.`)
+            : t(`Faltan los capítulos ${end + 1}–${missingThrough} en Biblioteca.`, `Chapters ${end + 1}–${missingThrough} are missing from Library.`);
+        } else {
+          const { total, saved } = editionAvailability(group);
+          if (!source || total === undefined || saved >= total) continue;
+          const count = total - saved;
+          missing = count === 1 ? t("Falta 1 archivo de audio de esta edición.", "1 audio file from this edition is missing.")
+            : t(`Faltan ${count} archivos de audio de esta edición.`, `${count} audio files from this edition are missing.`);
+        }
+        const review = source ? action("open-audiobook-catalog", t("Ver capítulos sin copia", "View chapters without a copy"), "arrow", "secondary", `data-id="${source}" data-missing-chapters="true"`) : "";
+        if (book) return `<div class="audio-edition-gap"><p role="status">${h(missing)}</p>${review}</div>`;
         return `<section class="audio-continue" aria-label="${t("Audiolibro incompleto", "Incomplete audiobook")}">
           ${cover(last, "book")}<div class="audio-continue-copy"><span>${t("Audiolibro incompleto", "Incomplete audiobook")}</span>
           <h2>${h(last.details?.audiobook?.bookTitle ?? audioTitle(last))}</h2><small>${h(missing)}</small></div>
-          ${source ? action("open-audiobook-catalog", t("Ver edición en LibriVox", "View LibriVox edition"), "link", "secondary", `data-id="${source}"`) : ""}</section>`;
+          ${review}</section>`;
       }
       const chapter = next.details?.audiobook;
       const title = chapter?.bookTitle ?? audioTitle(next);

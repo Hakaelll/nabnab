@@ -302,13 +302,17 @@ export function createAudioPlayer(hooks: Hooks) {
   function persist() {
     const item = current();
     if (comparison || !media || !item || !matchesSource() || media.readyState === 0 || resumeChoice || pendingSeek !== null || !Number.isFinite(media.currentTime)) return;
+    const audiobook = isAudiobook(item);
+    const measuredDuration = audiobook && item.duration == null && Number.isFinite(media.duration) && media.duration > 0
+      ? media.duration : undefined;
+    if (measuredDuration !== undefined) item.duration = measuredDuration;
     const position = !media.ended ? media.currentTime
-      : isAudiobook(item) ? item.duration ?? media.currentTime : 0;
+      : audiobook ? item.duration ?? media.currentTime : 0;
     const details = detailsFor(item);
     const hasProgress = position > 0;
-    if (details.playbackPosition === position && (!hasProgress || details.lastPlayedAt)) return;
+    if (measuredDuration === undefined && details.playbackPosition === position && (!hasProgress || details.lastPlayedAt)) return;
     let chapterPositions = details.chapterPositions;
-    if (isAudiobook(item) && details.chapters.length) {
+    if (audiobook && details.chapters.length) {
       const points = chapterPositions?.length ? [position] : [details.playbackPosition, position];
       for (const point of points) {
         const chapter = chapterAt(details.chapters, point);
@@ -319,7 +323,7 @@ export function createAudioPlayer(hooks: Hooks) {
     }
     item.details = { ...details, chapterPositions, playbackPosition: position, lastPlayedAt: hasProgress ? Date.now() : details.lastPlayedAt };
     lastSaved = Date.now();
-    return hooks.command<void>("library_playback", { id: item.id, position }).catch(hooks.showError);
+    return hooks.command<void>("library_playback", { id: item.id, position, measuredDuration }).catch(hooks.showError);
   }
 
   function seek(time: number) {

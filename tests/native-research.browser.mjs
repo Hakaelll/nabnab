@@ -248,8 +248,30 @@ try {
     assert.equal(await edition.getByRole("button", { name: "Ver edición en LibriVox" }).getAttribute("data-id"), chapter.audiobook.bookId.split(":")[1]);
     assert.deepEqual(await page.locator(".audio-row .audio-track-number").allTextContents(), ["Cap. 3"]);
     assert.equal(await page.locator("html.has-audio-player").count(), 0);
+    await page.locator('.audio-row [data-action="audio-play"]').press("Enter");
+    await page.waitForFunction(() => {
+      const media = document.getElementById("audio-engine");
+      return media && !media.paused && Number.isFinite(media.duration) && media.duration > 1;
+    });
+    await page.locator("#audio-engine").evaluate(media => { media.currentTime = media.duration - 0.2; });
+    const missingCount = chapter.audiobook.editionFiles - 1;
+    const gap = page.locator(".audio-edition-gap");
+    await gap.getByText(`Faltan ${missingCount} archivos de audio de esta edición.`, { exact: true }).waitFor();
+    await wait(async () => {
+      const saved = (await getSnapshot()).library.find(item => item.id === result.item.id);
+      return saved?.duration > 0 && saved.details.playbackPosition >= saved.duration;
+    });
+    for (const [width, height] of [[1180, 780], [900, 620]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await gap.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+    }
+    await gap.getByRole("button", { name: "Ver capítulos sin copia" }).press("Enter");
+    await page.waitForFunction(() => document.activeElement?.matches(".file-source-result-heading h2"));
+    assert.equal(await chapterCopies.inputValue(), "missing");
+    assert.ok(await checkboxes.count() > 0);
+    assert.equal(await page.locator(`[data-file-source-select="${chapter.id}"]`).count(), 0);
     assert.equal((await getSnapshot()).jobs.length, 1);
-    return { chapter: chapter.audiobook.chapter, language: chapter.audiobook.language, reader: chapter.audiobook.reader, bytes: chapter.size, openedInBookshelf: true };
+    return { chapter: chapter.audiobook.chapter, language: chapter.audiobook.language, reader: chapter.audiobook.reader, bytes: chapter.size, missingCount, openedInBookshelf: true };
   });
 
   if (arxivDetailsOnly) await verify("arXiv version details", async () => {

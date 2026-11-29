@@ -404,11 +404,17 @@ pub fn library_playback(
     state: State<Arc<AppState>>,
     id: String,
     position: f64,
+    measured_duration: Option<f64>,
 ) -> Result<(), String> {
     if !position.is_finite() || position < 0.0 {
         return Err("Use a valid playback position.".into());
     }
     edit_item(&state, &id, |item| {
+        if item.kind == "audio" && item.duration.is_none()
+            && (item.details.audiobook.is_some() || item.path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("m4b")))
+        {
+            item.duration = measured_duration.filter(|duration| duration.is_finite() && *duration > 0.0);
+        }
         save_playback_position(item, position);
         if matches!(item.kind.as_str(), "audio" | "video") && item.details.playback_position > 0.0 {
             item.details.last_played_at = Some(crate::queue::now());

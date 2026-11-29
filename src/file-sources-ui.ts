@@ -177,7 +177,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     catch (failure) { if (activeRequest === requestId) error = errorMessage(failure); }
     finally { if (activeRequest === requestId) { busy = null; hooks.render(); } }
   }
-  async function inspectPublic(cursor: string | null = null) {
+  async function inspectPublic(cursor: string | null = null, showMissingChapters = false) {
     const input = publicPage && cursor ? publicPage.sourceUrl : url.trim();
     if (!cursor && !busy) { publicPage = null; clearPublicSelection(); }
     await perform("inspect", async requestId => {
@@ -190,7 +190,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       } else {
         publicPage = page;
         clearPublicSelection();
-        localCopyFilter = "all";
+        localCopyFilter = showMissingChapters && page.provider === "librivox" ? "missing" : "all";
         query = ""; filter = "all"; reader = ""; chapterLanguage = "";
         const catalog = catalogReturn?.page ?? null;
         if (page.provider === "librivox" && catalog && isLibrivoxLanguageBrowse(catalog)) {
@@ -803,7 +803,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     hooks.render();
     document.getElementById(id === "zenodo" ? "file-source-url" : "file-source-catalog-query")?.focus();
   }
-  async function open(input?: string) {
+  async function open(input?: string, showMissingChapters = false) {
     if (busy) return;
     error = "";
     if (!input) { hooks.render(); await loadConnections(); return; }
@@ -812,7 +812,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     const cloud: CloudProvider | null = host === "drive.google.com" || host === "docs.google.com" ? "drive" : host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com") ? "onedrive" : host === "dropbox.com" || host.endsWith(".dropbox.com") ? "dropbox" : null;
     clearSelection(); publicPage = null; catalogReturn = null; cloudPage = null; query = ""; folder = null; trail = [];
     if (cloud) { tab = cloud; sharedUrl = input; await loadConnections(); if (status(cloud)?.connected) await browseCloud(); else hooks.render(); }
-    else { tab = "public"; url = input; searchMode = null; sharedUrl = null; await inspectPublic(); }
+    else { tab = "public"; url = input; searchMode = null; sharedUrl = null; await inspectPublic(null, showMissingChapters); }
   }
   return { render, handleClick, handleSubmit, handleInput, open, openCatalog, openPersonal, renderConnections, loadConnections };
 }
