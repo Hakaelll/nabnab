@@ -133,10 +133,27 @@ fn detected(state: &ShareState) -> Option<FileVersion> {
         .find_map(|dir| cli_path(&dir.join(CLI)))
 }
 
+enum RunError {
+    Start,
+    Unreadable,
+    Timeout,
+}
+
+impl From<RunError> for String {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::Start => "KDE Connect CLI could not start.",
+            RunError::Unreadable => "KDE Connect CLI returned an unreadable reply.",
+            RunError::Timeout => "KDE Connect CLI did not reply in time.",
+        }
+        .into()
+    }
+}
+
 async fn run(
     cli: &Path,
     args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
-) -> Result<Reply, String> {
+) -> Result<Reply, RunError> {
     let mut command = Command::new(cli);
     command
         .args(args)
@@ -149,18 +166,16 @@ async fn run(
     }
     #[cfg(windows)]
     command.creation_flags(0x08000000);
-    let mut child = command
-        .spawn()
-        .map_err(|_| "KDE Connect CLI could not start.")?;
+    let mut child = command.spawn().map_err(|_| RunError::Start)?;
     let mut stdout = child
         .stdout
         .take()
-        .ok_or("Could not read KDE Connect CLI.")?
+        .ok_or(RunError::Unreadable)?
         .take(MAX_OUTPUT + 1);
     let mut stderr = child
         .stderr
         .take()
-        .ok_or("Could not read KDE Connect CLI.")?
+        .ok_or(RunError::Unreadable)?
         .take(MAX_OUTPUT + 1);
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -172,8 +187,8 @@ async fn run(
         child.wait().await
     })
     .await
-    .map_err(|_| "KDE Connect CLI did not reply in time.")?
-    .map_err(|_| "KDE Connect CLI returned an unreadable reply.")?;
+    .map_err(|_| RunError::Timeout)?
+    .map_err(|_| RunError::Unreadable)?;
     Ok(Reply {
         stdout: String::from_utf8_lossy(&out).into_owned(),
         stderr: String::from_utf8_lossy(&err).into_owned(),
@@ -545,6 +560,7 @@ pub async fn device_share_prepare(
 pub enum UnconfirmedReason {
     CliError,
     NoReply,
+    Timeout,
     FileCount { replies: usize },
 }
 
@@ -595,7 +611,9 @@ pub async fn device_share_send(
     }
     let file_count = plan.files.len();
     let reason = match run(&plan.cli.path, plan.args).await {
-        Err(_) => UnconfirmedReason::NoReply,
+        Err(RunError::Start) => return Err(RunError::Start.into()),
+        Err(RunError::Unreadable) => UnconfirmedReason::NoReply,
+        Err(RunError::Timeout) => UnconfirmedReason::Timeout,
         Ok(reply) if !reply.success || !reply.stderr.trim().is_empty() => UnconfirmedReason::CliError,
         Ok(reply) => {
             let replies = reply.stdout.lines().filter(|line| !line.trim().is_empty()).count();

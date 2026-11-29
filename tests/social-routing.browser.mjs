@@ -20,7 +20,7 @@ const fixture = `
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
       source: {kind: "download", format: "mp4", url: "https://www.tiktok.com/@test/video/123"},
       provider: "TikTok", outputs: [output], folder: state.settings.folder});
-    state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4"});
+    state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4", duration: 4, size: 4096, collections: []});
   }
   if (location.search === "?upscale") {
     state.library.push({id: "image", path: "C:/Downloads/fixture.png", kind: "image", name: "fixture.png", width: 320, height: 240});
@@ -46,6 +46,11 @@ const fixture = `
       return fixture.translation;
     }
     if (cmd === "queue_translation_export") return [];
+    if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
+      devices: [{id: "paired-phone", name: "Test phone"}]};
+    if (cmd === "device_share_prepare") return {token: "reviewed", device: {id: "paired-phone", name: "Test phone"},
+      entries: [{name: "clip.mp4", bytes: 4096}], total: 4096};
+    if (cmd === "device_share_send") return new Promise(resolve => { fixture.finishShare = resolve; });
     if (cmd === "optional_components" && location.search === "?upscale") {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
@@ -357,6 +362,29 @@ try {
   assert.deepEqual(editCalls.find(call => call.cmd === "translation_edit").args.edits, [{index: 0, text: "Texto corregido"}]);
   assert.equal(editCalls.find(call => call.cmd === "queue_translation_export").args.options.revision, 2);
   assert.ok(!editCalls.some(call => call.cmd === "translation_remove"));
+  await page.goto(base + "?thumbnail");
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "startup"));
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-select-media="clip"]').check();
+  await page.locator('[data-action="share-selected"]').click();
+  await page.locator("#share-device").selectOption("paired-phone");
+  await page.locator("#share-review").click();
+  await page.locator("#share-send").click();
+  const share = page.getByRole("dialog", {name: "Enviar a dispositivo"});
+  await share.getByRole("status").getByText("Esperando respuesta de KDE Connect…").waitFor();
+  await share.getByText("clip.mp4", {exact: true}).waitFor();
+  assert.equal(await page.locator("#share-send").isDisabled(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await share.isVisible(), true);
+  await page.waitForFunction(() => typeof fixture.finishShare === "function");
+  await page.evaluate(() => fixture.finishShare({state: "unconfirmed", reason: {kind: "timeout"}}));
+  await share.getByRole("heading", {name: "Entrega a KDE Connect sin confirmar"}).waitFor();
+  await share.getByText("KDE Connect no respondió a tiempo.", {exact: true}).waitFor();
+  await share.getByText("Test phone", {exact: true}).waitFor();
+  await share.getByText("clip.mp4", {exact: true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
+    [{cmd: "device_share_send", args: {token: "reviewed"}}]);
+
   assert.deepEqual(errors, []);
   console.log("Social downloads, source review, image comparisons and sample cancellation passed.");
 } finally {

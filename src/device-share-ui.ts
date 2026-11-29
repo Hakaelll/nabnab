@@ -8,7 +8,7 @@ type Payload = { kind: "files"; ids: string[] } | { kind: "link"; url: string } 
 interface Device { id: string; name: string }
 interface Status { state: "ready" | "missing" | "offline" | "incompatible" | "unsupported"; devices: Device[]; share: boolean; shareText: boolean }
 interface Preview { token: string; device: Device; entries: { name: string; bytes: number }[]; total: number }
-type UnconfirmedReason = { kind: "cliError" } | { kind: "noReply" } | { kind: "fileCount"; replies: number };
+type UnconfirmedReason = { kind: "cliError" | "noReply" | "timeout" } | { kind: "fileCount"; replies: number };
 type Receipt = { state: "handedOff" } | { state: "unconfirmed"; reason: UnconfirmedReason };
 type Review = Omit<Preview, "token">;
 interface Hooks {
@@ -79,6 +79,8 @@ export function createDeviceShare(hooks: Hooks) {
         return t("KDE Connect devolvió un error o un diagnóstico durante la entrega.", "KDE Connect returned an error or diagnostic during handoff.");
       case "noReply":
         return t("La respuesta de KDE Connect quedó vacía o no se pudo leer.", "The KDE Connect response was empty or unreadable.");
+      case "timeout":
+        return t("KDE Connect no respondió a tiempo.", "KDE Connect did not reply in time.");
       case "fileCount": {
         const { replies } = receipt.reason;
         return t(
@@ -118,7 +120,7 @@ export function createDeviceShare(hooks: Hooks) {
         <p id="share-result-note">${result.receipt.state === "handedOff" ? t("Consulta KDE Connect para seguir la transferencia y confirmar la recepción.", "Check KDE Connect for transfer progress and receipt.") : t("Comprueba KDE Connect y el dispositivo antes de volver a enviar.", "Check KDE Connect and the device before sending again.")}</p>
         <div class="device-share-review">${reviewContent(result.review, mode === "files")}</div></section>` : preview ? `<section class="device-share-review">
         ${reviewContent(preview, true)}
-        <div class="device-share-footer">${button("back", t("Editar envío", "Edit share"), "quiet", Boolean(busy))}${button("send", busy ? t("Entregando a KDE Connect…", "Handing off to KDE Connect…") : t("Confirmar envío", "Confirm share"), "primary", Boolean(busy))}</div></section>` : `<section class="device-share-fields">
+        <div class="device-share-footer">${busy === "send" ? `<p id="share-pending" class="field-note" role="status" tabindex="-1">${t("Esperando respuesta de KDE Connect…", "Waiting for KDE Connect…")}</p>` : ""}${button("back", t("Editar envío", "Edit share"), "quiet", Boolean(busy))}${button("send", t("Confirmar envío", "Confirm share"), "primary", Boolean(busy))}</div></section>` : `<section class="device-share-fields">
         <div class="filter-tabs" role="group" aria-label="${t("Qué quieres enviar", "What to share")}">${([['files', t("Archivos", "Files")], ['link', t("Enlace público", "Public link")], ['text', t("Texto", "Text")]] as const).map(([kind, caption]) => `<button type="button" id="share-${kind}" data-share-action="${kind}" aria-pressed="${mode === kind}" ${busy ? "disabled" : ""}>${h(caption)}</button>`).join("")}</div>
         ${mode === "files" ? `<div class="device-share-files">
           ${available.length ? `<strong>${available.length} ${available.length === 1 ? t("archivo disponible", "available file") : t("archivos disponibles", "available files")}</strong>
@@ -211,9 +213,11 @@ export function createDeviceShare(hooks: Hooks) {
     } else if (name === "send" && preview) {
       const { token, ...review } = preview;
       await perform("send", async () => {
-        preview = null;
-        const receipt = await hooks.command<Receipt>("device_share_send", { token });
-        result = { receipt, review };
+        dialog?.querySelector<HTMLElement>("#share-pending")?.focus({ preventScroll: true });
+        try {
+          const receipt = await hooks.command<Receipt>("device_share_send", { token });
+          result = { receipt, review };
+        } finally { preview = null; }
       });
       dialog?.querySelector<HTMLElement>(result ? "#share-result-status" : ".device-share-error")?.focus();
     }
