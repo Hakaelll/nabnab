@@ -17,7 +17,7 @@ The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps 
 
 After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
 
-In **Downloads**, the progress bar shows measured progress for local jobs that report it, such as narration and portable collection imports. Jobs waiting for a processing slot show their waiting status.
+In **Downloads**, the queue and job details show measured progress for local jobs that report it, such as narration and portable collection imports. Jobs waiting for a processing slot show their waiting status. [Progress in job details](docs/download-inspector-progress.webp)
 
 To give a queued download its own destination, open **Downloads → Details → Change folder** before its first attempt. The folder applies to that job. [Change a download folder](docs/change-download-folder.png)
 

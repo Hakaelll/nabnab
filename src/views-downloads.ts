@@ -65,6 +65,22 @@ function activityLabel(job:Job,t:Copy):string{
   if (job.state === "paused" && job.source.kind === "personalFile") return t("En pausa", "Paused");
   return job.source.kind==='live'&&job.state==='downloading'?t('Grabando','Recording'):job.progress?.phase==='seeding'?t('Compartiendo','Seeding'):stateLabel(job.state,t);
 }
+
+function jobProgress(job: Job, t: Copy) {
+  const reported = job.progress?.percent;
+  const percent = typeof reported === "number" && reported >= 0 && reported <= 100 ? reported : null;
+  if (job.state === "downloading") return { percent, label: job.title };
+  if (job.state !== "processing") return null;
+  if (job.progress?.phase === "converting") return { percent, label: t("Conversión · ", "Conversion · ") + job.title };
+  if (job.progress?.phase === "processing" && percent !== null) {
+    return { percent, label: t("Procesamiento · ", "Processing · ") + job.title };
+  }
+  return null;
+}
+
+function progressRail({ percent, label }: NonNullable<ReturnType<typeof jobProgress>>): string {
+  return `<div class="progress-rail ${percent === null ? "indeterminate" : ""}" role="progressbar" aria-label="${h(label)}" aria-valuemin="0" aria-valuemax="100" ${percent !== null ? `aria-valuenow="${percent.toFixed(1)}"` : ""}><span style="width:${percent ?? 35}%"></span></div>`;
+}
 function jobActions(job: Job, t: Copy): string {
   const id = `data-id="${h(job.id)}"`;
   const interruptedPartial = interruptedCopy(job) && (job.progress?.downloaded ?? 0) > 0;
@@ -148,15 +164,8 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
     ${view.selected.size ? `<div class="selection-toolbar"><span>${view.selected.size} ${t("seleccionados", "selected")}</span>${action("cancel-selected", t("Cancelar compatibles", "Cancel eligible"), "close", "quiet")}${action("retry-selected", t("Reintentar errores", "Retry errors"), "retry", "quiet", canRetrySelected ? "" : "disabled")}${action("clear-job-selection",t("Quitar selección", "Clear selection"),undefined,"quiet")}</div>` : ""}
     ${jobs.length ? `<ul class="job-list" aria-label="${t("Cola de trabajos", "Job queue")}">${ordered.slice(0,200).map((job,index) => {
       const transferring = job.state === "downloading";
-      const converting = job.state === "processing" && job.progress?.phase === "converting";
-      const reportedPercent = job.progress?.percent;
-      const measuredPercent = typeof reportedPercent === "number" && reportedPercent >= 0 && reportedPercent <= 100
-        ? reportedPercent : null;
-      const measuredProcessing = job.state === "processing" && job.progress?.phase === "processing" && measuredPercent !== null;
-      const showProgress = transferring || converting || measuredProcessing;
-      const percent = showProgress ? measuredPercent : null;
-      const progressPrefix = converting ? t("Conversión · ", "Conversion · ")
-        : measuredProcessing ? t("Procesamiento · ", "Processing · ") : "";
+      const progress = jobProgress(job, t);
+      const percent = progress?.percent ?? null;
       const selected = view.detailId === job.id;
       const size = job.state === "completed" || interruptedCopy(job) ? null : job.progress?.total;
       const received = job.progress?.downloaded;
@@ -183,12 +192,12 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
           : personalCopyWithoutPartial(job) ? t(" · Sin parcial reanudable", " · No resumable partial") : "")
         : `${job.provider} · ${origin}${directSaved ? ` · ${t(`${bytesLabel(directSaved)} en el parcial`, `${bytesLabel(directSaved)} in partial file`)}` : ""}`;
       const heading=job.groupId&&(startsSection||ordered[index-1].groupId!==job.groupId)?`<li class="job-group-summary">${h(source?.name??t('Lote de operaciones','Operations batch'))} · ${finished}/${members.length} ${t('salidas terminadas','outputs complete')}${finished&&errors?` · ${t('Éxito parcial. Puedes reintentar las salidas fallidas.','Partial success. Failed outputs can be retried.')}`:errors?` · ${errors} ${t('con incidencias','with issues')}`:''}</li>`:'';
-      return `${sectionHeading}${heading}<li class="job-row ${selected ? "is-selected" : ""} ${showProgress ? "is-transferring" : ""}" data-state="${job.state}"><input type="checkbox" data-select-job="${h(job.id)}" aria-label="${h(t("Seleccionar ", "Select ") + job.title)}" ${view.selected.has(job.id) ? "checked" : ""}>
+      return `${sectionHeading}${heading}<li class="job-row ${selected ? "is-selected" : ""} ${progress ? "is-transferring" : ""}" data-state="${job.state}"><input type="checkbox" data-select-job="${h(job.id)}" aria-label="${h(t("Seleccionar ", "Select ") + job.title)}" ${view.selected.has(job.id) ? "checked" : ""}>
         <div class="row-thumbnail" data-job-thumbnail="${h(job.id)}"${!job.thumbnail && preview ? ` data-thumbnail-id="${h(preview)}"` : ""}>${job.thumbnail ? `<img src="${h(job.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon(job.source.kind === "transform" ? "tools" : job.source.kind === "cloudFile" || job.source.kind === "personalFile" || job.source.kind === "publicFile" || job.source.kind === "attribution" ? "document" : "video")}</div>
         <button class="row-content" data-action="inspect-job" data-id="${h(job.id)}" aria-pressed="${selected}"><strong>${h(job.title)}</strong><span>${h(originLabel)}${job.priority&&job.priority!=='normal'?` · ${priorityLabel(job.priority,t)}`:''}${job.schedule&&job.schedule.kind!=='immediate'?` · ${h(scheduleLabel(job.schedule,t))}`:''}${job.options?.values.subtitleMode==='only'?` · ${t('Solo subtítulos','Subtitles only')}`:''}</span>${job.error?`<small class="row-error">${h(jobErrorLabel(job,t))}</small>`:""}</button>
         <div class="job-state"><span class="state-label state-${job.state}">${job.state === "completed" ? icon("check") : job.state === "error" ? icon("error") : ""}${activityLabel(job,t)}</span></div>
         <div class="job-metrics">${job.source.kind==='live'&&job.progress?.phase.startsWith('recording:')?`<strong>${durationLabel(Number(job.progress.phase.slice(10)))}</strong><small>${bytesLabel(job.progress.downloaded??0)}</small>`:""}${percent !== null ? `<strong>${percent.toFixed(1)}%</strong>` : ""}<small>${metric}</small></div><div class="row-actions">${job.state==="completed"&&job.outputs.some(file=>playablePaths.has(file))?action("play-job",t("Reproducir","Play"),"play","icon-button",`data-id="${h(job.id)}" title="${t("Reproducir","Play")}"`):""}${jobActions(job,t)}</div>
-        ${showProgress ? `<div class="progress-rail ${percent === null ? "indeterminate" : ""}" role="progressbar" aria-label="${h(progressPrefix + job.title)}" aria-valuemin="0" aria-valuemax="100" ${percent !== null ? `aria-valuenow="${percent.toFixed(1)}"` : ""}><span style="width:${percent ?? 35}%"></span></div>` : ""}</li>`;
+        ${progress ? progressRail(progress) : ""}</li>`;
     }).join("")}</ul>${jobs.length>200 ? `<p class="field-note">${t("Se muestran los 200 trabajos más recientes. Usa la búsqueda para acotar.", "Showing the 200 most recent jobs. Use search to narrow the list.")}</p>` : ""}` : `<div class="empty-state">${icon(view.filter === "error" ? "check" : "downloads")}<h2>${view.query ? t("No hay coincidencias", "No matches") : view.filter === "error" ? t("Sin errores en esta vista", "No errors in this view") : t("Tu cola está despejada", "Your queue is clear")}</h2><p>${view.query ? t("Prueba con otro título u origen.", "Try another title or source.") : t("Pega un enlace en Inicio o envía un archivo desde Herramientas.", "Paste a link in Home or send a file from Tools.")}</p></div>`}`;
 }
 
@@ -204,9 +213,12 @@ export function canChangeJobDestination(job: Job): boolean {
 export function jobInspector(job: Job, snapshot: Snapshot, t: Copy): string {
   const outputs = snapshot.library.filter(item=>job.outputs.includes(item.path));
   const progress=job.progress;
+  const currentProgress = jobProgress(job, t);
   const destinationAction = canChangeJobDestination(job)
     ? `<div class="button-group">${action("choose-job-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", `data-id="${h(job.id)}"`)}</div>` : "";
-    return `<div class="inspector-heading"><span class="eyebrow">${t("Detalles del trabajo", "Job details")}</span>${action("close-inspector",t("Cerrar detalles", "Close details"),"close","icon-button")}</div><h2>${h(job.title)}</h2><p class="state-label state-${job.state}">${activityLabel(job,t)}</p><dl class="metadata-list"><div><dt>${t("Origen", "Source")}</dt><dd>${h(job.provider)}</dd></div><div><dt>${t("Perfil", "Profile")}</dt><dd>${h(profileLabel(job,t))}</dd></div>${job.source.kind==='download'&&job.source.subtitleLanguage?`<div><dt>${t("Subtítulos", "Subtitles")}</dt><dd>${h(job.source.subtitleLanguage)}</dd></div>`:""}<div><dt>${t("Destino", "Destination")}</dt><dd class="job-destination"><span class="path">${h(job.folder)}</span>${destinationAction}</dd></div><div><dt>${t("Creado", "Created")}</dt><dd>${h(new Date(job.createdAt).toLocaleString(snapshot.settings.language))}</dd></div><div><dt>${t("Intento", "Attempt")}</dt><dd>${job.attempt}</dd></div>${progress?.downloaded ? `<div><dt>${savedDirectBytes(job) > 0 ? t("Parcial en disco", "Partial on disk") : t("Transferido", "Transferred")}</dt><dd>${bytesLabel(progress.downloaded)}${progress.total?' / '+bytesLabel(progress.total):''}</dd></div>`:""}</dl>
+    return `<div class="inspector-heading"><span class="eyebrow">${t("Detalles del trabajo", "Job details")}</span>${action("close-inspector",t("Cerrar detalles", "Close details"),"close","icon-button")}</div><h2>${h(job.title)}</h2>
+    <div class="job-inspector-status"><p class="state-label state-${job.state}">${activityLabel(job,t)}</p>${currentProgress && currentProgress.percent !== null ? `<strong aria-hidden="true">${currentProgress.percent.toFixed(1)}%</strong>` : ""}</div>
+    ${currentProgress ? progressRail(currentProgress) : ""}<dl class="metadata-list"><div><dt>${t("Origen", "Source")}</dt><dd>${h(job.provider)}</dd></div><div><dt>${t("Perfil", "Profile")}</dt><dd>${h(profileLabel(job,t))}</dd></div>${job.source.kind==='download'&&job.source.subtitleLanguage?`<div><dt>${t("Subtítulos", "Subtitles")}</dt><dd>${h(job.source.subtitleLanguage)}</dd></div>`:""}<div><dt>${t("Destino", "Destination")}</dt><dd class="job-destination"><span class="path">${h(job.folder)}</span>${destinationAction}</dd></div><div><dt>${t("Creado", "Created")}</dt><dd>${h(new Date(job.createdAt).toLocaleString(snapshot.settings.language))}</dd></div><div><dt>${t("Intento", "Attempt")}</dt><dd>${job.attempt}</dd></div>${progress?.downloaded ? `<div><dt>${savedDirectBytes(job) > 0 ? t("Parcial en disco", "Partial on disk") : t("Transferido", "Transferred")}</dt><dd>${bytesLabel(progress.downloaded)}${progress.total?' / '+bytesLabel(progress.total):''}</dd></div>`:""}</dl>
     ${job.error?`<div class="notice error">${icon("error")}<div><strong>${h(jobErrorLabel(job,t))}</strong>${job.error.retryAfter?`<p>${t("Espera al menos", "Wait at least")} ${job.error.retryAfter} s.</p>`:""}</div></div><details class="diagnostic"><summary>${t("Diagnóstico técnico", "Technical diagnostic")}</summary><pre>${h(job.error.technical)}</pre>${action("copy-job-error",t("Copiar diagnóstico", "Copy diagnostic"),"copy","quiet",`data-id="${h(job.id)}"`)}</details>`:""}
     ${outputs.length?`<h3>${t("Resultados", "Outputs")}</h3><ul class="output-files">${outputs.map(item=>`<li><span>${h(item.name)}</span>${isPlayable(item)?action("play-media",t("Reproducir","Play"),"play","icon-button",`data-id="${h(item.id)}"`):""}${action("inspect-media",t("Ver archivo", "View file"),"arrow","icon-button",`data-id="${h(item.id)}"`)}</li>`).join("")}</ul>`:job.outputs.length?`<h3>${t("Resultados", "Outputs")}</h3>${job.outputs.map(file=>`<p class="path">${h(file)}</p>`).join("")}`:""}
     <div class="inspector-actions">${createStickerAction(job,publishedImageOutput(job,outputs),t)}${job.state==="completed"&&outputs.some(item=>!item.missing)?action("share-job",t("Enviar a dispositivo","Send to device"),"arrow","secondary",`data-id="${h(job.id)}"`):""}${jobActions(job,t)}</div>`;

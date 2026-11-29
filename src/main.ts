@@ -533,7 +533,7 @@ function renderInspector(force=false): void {
     cancelLibraryVerification(false);
   }
   const readingArxiv = Boolean(item && item.id === arxivReaderId);
-  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.folder}:${job.state}:${job.progress?.phase??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
+  const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.folder}:${job.state}:${job.progress?.phase??""}:${job.progress?.percent??""}:${job.progress?.downloaded??""}:${job.progress?.total??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
   dialog.classList.toggle("is-arxiv-reader", readingArxiv);
   if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");

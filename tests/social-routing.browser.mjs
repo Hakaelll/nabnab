@@ -497,6 +497,11 @@ try {
     await page.waitForFunction(value => document.querySelector(".job-row [role=progressbar]")?.getAttribute("aria-valuenow") === value,
       percent === null ? null : "42.0");
     assert.equal(await conversionBar.count(), 1);
+    const inspectorBar = jobDetails.getByRole("progressbar", {name: /Conversión/});
+    await inspectorBar.waitFor();
+    await inspectorBar.evaluate((bar, value) => {
+      if (bar.getAttribute("aria-valuenow") !== value) throw new Error("Inspector conversion progress differs from the row.");
+    }, percent === null ? null : "42.0");
   }
   await jobDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
   for (const percent of [60, null]) {
@@ -513,6 +518,31 @@ try {
       assert.match(await row.locator(".job-metrics strong").innerText(), /^60\.0%$/);
     }
   }
+
+  const wideViewport = page.viewportSize();
+  await row.locator("[data-select-job]").uncheck();
+  await page.locator("#job-search").fill("");
+  await page.setViewportSize({width: 900, height: 620});
+  await row.locator('[data-action="inspect-job"]').press("Enter");
+  const compactDetails = page.locator("#detail-dialog[open]");
+  await compactDetails.waitFor();
+  for (const percent of [25, 65]) {
+    await page.evaluate(async percent => {
+      const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+      await emit("job-update", {...fixture.state.jobs[0], updatedAt: 2, state: "processing",
+        title: "Colección de audio", source: {kind: "portableImport", planId: "fixture"}, provider: "nabnab",
+        outputs: [], attempt: 1, createdAt: Date.UTC(2026, 10, 30, 8, 0),
+        progress: {phase: "processing", percent}});
+    }, percent);
+    await compactDetails.locator(`[role="progressbar"][aria-valuenow="${percent.toFixed(1)}"]`).waitFor();
+    assert.equal(await compactDetails.locator(".job-inspector-status strong").innerText(), `${percent.toFixed(1)}%`);
+  }
+  if (process.env.NABNAB_DOWNLOAD_INSPECTOR_CAPTURE) {
+    await page.screenshot({path: process.env.NABNAB_DOWNLOAD_INSPECTOR_CAPTURE, animations: "disabled"});
+  }
+  await compactDetails.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
+  await page.setViewportSize(wideViewport);
+  await row.locator("[data-select-job]").check();
 
   await page.locator("#job-search").fill("");
   for (const downloaded of [4096, null]) {
