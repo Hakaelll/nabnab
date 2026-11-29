@@ -1304,7 +1304,18 @@ async function verifySceneRotation() {
       };
       const staleAttack = [step(33, 0.8), step(15_100, 0.8)];
       step(40, 0.1);
+      const interval = host.querySelector("#scene-interval");
+      interval.focus();
+      interval.value = "120";
       const nextAttack = step(40, 0.8);
+      if (document.activeElement !== interval || interval.value !== "120") {
+        throw Error("Automatic rotation replaced the focused interval field or lost its draft.");
+      }
+      if (host.querySelector("#scene-pick-1").getAttribute("aria-pressed") !== "true" ||
+          host.querySelector("#scene-pick-0").getAttribute("aria-pressed") !== "false") {
+        throw Error("Automatic rotation did not update the selected scene in the picker.");
+      }
+      interval.blur();
       const ambient = [step(15_100, 0), step(2_000, 0)];
       controls.playing(false);
       controls.playing(true);

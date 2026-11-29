@@ -67,10 +67,11 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     }
   });
 
-  function apply() {
+  function apply(refreshPanel: "all" | "selection" = "all") {
     try { localStorage.setItem(key, JSON.stringify(settings)); } catch { /* Scene settings still apply for this session. */ }
     updateSurface();
-    render();
+    if (refreshPanel === "selection") updateSelection();
+    else render();
   }
 
   function updateSurface() {
@@ -85,7 +86,20 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const distance = random ? 1 + Math.floor(Math.random() * (scenes.length - 1)) : direction;
     settings.scene = (settings.scene + scenes.length + distance) % scenes.length;
     seconds = 0;
-    apply();
+    apply("selection");
+  }
+
+  function updateSelection() {
+    const root = panel();
+    if (!root) return;
+    const title = root.querySelector("[data-scene-title]");
+    const name = label(settings.scene);
+    if (title && title.textContent !== name) title.textContent = name;
+    const previous = root.querySelector('.music-scene-pick[aria-pressed="true"]');
+    const selected = root.querySelector(`#scene-pick-${settings.scene}`);
+    if (previous === selected) return;
+    previous?.setAttribute("aria-pressed", "false");
+    selected?.setAttribute("aria-pressed", "true");
   }
 
   function render() {
@@ -96,13 +110,13 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const position = drawer?.scrollTop ?? 0;
     const indices = showFavorites ? settings.favorites : scenes.map((_, index) => index);
     const checkbox = (id: string, text: string, checked: boolean) => `<label class="toggle"><input id="${id}" type="checkbox" ${checked ? "checked" : ""}>${text}</label>`;
-    root.innerHTML = `<header class="music-panel-head"><div><h2>${t("Escenas", "Scenes")}</h2><span>${t("En escena", "On stage")} · ${label(settings.scene)}</span></div>
+    root.innerHTML = `<header class="music-panel-head"><div><h2>${t("Escenas", "Scenes")}</h2><span role="status">${t("En escena", "On stage")} · <span data-scene-title>${label(settings.scene)}</span></span></div>
       <div class="button-group"><button type="button" class="button quiet" id="scene-filter" aria-pressed="${showFavorites}">${t("Favoritas", "Favorites")}</button>
       <button type="button" id="scene-previous" class="stage-button" aria-label="${t("Escena anterior", "Previous scene")}">${icon("previous")}</button>
       <button type="button" id="scene-next" class="stage-button" aria-label="${t("Escena siguiente", "Next scene")}">${icon("next")}</button></div></header>
       ${graphUnavailable || graphicsUnavailable ? `<p class="field-note" role="status">${graphicsUnavailable ? t("Vista fija. Los gráficos no están disponibles.", "Still preview. Graphics are unavailable.") : t("La señal de audio no está disponible para la escena.", "The scene cannot access the audio signal.")}</p>` : ""}
-      <div class="music-scene-grid">${indices.map(index => `<div class="music-scene-tile" data-selected="${index === settings.scene}">
-        <button id="scene-pick-${index}" class="music-scene-pick" data-scene="${index}" aria-pressed="${index === settings.scene}" type="button"><img src="${preview(index, settings.color)}" alt="" decoding="async"><span>${label(index)}${index === settings.scene ? icon("check") : ""}</span></button>
+      <div class="music-scene-grid">${indices.map(index => `<div class="music-scene-tile">
+        <button id="scene-pick-${index}" class="music-scene-pick" data-scene="${index}" aria-pressed="${index === settings.scene}" type="button"><img src="${preview(index, settings.color)}" alt="" decoding="async"><span>${label(index)}${icon("check")}</span></button>
         <button id="scene-favorite-${index}" class="stage-button music-scene-favorite" data-scene-favorite="${index}" type="button" aria-pressed="${settings.favorites.includes(index)}" aria-label="${t("Favorita", "Favorite")} · ${label(index)}">${icon("heart")}</button></div>`).join("") || `<p class="field-note">${t("Aún no hay escenas favoritas.", "No favorite scenes yet.")}</p>`}</div>
       <div class="music-scene-options">
         <label for="scene-color">${t("Tratamiento", "Palette")}<select id="scene-color">${option("sober", t("Sobrio", "Muted"), settings.color ? "color" : "sober")}${option("color", "Color", settings.color ? "color" : "sober")}</select></label>
@@ -125,10 +139,14 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     if (control.id === "scene-previous" || control.id === "scene-next") { move(control.id === "scene-next" ? 1 : -1); return; }
     if (control.id === "scene-filter") { showFavorites = !showFavorites; render(); return; }
     const pick = Number(control.dataset.scene), favorite = Number(control.dataset.sceneFavorite);
-    if (sceneIndex(pick)) { settings.scene = pick; seconds = 0; }
-    else if (sceneIndex(favorite)) settings.favorites = settings.favorites.includes(favorite) ? settings.favorites.filter(index => index !== favorite) : [...settings.favorites, favorite];
-    else return;
-    apply();
+    if (sceneIndex(pick)) {
+      settings.scene = pick;
+      seconds = 0;
+      apply("selection");
+    } else if (sceneIndex(favorite)) {
+      settings.favorites = settings.favorites.includes(favorite) ? settings.favorites.filter(index => index !== favorite) : [...settings.favorites, favorite];
+      apply();
+    }
   });
   host.addEventListener("change", event => {
     const control = event.target;
