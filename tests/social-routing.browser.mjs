@@ -78,7 +78,7 @@ const fixture = `
     state.jobs.push({id: "saved", runId: 1, title: "Saved clip", state: "completed", updatedAt: 1,
       source: {kind: "download", format: "mp4", url: "https://www.tiktok.com/@test/video/123"},
       provider: "TikTok", outputs: [output], folder: state.settings.folder});
-    state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4", duration: 4, size: 4096, collections: []});
+    state.library.push({id: "clip", path: output, kind: "video", name: "clip.mp4", duration: 4, size: 4096, collections: [], tags: []});
   }
   if (location.search === "?upscale") {
     state.library.push({id: "image", path: "C:/Downloads/fixture.png", kind: "image", name: "fixture.png", width: 320, height: 240});
@@ -96,6 +96,10 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "remove_library") {
+      state.library = state.library.filter(item => item.id !== args.id);
+      return state;
+    }
     if (cmd === "plugin:window|is_minimized" && fixture.visibilityPolls) {
       return new Promise(resolve => fixture.visibilityPolls.push(resolve));
     }
@@ -750,8 +754,28 @@ try {
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "Second draft");
 
+  await page.goto(base + "?thumbnail");
+  await page.locator('button[data-page="library"]').click();
+  const libraryClip = page.locator(".media-item").filter({hasText: "clip.mp4"});
+  await libraryClip.getByRole("checkbox").check();
+  const removeSelection = page.locator(".selection-toolbar").getByRole("button", {name: "Quitar de la biblioteca…"});
+  const confirmation = page.getByRole("dialog", {name: "¿Quitar de la biblioteca?"});
+  await removeSelection.click();
+  await confirmation.getByText("clip.mp4", {exact: true}).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancelar");
+  await page.keyboard.press("Escape");
+  await confirmation.waitFor({state: "hidden"});
+  assert.equal(await libraryClip.count(), 1);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").length), 0);
+  await libraryClip.getByRole("button", {name: "Detalles de clip.mp4"}).click();
+  await page.locator(".inspector-body").getByRole("button", {name: "Quitar de la biblioteca…"}).click();
+  await confirmation.getByRole("button", {name: "Quitar de la biblioteca", exact: true}).click();
+  await libraryClip.waitFor({state: "detached"});
+  await page.getByText("Quitado de la biblioteca. El archivo se conserva en el disco.", {exact: true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "remove_library").map(call => call.args.id)), ["clip"]);
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, and course note drafts passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, and library removal passed.");
 } finally {
   await browser.close();
 }

@@ -1029,7 +1029,35 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       if (fromBook) document.querySelector<HTMLElement>(".audio-continue button")?.focus({preventScroll:true});
       break;
     }
-    case 'remove-media':applySnapshot(await command<Snapshot>('remove_library',{id}));notify(t("Quitado de la biblioteca. El archivo se conserva en el disco.", "Removed from library. The file is kept on disk."),'success');break;
+    case 'remove-media': {
+      const item = snapshot.library.find(item => item.id === id);
+      if (!item || document.getElementById("library-remove-confirm")) break;
+      const dialog = document.createElement("dialog");
+      dialog.id = "library-remove-confirm";
+      dialog.className = "action-confirm";
+      dialog.setAttribute("aria-labelledby", "library-remove-title");
+      dialog.setAttribute("aria-describedby", "library-remove-file library-remove-description");
+      dialog.innerHTML = `<h2 id="library-remove-title">${t("¿Quitar de la biblioteca?", "Remove from library?")}</h2>
+        <p id="library-remove-file"><strong>${h(item.name)}</strong></p>
+        <p id="library-remove-description">${t("El archivo se conserva en su ubicación. Se quitan la entrada y sus datos de la biblioteca.", "The file stays in its original location. Its entry and library details are removed.")}</p>
+        <form method="dialog" class="button-group">
+          <button class="button secondary" autofocus>${t("Cancelar", "Cancel")}</button>
+          <button class="button secondary danger" type="button" data-action="confirm-remove-media" data-id="${h(item.id)}">${t("Quitar de la biblioteca", "Remove from library")}</button>
+        </form>`;
+      dialog.addEventListener("close", () => dialog.remove(), {once: true});
+      document.body.append(dialog);
+      dialog.showModal();
+      break;
+    }
+    case 'confirm-remove-media': {
+      required<HTMLDialogElement>("#library-remove-confirm").close();
+      applySnapshot(await command<Snapshot>("remove_library", {id}));
+      if (page === "library" && librarySection === "files" && document.activeElement === document.body) {
+        document.getElementById("library-search")?.focus({preventScroll: true});
+      }
+      notify(t("Quitado de la biblioteca. El archivo se conserva en el disco.", "Removed from library. The file is kept on disk."), "success");
+      break;
+    }
     case 'tool-media':setToolInput([id]);break;
     case 'tools-selected':setToolInput([...library.selected]);break;
     case 'clear-library-selection':library.selected.clear();renderCurrent();break;

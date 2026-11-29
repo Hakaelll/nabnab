@@ -60,7 +60,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
             <p class="field-note" role="status"><strong>${usage("cache")}</strong>${view.clearingCache !== "cache" && cache && cache !== "unavailable" && cache.files ? ` · ${cache.files} ${cache.files === 1 ? t("miniatura", "thumbnail") : t("miniaturas", "thumbnails")}` : ""}</p>
             <p>${limit} ${t("nabnab retira las miniaturas más antiguas al alcanzar el límite.", "nabnab removes the oldest thumbnails when the limit is reached.")}</p></div>
             ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files && !view.clearingCache ? "" : "disabled")}
-            <dialog id="thumbnail-cache-confirm" class="cache-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">
+            <dialog id="thumbnail-cache-confirm" class="action-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">
               <h2 id="thumbnail-cache-confirm-title">${t("¿Vaciar la caché de miniaturas?", "Clear the thumbnail cache?")}</h2>
               <p id="thumbnail-cache-confirm-description">${t("nabnab volverá a generar las miniaturas que necesites. Tus archivos y sesiones se conservan.", "nabnab regenerates thumbnails when needed. Your files and sessions are kept.")}</p>
               <form method="dialog" class="button-group">
@@ -74,7 +74,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
             <p class="field-note" role="status"><strong>${usage("voiceCache")}</strong></p>
             <p>${t("Segmentos reutilizables de narración y doblaje.", "Reusable narration and dubbing segments.")} ${voiceLimit}</p></div>
             ${action("clear-voice-cache", t("Vaciar caché de voz…", "Clear voice cache…"), undefined, "secondary", desktop && voiceCache && voiceCache !== "unavailable" && voiceCache.files && !view.clearingCache ? "" : "disabled")}
-            <dialog id="voice-cache-confirm" class="cache-confirm" aria-labelledby="voice-cache-confirm-title" aria-describedby="voice-cache-confirm-description">
+            <dialog id="voice-cache-confirm" class="action-confirm" aria-labelledby="voice-cache-confirm-title" aria-describedby="voice-cache-confirm-description">
               <h2 id="voice-cache-confirm-title">${t("¿Vaciar la caché de voz?", "Clear the voice cache?")}</h2>
               <p id="voice-cache-confirm-description">${t("Se conservan los borradores y los archivos exportados. Al reanudar una narración, los segmentos guardados se volverán a generar.", "Drafts and exported files are kept. When you resume a narration, nabnab regenerates its saved segments.")}</p>
               <form method="dialog" class="button-group">
