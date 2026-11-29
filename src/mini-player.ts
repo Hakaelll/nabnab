@@ -34,6 +34,7 @@ interface Hooks {
   signal(dt: number): PlaybackSignal | undefined;
   expand(): void;
   dock(): void;
+  stop(): void;
   wheel(button: HTMLButtonElement): void;
   float?(): void;
   drag?(): void;
@@ -52,6 +53,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
     <div class="mini-window">
       ${hooks.float ? playerButton("mini-float", t("Sacar a una ventana", "Open floating window"), "popOut", 'aria-pressed="false"') : ""}
       ${playerButton("mini-expand", t("Ampliar reproductor", "Expand player"), "fullscreen")}
+      ${playerButton("mini-stop", t("Detener reproducción", "Stop playback"), "stop")}
       ${playerButton("mini-dock", t("Volver a la barra de reproducción", "Return to playback bar"), "close")}
     </div></div>
     <div class="mini-monitor" data-mini-audio aria-hidden="true">
@@ -214,6 +216,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
   view.querySelector("#mini-back")!.addEventListener("click", () => hooks.seek(media.currentTime - 15));
   view.querySelector("#mini-next")!.addEventListener("click", () => hooks.move(1));
   view.querySelector("#mini-expand")!.addEventListener("click", hooks.expand);
+  view.querySelector("#mini-stop")!.addEventListener("click", hooks.stop);
   view.querySelector("#mini-dock")!.addEventListener("click", hooks.dock);
   media.addEventListener("click", () => { if (host.dataset.mini === "video") hooks.toggle(); });
   document.addEventListener("visibilitychange", syncMonitor);

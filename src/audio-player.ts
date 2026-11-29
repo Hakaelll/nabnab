@@ -63,7 +63,8 @@ export function createAudioPlayer(hooks: Hooks) {
   let fullscreen = false;
   let changingFullscreen = false;
   let detached = false;
-  let changingWindow = false;
+  let detaching: Promise<void> | undefined;
+  let restoringWindow = false;
   let queueOpen = false;
   let tracks: string[] = [];
   let order: number[] = [];
@@ -218,35 +219,36 @@ export function createAudioPlayer(hooks: Hooks) {
   }
 
   async function restoreMini() {
-    if (changingWindow) return false;
+    if (detaching) await detaching;
+    if (restoringWindow) return false;
     if (!detached || !hooks.miniWindow) return true;
-    changingWindow = true;
+    restoringWindow = true;
     try {
-      await hooks.miniWindow("restore");
+      const restored = await hooks.miniWindow("restore");
+      if (restored === false && detached) return false;
       setDetached(false);
       return true;
     } catch (error) { hooks.showError(error); return false; }
-    finally { changingWindow = false; }
+    finally { restoringWindow = false; }
   }
 
   function detachMini(onlyWhenMinimized = false): boolean {
     const item = current();
     if (!mini?.active() || !isPlayable(item) || !hooks.miniWindow) return false;
-    if (changingWindow || detached) return true;
-    changingWindow = true;
+    if (detaching || restoringWindow || detached) return true;
     trackWheel?.dismiss();
     setDetached(true);
-    void hooks.miniWindow(item.kind === "video" ? "detach-video" : "detach-audio", onlyWhenMinimized).then(moved => {
+    detaching = hooks.miniWindow(item.kind === "video" ? "detach-video" : "detach-audio", onlyWhenMinimized).then(moved => {
       if (moved === false) setDetached(false);
     }).catch(error => {
       setDetached(false);
       hooks.showError(error);
-    }).finally(() => { changingWindow = false; });
+    }).finally(() => { detaching = undefined; });
     return true;
   }
 
   function openFloatingMini() {
-    if (changingWindow || !isPlayable(current())) return;
+    if (detaching || restoringWindow || !isPlayable(current())) return;
     if (detached) {
       void hooks.miniWindow?.("focus").catch(hooks.showError);
       return;
@@ -790,6 +792,10 @@ export function createAudioPlayer(hooks: Hooks) {
   }
 
   function close() {
+    if (detached) {
+      void restoreMini().then(restored => { if (restored) close(); });
+      return;
+    }
     if (comparison) { restoreComparison(false); return; }
     cancelAudioChange();
     persist();
@@ -880,6 +886,7 @@ export function createAudioPlayer(hooks: Hooks) {
       move: direction => move(direction, true),
       expand: () => { void restoreMini().then(restored => { if (restored) { showStage(); hooks.render(); } }); },
       dock: () => { void restoreMini().then(restored => { if (restored) dockMini(); }); },
+      stop: close,
       float: hooks.miniWindow ? () => { if (detached) void restoreMini(); else detachMini(); } : undefined,
       drag: () => { if (detached) void hooks.miniWindow?.("drag").catch(hooks.showError); },
       wheel: button => trackWheel?.toggle(button),

@@ -6,6 +6,8 @@ El vídeo abre una vista de borde a borde con ajuste de proporción, subtítulos
 
 Abre el **minirreproductor** desde la barra o la vista grande. Se queda en una esquina mientras navegas por nabnab. El vídeo conserva la imagen y los controles básicos. El audio reúne portada, título, volumen y tiempo con una onda dibujada con la señal real de reproducción. [Referencia del mini de audio](https://spotifast.rocks/winamp/)
 
+Pulsa **Detener reproducción** para cerrar la sesión de audio o vídeo. Si el mini está flotando, nabnab recupera la ventana principal. **Volver a la barra de reproducción** minimiza los controles y mantiene la sesión.
+
 Pulsa **Sacar a una ventana** o minimiza nabnab con el mini abierto. La ventana flotante se queda sobre el escritorio y puedes arrastrarla desde el título de la pista. Al volver desde la barra de tareas, el reproductor regresa a la barra compacta. El mismo WebView2 conserva el archivo, la posición y la cola. Los títulos largos se muestran con puntos suspensivos y puedes leerlos completos al colocar el puntero encima.
 
 Para audiolibros, la ventana flotante muestra el capítulo incrustado cuando está disponible y ofrece velocidad, retroceso de 15 segundos y temporizador de descanso. [Minirreproductor de audiolibros](playback/mini-audiobook.png)
@@ -71,7 +73,7 @@ Con `NABNAB_PLAYBACK_DESKTOP_MINI_KEY=1` y la bandeja desactivada, envía **Ctrl
 
 Con `NABNAB_PLAYBACK_DESKTOP_RESTORE=1`, la prueba usa un MP3 con un título largo y restaura dos veces la ventana principal maximizada con el comando nativo de Windows. Comprueba que todos los controles del mini queden a la vista, que la interfaz y la barra compacta vuelvan y que una solicitud de minimizar obsoleta no vuelva a separar la ventana.
 
-Con `NABNAB_PLAYBACK_MINI_WHEEL=1`, abre la rueda compacta con cinco pistas en el mini flotante. Comprueba que las tarjetas caben, que cerrar devuelve el foco y que se puede cambiar de pista con el teclado antes de restaurar la ventana principal.
+Con `NABNAB_PLAYBACK_MINI_WHEEL=1`, abre la rueda compacta con cinco pistas en el mini flotante. Comprueba que las tarjetas caben, que cerrar devuelve el foco y que se puede cambiar de pista con el teclado antes de restaurar la ventana principal. También detiene una pista de audio y un vídeo desde el mini flotante y verifica que la ventana principal vuelve a mostrarse con la sesión cerrada.
 
 Con `NABNAB_PLAYBACK_WINDOWS_MEDIA=1`, la prueba busca la sesión multimedia de los archivos de prueba y verifica la carátula, la pausa, la reanudación, la búsqueda y los saltos de pista con la ventana minimizada. [Controles multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession)
 

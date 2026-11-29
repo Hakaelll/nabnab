@@ -867,7 +867,7 @@ async function restoreFloatingMini(original) {
 async function verifyFloatingMiniWheel() {
   windowCommand("resize", 1180, 800);
   await wait(() => page.evaluate(() => innerWidth >= 900));
-  const files = [music, ...audioSamples.map(sample => sample.file)];
+  const files = [video, music, ...audioSamples.map(sample => sample.file)];
   const imported = await rpc("import_paths", { paths: files });
   const track = name => imported.library.find(item => path.basename(item.path) === name);
   const playingItem = track(path.basename(audioSamples[2].file));
@@ -912,6 +912,34 @@ async function verifyFloatingMiniWheel() {
   await stage().waitFor({ state: "hidden" });
   assert.ok(await original.evaluate(element => element === document.getElementById("audio-engine")));
   console.log("Floating Quick Skip cards, keyboard selection and desktop restore passed.");
+
+  for (const kind of ["audio", "video"]) {
+    if (kind === "video") {
+      await page.locator('[data-action="library-section"][data-section="files"]').click();
+      await play(track(path.basename(video)).id);
+      await stage().locator("#stage-mini").click();
+    } else {
+      await page.locator("#audio-mini").click();
+    }
+    await page.locator("#mini-float").click();
+    await wait(async () => await mainMinimized() && await page.evaluate(() => innerWidth <= 400));
+    assert.equal(await stage().getAttribute("data-mini"), kind);
+    const stop = page.getByRole("button", {name: "Detener reproducción", exact: true});
+    assert.ok(await stop.evaluate(button => {
+      const bounds = button.getBoundingClientRect();
+      return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
+    }));
+    await stop.press("Enter");
+    await wait(async () => !await mainMinimized() && await page.evaluate(() => innerWidth >= 900
+      && !document.documentElement.classList.contains("has-detached-mini")
+      && getComputedStyle(document.querySelector(".app-shell")).display !== "none"));
+    await stage().waitFor({state: "hidden"});
+    await page.locator("#audio-player").waitFor({state: "hidden"});
+    assert.equal((await playing()).id, undefined);
+    assert.equal((await playing()).paused, true);
+    assert.ok(await original.evaluate(element => element === document.getElementById("audio-engine")));
+  }
+  console.log("Stopping playback in both floating mini players restored nabnab and cleared the session.");
 }
 
 function windowsMediaControl(title, operation = "status") {

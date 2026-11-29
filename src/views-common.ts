@@ -21,6 +21,7 @@ const paths = {
   search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
   retry: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
   pause: '<path d="M8 4v16M16 4v16"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
   play: '<path d="m8 4 12 8-12 8V4Z"/>',
   previous: '<path d="M5 5v14m14-14-11 7 11 7V5Z"/>',
   next: '<path d="M19 5v14M5 5l11 7-11 7V5Z"/>',
