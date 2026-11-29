@@ -55,6 +55,7 @@ interface ResourceReview {
   links: string[]; checks: ResourceCheck[]; selected: Set<number>;
 }
 interface OutlineReview { course: Course; request: { provider: string; url: string; title: string; text: string } }
+interface NoteDraft { text: string; time: string }
 type CourseContinuation = { sectionId: string; lesson: CourseLesson } & (
   | { kind: "resume"; item: LibraryItem; position: number }
   | { kind: "next"; item: LibraryItem | undefined }
@@ -90,8 +91,9 @@ export function createCoursesController(hooks: CourseHooks) {
   let busy = false;
   let query = "";
   let expansionBeforeSearch: Map<string, boolean> | null = null;
-  let noteText = "";
-  let noteTime = "";
+  const noteDrafts = new Map<string, NoteDraft>();
+  const emptyNoteDraft: NoteDraft = { text: "", time: "" };
+  const noteKey = (course: string, lesson: string) => JSON.stringify([course, lesson]);
   let review: { plan: MaterialReview; files: Set<number>; trigger: string; target?: MaterialTarget } | null = null;
   let resourceReview: ResourceReview | null = null;
   let outlineReview: OutlineReview | null = null;
@@ -100,6 +102,13 @@ export function createCoursesController(hooks: CourseHooks) {
   const selected = new Set<string>();
   const current = () => courses.find(course => course.id === courseId);
   const currentLesson = () => current()?.sections.flatMap(section => section.lessons).find(lesson => lesson.id === lessonId);
+  function editNoteDraft(change: Partial<NoteDraft>) {
+    if (!courseId || !lessonId) return;
+    const key = noteKey(courseId, lessonId);
+    const draft = { ...(noteDrafts.get(key) ?? emptyNoteDraft), ...change };
+    if (draft.text || draft.time) noteDrafts.set(key, draft);
+    else noteDrafts.delete(key);
+  }
   const indexed = (asset: CourseAsset) => {
     const { library, jobs } = hooks.getSnapshot();
     const linked = asset.libraryId ? library.find(item => item.id === asset.libraryId) : undefined;
@@ -284,7 +293,7 @@ export function createCoursesController(hooks: CourseHooks) {
       }
       if (target?.kind === "unit") {
         lessonId = unitResourceId(target.id);
-        noteText = ""; noteTime = ""; query = "";
+        query = "";
       }
       courseId = course.id;
       imported = true;
@@ -605,6 +614,7 @@ export function createCoursesController(hooks: CourseHooks) {
     const browserAssisted = isBrowserProvider(course.provider);
     const localStudy = browserAssisted || course.provider === "local";
     const lesson = currentLesson();
+    const note = (lesson && noteDrafts.get(noteKey(course.id, lesson.id))) || emptyNoteDraft;
     const lessons = course.sections.flatMap(section => section.lessons);
     const resources = course.sections.find(section => section.id === skillshareResourceSection);
     const resourceCount = course.provider === "skillshare"
@@ -631,7 +641,7 @@ export function createCoursesController(hooks: CourseHooks) {
       <div class="course-materials-heading"><h3 id="course-materials-heading" tabindex="-1">${t("Materiales", "Materials")}</h3>${browserAssisted && !resourceLesson ? `<div class="button-group">
         ${action("course-add-attachments", t("Añadir adjuntos", "Add attachments"), "add", "quiet", `id="course-add-attachments" ${busy ? "disabled" : ""}`)}
         ${canLinkRecording ? action("course-link-recording", t("Vincular audio o vídeo", "Link audio or video"), "video", "secondary", `id="course-link-recording" ${busy ? "disabled" : ""}`) : ""}</div>` : ""}</div><div class="source-items">${lesson.assets.map(asset => materialRow(asset, localStudy)).join("")}</div>
-      <h3>${unitResource ? t("Notas de la unidad", "Unit notes") : resourceLesson ? t("Notas de este adjunto", "Attachment notes") : t("Notas de esta lección", "Lesson notes")}</h3><form id="course-note" class="settings-form"><label>${t("Nota", "Note")}<textarea id="course-note-text" rows="3" maxlength="4000" required>${h(noteText)}</textarea></label><div class="form-grid"><label>${t("Tiempo en segundos, opcional", "Time in seconds, optional")}<input id="course-note-time" type="number" min="0" step="0.1" value="${h(noteTime)}"></label><div class="button-group">${item ? action("course-note-now", t("Usar tiempo actual", "Use current time"), undefined, "quiet", player.current()?.id === item.id ? "" : "disabled") : ""}<button class="button secondary" type="submit" ${busy ? "disabled" : ""}>${t("Guardar nota", "Save note")}</button></div></div></form>
+      <h3>${unitResource ? t("Notas de la unidad", "Unit notes") : resourceLesson ? t("Notas de este adjunto", "Attachment notes") : t("Notas de esta lección", "Lesson notes")}</h3><form id="course-note" class="settings-form"><label>${t("Nota", "Note")}<textarea id="course-note-text" rows="3" maxlength="4000" required>${h(note.text)}</textarea></label><div class="form-grid"><label>${t("Tiempo en segundos, opcional", "Time in seconds, optional")}<input id="course-note-time" type="number" min="0" step="0.1" value="${h(note.time)}"></label><div class="button-group">${item ? action("course-note-now", t("Usar tiempo actual", "Use current time"), undefined, "quiet", player.current()?.id === item.id ? "" : "disabled") : ""}<button class="button secondary" type="submit" ${busy ? "disabled" : ""}>${t("Guardar nota", "Save note")}</button></div></div></form>
       ${lesson.notes.map(note => `<article class="course-note"><p>${h(note.text)}</p><div class="button-group">${note.time === null ? "" : item ? action("course-note-seek", `${note.time.toFixed(1)} s`, "play", "quiet", `data-time="${note.time}"`) : `<span class="field-note">${note.time.toFixed(1)} s</span>`}${action("course-note-remove", t("Eliminar nota", "Remove note"), "close", "quiet", `data-id="${h(note.id)}" ${busy ? "disabled" : ""}`)}</div></article>`).join("")}` : `<div class="empty-state"><h2>${t("Elige una lección", "Choose a lesson")}</h2><p>${t("Guardado y aprendido son estados independientes.", "Saved and learned are separate states.")}</p></div>`}</section></div>`;
   }
 
@@ -689,8 +699,8 @@ export function createCoursesController(hooks: CourseHooks) {
         if (!searching) expansionBeforeSearch = null;
         return true;
       }
-      case "course-note-text": noteText = element.value; return true;
-      case "course-note-time": noteTime = element.value; return true;
+      case "course-note-text": editNoteDraft({ text: element.value }); return true;
+      case "course-note-time": editNoteDraft({ time: element.value }); return true;
       default: return false;
     }
   }
@@ -774,7 +784,16 @@ export function createCoursesController(hooks: CourseHooks) {
     }
     if (form.id === "course-open-online") { await perform(async () => { const course = provider === "udemy" ? await hooks.command<Course>("inspect_course", { url: input, limit }) : await hooks.command<Course>("inspect_member_course", { provider, url: input, productId, slug, limit }); courseId = course.id; lessonId = course.sections[0]?.lessons[0]?.id ?? null; }); return true; }
     if (form.id === "course-token") { const field = document.getElementById("course-token-secret"); if (field instanceof HTMLInputElement) { const token = field.value; field.value = ""; await perform(async () => { await hooks.command("save_course_token", { provider, token, remove: false }); hooks.notify(t("Conexión guardada. Explora un curso para comprobar el acceso.", "Connection saved. Explore a course to check access."), "success"); }); } return true; }
-    if (form.id === "course-note" && courseId && lessonId) { await perform(async () => { await hooks.command("save_course_note", { courseId, lessonId, text: noteText, time: noteTime.trim() ? Number(noteTime) : null, noteId: null, remove: false }); noteText = ""; noteTime = ""; }); return true; }
+    if (form.id === "course-note" && courseId && lessonId) {
+      const target = { courseId, lessonId };
+      const key = noteKey(courseId, lessonId);
+      const draft = noteDrafts.get(key) ?? emptyNoteDraft;
+      await perform(async () => {
+        await hooks.command("save_course_note", { ...target, text: draft.text, time: draft.time ? Number(draft.time) : null, noteId: null, remove: false });
+        if (noteDrafts.get(key) === draft) noteDrafts.delete(key);
+      });
+      return true;
+    }
     return false;
   }
   async function handleClick(name: string, element: HTMLElement): Promise<boolean> {
@@ -929,7 +948,7 @@ export function createCoursesController(hooks: CourseHooks) {
       case "course-back": courseId = null; lessonId = null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; selected.clear(); break;
       case "course-lesson": {
         const next = element.dataset.id ?? null;
-        if (next !== lessonId) { lessonId = next; noteText = ""; noteTime = ""; titleDraft = null; }
+        if (next !== lessonId) { lessonId = next; titleDraft = null; }
         if (!expansionBeforeSearch) break;
         const section = course?.sections.find(section => section.lessons.some(lesson => lesson.id === lessonId));
         if (section) expansionBeforeSearch.set(`course-section-${section.id}`, true);
@@ -958,8 +977,6 @@ export function createCoursesController(hooks: CourseHooks) {
         const next = course && courseContinuation(course);
         if (!next || busy) return true;
         lessonId = next.lesson.id;
-        noteText = "";
-        noteTime = "";
         titleDraft = null;
         clearSearch();
         const section = document.getElementById(`course-section-${next.sectionId}`);
@@ -977,7 +994,7 @@ export function createCoursesController(hooks: CourseHooks) {
       case "course-note-now": {
         const item = lessonMedia(lesson);
         const time = item ? player.timeFor(item.id) : undefined;
-        if (time !== undefined) noteTime = time.toFixed(1);
+        if (time !== undefined) editNoteDraft({ time: time.toFixed(1) });
         break;
       }
       case "course-note-seek": {

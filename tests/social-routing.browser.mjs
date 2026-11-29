@@ -15,6 +15,17 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?course-notes") {
+    const lesson = (id, title) => ({id, title, learned: false, assets: [], notes: []});
+    const course = (id, title, lessons) => ({
+      id, title, provider: "local", url: null, createdAt: 1,
+      sections: [{id: "unit", title: "Unit", lessons}],
+    });
+    fixture.courses = [
+      course("course-a", "Course A", [lesson("first", "First lesson"), lesson("second", "Second lesson")]),
+      course("course-b", "Course B", [lesson("first", "Other course lesson")]),
+    ];
+  }
   if (location.search === "?followed") {
     const items = Array.from({length: 101}, (_, index) => ({contentId: "catalog-item-" + index,
       title: "Dataset " + index, creator: "Catalog fixture", url: "https://zenodo.org/records/123",
@@ -168,7 +179,16 @@ const fixture = `
     }
     if (cmd === "inspect_gallery") return {id: "images", title: "Images", provider: "X / Twitter",
       assets: [], offset: 0, hasMore: false, warnings: []};
-    if (["optional_components", "sessions_status", "list_courses"].includes(cmd)) return [];
+    if (cmd === "list_courses") return fixture.courses ?? [];
+    if (cmd === "save_course_note") return new Promise(resolve => {
+      fixture.finishNote = () => {
+        const course = fixture.courses.find(course => course.id === args.courseId);
+        const lesson = course.sections.flatMap(section => section.lessons).find(lesson => lesson.id === args.lessonId);
+        lesson.notes.push({id: "saved-note", text: args.text, time: args.time, bookmarkId: null});
+        resolve();
+      };
+    });
+    if (["optional_components", "sessions_status"].includes(cmd)) return [];
     if (cmd === "engine_status") return ["yt-dlp", "FFmpeg", "ffprobe", "Deno"].map(name => ({name, status: "installed"}));
     if (cmd === "bridge_status") return {enabled: false, clients: []};
     if (cmd === "telegram_status") return {installed: false, accounts: []};
@@ -212,7 +232,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?followed", "?references", "?audiobook", "?volume", "?stickers", "?components", "?course-notes"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -699,8 +719,39 @@ try {
   await secondTranslation.getByRole("button", {name: "Eliminar"}).click();
   await sharedTranslation.waitFor({state: "hidden"});
 
+  await page.goto(base + "?course-notes");
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('[data-action="open-courses"]:not([data-id])').click();
+  const openCourse = id => page.locator(`[data-action="course-open"][data-id="${id}"]`).click();
+  const selectLesson = id => page.locator(`[data-action="course-lesson"][data-id="${id}"]`).click();
+  const backToCourses = page.locator('[data-action="course-back"]');
+  const noteText = page.locator("#course-note-text");
+  const noteTime = page.locator("#course-note-time");
+  await openCourse("course-a");
+  await noteText.fill("First draft");
+  await noteTime.fill("7.5");
+  await selectLesson("second");
+  assert.equal(await noteText.inputValue(), "");
+  await noteText.fill("Second draft");
+  await backToCourses.click();
+  await openCourse("course-b");
+  assert.equal(await noteText.inputValue(), "");
+  assert.equal(await noteTime.inputValue(), "");
+  await backToCourses.click();
+  await openCourse("course-a");
+  assert.equal(await noteText.inputValue(), "First draft");
+  assert.equal(await noteTime.inputValue(), "7.5");
+  await page.locator('#course-note button[type="submit"]').click();
+  await page.waitForFunction(() => typeof fixture.finishNote === "function");
+  await noteText.fill("Newer draft");
+  await page.evaluate(() => fixture.finishNote());
+  await page.locator(".course-note").getByText("First draft", {exact: true}).waitFor();
+  assert.equal(await noteText.inputValue(), "Newer draft");
+  await selectLesson("second");
+  assert.equal(await noteText.inputValue(), "Second draft");
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation and cache controls passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, and course note drafts passed.");
 } finally {
   await browser.close();
 }

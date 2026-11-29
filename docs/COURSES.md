@@ -8,6 +8,8 @@ Busca por unidad, título de lección o nombre del adjunto. La búsqueda admite 
 
 **Reproducir lección** abre el primer vídeo o audio disponible en el reproductor compartido. El vídeo vuelve a la lección en pausa. El audio continúa en la barra compacta mientras consultas materiales y notas, y recupera su posición aunque sea una lección corta. **Usar tiempo actual** toma la posición del archivo de la lección cuando está en el reproductor. Pulsa el tiempo de una nota para volver a ese punto.
 
+Mientras nabnab está abierto, puedes cambiar de curso o de lección y volver a una nota que todavía estabas redactando. El texto y el tiempo se recuerdan para esa lección. Pulsa **Guardar nota** para conservarlos al cerrar la aplicación.
+
 Si la lección pendiente con la posición guardada más reciente es distinta de la que tienes abierta, **Retomar lección** muestra su nombre y el punto de escucha o visionado. Al pulsar el botón se abre esa lección y se reproduce desde ese punto. Cuando ninguna posición tiene fecha, se usa el orden del temario.
 
 Si la lección abierta está aprendida y no hay un punto guardado en otra lección pendiente, **Siguiente lección** propone la primera pendiente que aparece después en el temario. Puedes abrirla para consultar sus materiales o reproducir su grabación local desde el principio.
