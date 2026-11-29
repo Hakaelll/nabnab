@@ -1530,7 +1530,37 @@ async function verifyPlayback(initial) {
   await seek.hover({ position: { x: 200, y: 12 } });
   const hoverFrame = stage().locator("#stage-hover img");
   await wait(async () => hoverFrame.evaluate(image => !image.hidden && image.naturalHeight > 0));
-  assert.match(await hoverFrame.getAttribute("src"), /^data:image\/jpeg;base64,/);
+  const previewUrl = await hoverFrame.getAttribute("src");
+  assert.match(previewUrl, /^data:image\/jpeg;base64,/);
+  const recovery = await page.evaluate(async url => {
+    const { createPlaybackPreview } = await import("/src/playback-preview.ts");
+    const image = document.createElement("img");
+    image.hidden = true;
+    document.body.append(image);
+    const frame = Array.from(atob(url.split(",")[1]), character => character.charCodeAt(0));
+    let attempts = 0;
+    const preview = createPlaybackPreview(async name => {
+      if (name !== "playback_preview_frame") return;
+      if (++attempts === 1 || attempts === 3) throw "Frame preview timed out.";
+      return frame;
+    });
+    try {
+      const loaded = new Promise(resolve => image.addEventListener("load", resolve, { once: true }));
+      preview.hover(image, "retry", 0);
+      await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 2200))]);
+      const recovered = !image.hidden && image.naturalWidth > 0;
+      preview.hover(image, "cancel-retry", 0);
+      const deadline = performance.now() + 2200;
+      while (attempts === 2 && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+      preview.leave();
+      await new Promise(resolve => setTimeout(resolve, 330));
+      return { recovered, attempts, stillHidden: image.hidden };
+    } finally {
+      preview.clear();
+      image.remove();
+    }
+  }, previewUrl);
+  assert.deepEqual(recovery, { recovered: true, attempts: 3, stillHidden: true });
   await page.screenshot({ path: path.join(output, "video-seek.png"), animations: "disabled" });
   console.log(JSON.stringify({ audioTracksInMp4: clip(video).filter(stream => stream.codec_type === "audio").map(stream => stream.tags.language),
     audioTracksExposedByWebView: await page.locator("#audio-engine").evaluate(media => media.audioTracks?.length ?? 0) }));

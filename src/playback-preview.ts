@@ -1,5 +1,6 @@
 const maxFrameBytes = 48 * 1024;
 const maxCachedFrames = 28;
+const hoverDelay = 260;
 
 export function createPlaybackPreview(command: <T>(name: string, args: Record<string, unknown>) => Promise<T>) {
   const cache = new Map<string, string>();
@@ -30,7 +31,7 @@ export function createPlaybackPreview(command: <T>(name: string, args: Record<st
       target.src = cached; target.hidden = false;
       return;
     }
-    timer = setTimeout(() => {
+    function loadFrame(retry: boolean) {
       const token = crypto.randomUUID();
       request = token;
       void command<number[]>("playback_preview_frame", { id, time, request: token }).then(bytes => {
@@ -40,9 +41,15 @@ export function createPlaybackPreview(command: <T>(name: string, args: Record<st
         cache.set(next, url);
         target.src = url;
         target.hidden = false;
-      }).catch(() => { /* Keep the seek time visible when a frame cannot be decoded. */ })
+      }).catch((error: unknown) => {
+        if (!retry && request === token && target.isConnected &&
+            (error === "Frame preview timed out." || error === "Frame preview cancelled.")) {
+          timer = setTimeout(() => loadFrame(true), hoverDelay);
+        }
+      })
         .finally(() => { if (request === token) request = ""; });
-    }, 260);
+    }
+    timer = setTimeout(() => loadFrame(false), hoverDelay);
   }
 
   return { hover, leave, clear() { leave(); cache.clear(); } };

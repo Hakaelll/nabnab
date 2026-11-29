@@ -49,6 +49,8 @@ La barra distingue el tramo reproducido, los tramos que el motor ha cargado y lo
 
 Si el vídeo contiene capítulos, la barra marca dónde comienza cada uno. La previsualización muestra el título del capítulo junto al tiempo y la miniatura. Al recorrer la barra con teclado, el valor accesible incluye el título. En **Opciones de reproducción → Capítulos** puedes ir directamente al inicio de uno.
 
+Si la extracción de la miniatura agota su plazo o se interrumpe, nabnab vuelve a intentarlo una vez mientras el puntero siga en el mismo tramo. El tiempo sigue visible y el intento pendiente se cancela al salir de ese tramo.
+
 ![Capítulos y previsualización de la barra en un MP4 sintético](playback/video-chapters.png)
 
 ## Música inmersiva
