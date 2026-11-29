@@ -1536,6 +1536,7 @@ async function verifyPlayback(initial) {
   });
   await clickStage("mute");
   assert.equal((await playing()).muted, true);
+  assert.equal(await stage().locator("#stage-volume").getAttribute("aria-valuetext"), "0%");
   await clickStage("mute");
   assert.equal((await playing()).volume, 0.36);
   await stage().focus();
@@ -1547,6 +1548,7 @@ async function verifyPlayback(initial) {
   const volume = stage().locator("#stage-volume");
   await volume.press("ArrowUp");
   assert.equal((await playing()).volume, 0.37);
+  assert.equal(await volume.getAttribute("aria-valuetext"), "37%");
   await volume.press("ArrowDown");
   assert.equal((await playing()).volume, 0.36);
   const geometry = await page.evaluate(() => [innerWidth, innerHeight]);
@@ -1567,6 +1569,7 @@ async function verifyPlayback(initial) {
   assert.equal((await playing()).volume, 0.31);
   await page.locator("#audio-toggle").press("ArrowUp");
   assert.equal((await playing()).volume, 0.36);
+  assert.equal(await page.locator("#audio-volume").getAttribute("aria-valuetext"), "36%");
   await page.locator("#audio-open").click();
   await stage().waitFor();
   assert.equal(await original.evaluate(element => element === document.getElementById("audio-engine")), true);
@@ -1856,6 +1859,11 @@ async function verifyPlayback(initial) {
   const miniVolume = page.locator("#mini-volume");
   await miniVolume.fill("0.65");
   await wait(() => page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).preferences.volume === .65));
+  await miniVolume.press("ArrowUp");
+  assert.equal(await miniVolume.inputValue(), "0.66");
+  assert.equal(await miniVolume.getAttribute("aria-valuetext"), "66%");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).preferences.volume), .66);
+  await miniVolume.press("ArrowDown");
   await stage().screenshot({ path: path.join(output, "mini-audio-detached.png"), animations: "disabled" });
   if (desktopGesture) {
     if (!(await playing()).paused) await page.locator("#mini-toggle").click();

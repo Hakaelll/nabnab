@@ -7,6 +7,7 @@ import { audiobookResumePosition, chapterAt, isAudiobook, isPlayable, isSleepTim
 import { playbackShortcut } from "./playback-shortcuts";
 import { connectPlaybackSignal } from "./playback-signal";
 import { createPlaybackStage, type StageState } from "./playback-stage";
+import { syncPlaybackVolume } from "./playback-volume";
 import { durationLabel } from "./presentation";
 import { createTrackWheel, type WheelAction, type WheelEntry, type WheelSession } from "./track-wheel";
 import { icon, option } from "./views-common";
@@ -407,7 +408,7 @@ export function createAudioPlayer(hooks: Hooks) {
       muteButton.innerHTML = icon(muted ? "muted" : "volume");
     }
     const volumeInput = transport.querySelector<HTMLInputElement>("#audio-volume");
-    if (volumeInput && document.activeElement !== volumeInput) volumeInput.value = String(preferences.muted ? 0 : preferences.volume);
+    if (volumeInput) syncPlaybackVolume(volumeInput, preferences);
     stage?.update(mediaState, issue);
     mini?.update();
     trackWheel?.update();
@@ -514,7 +515,7 @@ export function createAudioPlayer(hooks: Hooks) {
         <select id="audio-rate" aria-label="${t("Velocidad", "Playback speed")}">${playbackRates.map(speed => `<option value="${speed}" ${speed === preferences.rate ? "selected" : ""}>${speed}×</option>`).join("")}</select>
         <select id="audio-sleep" aria-label="${t("Temporizador de descanso", "Sleep timer")}">${sleepTimerOptions(t).map(([value, name]) => option(value, name, sleep)).join("")}</select>
       ` : ""}
-      <div class="audio-volume">${button("mute", t("Silenciar", "Mute"), "volume")}<input id="audio-volume" type="range" min="0" max="1" step="0.01" value="${preferences.volume}" aria-label="${t("Volumen", "Volume")}"></div>
+      <div class="audio-volume">${button("mute", t("Silenciar", "Mute"), "volume")}<input id="audio-volume" class="playback-volume" type="range" min="0" max="1" step="0.01" value="${preferences.volume}" aria-label="${t("Volumen", "Volume")}"></div>
       ${item.kind === "audio" ? `<button type="button" class="icon-button audio-visualize" data-action="audio-player-open" aria-label="${t("Abrir visualización", "Open visualization")}" title="${t("Abrir visualización", "Open visualization")}">${icon("wave")}</button>` : ""}
       ${button("mini", t("Abrir minirreproductor", "Open mini player"), "miniPlayer")}
       ${item.kind === "audio" ? button("wheel", t("Salto rápido · Alt + rueda", "Quick skip · Alt + scroll"), "trackWheel", 'aria-expanded="false" aria-controls="track-wheel"') : ""}

@@ -54,6 +54,26 @@
 .stage-clock .stage-button, .stage-timeline .stage-button { min-width: 42px; padding-inline: 4px; }
 .stage-volume input, .stage-scrub input { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; pointer-events: auto; accent-color: var(--action); }
 .stage-volume input { width: clamp(38px, 6vw, 82px); min-height: 30px; }
+.playback-volume { appearance: none; cursor: pointer; }
+.playback-volume:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
+.playback-volume::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--action) var(--volume-level, 0%), var(--border) var(--volume-level, 0%));
+}
+.playback-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--action);
+}
+@media (forced-colors: active) {
+  .playback-volume:focus-visible { outline-color: Highlight; }
+  .playback-volume::-webkit-slider-runnable-track { background: GrayText; forced-color-adjust: none; }
+  .playback-volume::-webkit-slider-thumb { background: CanvasText; forced-color-adjust: none; }
+}
 .stage-scrub { position: relative; --stage-buffer-color: rgb(255 255 255 / 48%); }
 .stage-scrub input { display: block; appearance: none; min-height: 32px; height: 32px; cursor: pointer; }
 .stage-scrub input::-webkit-slider-runnable-track {

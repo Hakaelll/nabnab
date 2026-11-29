@@ -112,12 +112,12 @@
   cursor: pointer;
 }
 .mini-controls #mini-volume { flex: 0 1 54px; width: 54px; min-width: 32px; margin-inline: 2px 4px; }
-:is(#mini-seek, #mini-volume)::-webkit-slider-runnable-track {
+#mini-seek::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 4px;
   background: linear-gradient(90deg, var(--action) var(--played, 0%), var(--border) var(--played, 0%));
 }
-:is(#mini-seek, #mini-volume)::-webkit-slider-thumb {
+#mini-seek::-webkit-slider-thumb {
   appearance: none;
   width: 9px;
   height: 9px;

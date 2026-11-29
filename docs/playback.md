@@ -18,7 +18,7 @@ Con una pista de audio en la sesión, abre **Salto rápido** desde la barra de r
 
 En el mini flotante de audio, **Salto rápido** sustituye temporalmente los controles del reproductor por la rueda compacta. Pulsa **Esc** o **Cerrar salto rápido** para volver a los controles sin interrumpir la pista.
 
-Usa **↑** y **↓** para subir o bajar el volumen cinco puntos en vídeo o música. En la barra y el mini, el atajo funciona cuando el foco está en el reproductor. Los controles de formulario mantienen su manejo habitual con las flechas. En silencio, **↓** conserva el silencio y **↑** empieza en el 5 %. El botón **Activar sonido** recupera el último nivel audible, incluso tras reiniciar con el volumen a cero.
+Usa **↑** y **↓** para subir o bajar el volumen cinco puntos en vídeo o música. En la barra y el mini, el atajo funciona cuando el foco está en el reproductor. Cuando el deslizador de volumen tiene el foco, las flechas ajustan de uno en uno y el valor accesible se expresa en porcentaje en las tres vistas. En silencio, el atajo general **↓** conserva el silencio y **↑** empieza en el 5 %. El botón **Activar sonido** recupera el último nivel audible, incluso tras reiniciar con el volumen a cero.
 
 Con el foco en el reproductor, **K** alterna entre reproducir y pausar, **←** y **→** buscan cinco segundos, **J** y **L** buscan diez y **M** activa o desactiva el silencio. **Ctrl + ←** y **Ctrl + →** recorren la cola. **Espacio** activa el botón enfocado. Los campos y sliders conservan sus propias teclas.
 

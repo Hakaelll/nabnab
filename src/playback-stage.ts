@@ -4,6 +4,7 @@ import { durationLabel } from "./presentation";
 import { createPlaybackPreview } from "./playback-preview";
 import { chapterAt, playbackRates, type PlaybackPreferences } from "./playback-preferences";
 import { playbackShortcut } from "./playback-shortcuts";
+import { syncPlaybackVolume } from "./playback-volume";
 import { createStyledCaptions } from "./styled-captions";
 import { icon, option, type Icon } from "./views-common";
 
@@ -397,7 +398,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     const silent = sound.muted || sound.volume === 0;
     setButton(find("[data-stage-action='mute']"), silent ? t("Activar sonido", "Unmute") : t("Silenciar", "Mute"), silent ? "muted" : "volume");
     const volume = find<HTMLInputElement>("#stage-volume");
-    if (volume && document.activeElement !== volume) volume.value = String(sound.muted ? 0 : sound.volume);
+    if (volume) syncPlaybackVolume(volume, sound);
     paintCaption();
   }
 
@@ -422,7 +423,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     const elapsed = '<span data-stage-elapsed>0:00</span>';
     const duration = button("remaining", t("Alternar duración y tiempo restante", "Toggle duration and remaining time"));
     const volume = `<div class="stage-volume">${button("mute", t("Silenciar", "Mute"), "volume", 'id="stage-mute"')}
-      <input id="stage-volume" type="range" min="0" max="1" step="0.01" aria-label="${t("Volumen", "Volume")}" value="${preferences.volume}"></div>`;
+      <input id="stage-volume" class="playback-volume" type="range" min="0" max="1" step="0.01" aria-label="${t("Volumen", "Volume")}" value="${preferences.volume}"></div>`;
     const toggle = button("toggle", t("Reproducir", "Play"), "play", 'id="stage-toggle"');
     const fullscreenButton = button("fullscreen", t("Pantalla completa", "Full screen"), "fullscreen", 'id="stage-fullscreen"');
     controls.innerHTML = `

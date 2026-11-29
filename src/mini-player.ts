@@ -3,6 +3,7 @@ import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
 import { chapterAt, isAudiobook, playbackRates, sleepTimerOptions, type SleepTimer } from "./playback-preferences";
 import { durationLabel } from "./presentation";
 import type { PlaybackSignal } from "./playback-signal";
+import { syncPlaybackVolume } from "./playback-volume";
 import { icon, option } from "./views-common";
 
 export function playerButton(id: string, label: string, symbol: Parameters<typeof icon>[0], extra = "", caption = "") {
@@ -70,7 +71,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
       ${playerButton("mini-toggle", t("Reproducir", "Play"), "play")}
       ${playerButton("mini-next", t("Pista siguiente", "Next track"), "next", 'data-mini-audio')}
       ${playerButton("mini-mute", t("Silenciar", "Mute"), "volume")}
-      <input id="mini-volume" data-mini-audio type="range" min="0" max="1" step=".05" aria-label="${t("Volumen", "Volume")}">
+      <input id="mini-volume" class="playback-volume" data-mini-audio type="range" min="0" max="1" step="0.01" aria-label="${t("Volumen", "Volume")}">
       ${playerButton("mini-wheel", t("Salto rápido · Alt + rueda", "Quick skip · Alt + scroll"), "trackWheel", 'data-mini-audio aria-controls="track-wheel" aria-expanded="false"', t("Salto rápido", "Quick skip"))}
     </div>
     <div class="mini-timeline">
@@ -175,9 +176,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
     const sound = hooks.sound();
     const silent = sound.muted || sound.volume === 0;
     buttonState(mute, silent ? t("Activar sonido", "Unmute") : t("Silenciar", "Mute"), silent ? "muted" : "volume");
-    const audibleVolume = silent ? 0 : sound.volume;
-    volume.value = String(audibleVolume);
-    volume.style.setProperty("--played", `${audibleVolume * 100}%`);
+    syncPlaybackVolume(volume, sound);
     syncMonitor();
   }
 
