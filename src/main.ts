@@ -1247,6 +1247,7 @@ document.addEventListener('dragleave',event=>{if(event.relatedTarget===null)requ
 document.addEventListener('drop',event=>{event.preventDefault();required('#drop-indicator').hidden=true;void(async()=>{const file=event.dataTransfer?.files[0];if(file){if(file.name.toLowerCase().endsWith('.txt')){if(file.size>1024*1024)throw new Error(t("El archivo de enlaces supera el límite de 1 MB.", "The links file exceeds the 1 MB limit."));navigate('home');updateSourceInput(await file.text());}else notify(t("Arrastra archivos desde el explorador a la aplicación de escritorio.", "Drop files from Explorer into the desktop application."));return;}const value=event.dataTransfer?.getData('text/uri-list')||event.dataTransfer?.getData('text/plain');if(value){navigate('home');updateSourceInput(value);}})().catch(showError);});
 
 audioPlayer.mount();
+required("#audio-engine").addEventListener("play", stemsTool.pauseSample);
 renderCurrent();
 if(desktop){
   const nativeWindow=getCurrentWindow();

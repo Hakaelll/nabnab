@@ -58,6 +58,7 @@ export function createStemsTool(hooks: Hooks) {
   let buffers: AudioBuffer[] = [], gains: GainNode[] = [], nodes: AudioBufferSourceNode[] = [];
   let waveforms: string[] = [];
   let chosen = 0, position = 0, began = 0, frame = 0;
+  let playbackGeneration = 0;
   const labels = () => [t("Original", "Original"), t("Voz", "Vocals"), t("Instrumental", "Instrumental")];
   const sources = () => hooks.snapshot().library.filter(isPlayable);
   const selected = () => hooks.snapshot().library.find(item => item.id === libraryId && isPlayable(item));
@@ -165,6 +166,7 @@ export function createStemsTool(hooks: Hooks) {
   }
 
   function stop() {
+    playbackGeneration++;
     position = clock();
     cancelAnimationFrame(frame);
     for (const node of nodes) {
@@ -174,6 +176,12 @@ export function createStemsTool(hooks: Hooks) {
     }
     for (const gain of gains) gain.disconnect();
     nodes = []; gains = [];
+  }
+
+  function pauseSample() {
+    const wasPlaying = nodes.length > 0;
+    stop();
+    if (wasPlaying) hooks.render();
   }
 
   function play() {
@@ -351,9 +359,16 @@ export function createStemsTool(hooks: Hooks) {
       case "stems-play":
         if (nodes.length) stop();
         else if (context) {
-          const current = hooks.playingId();
-          if (current && resultGroup().includes(current)) hooks.pausePlayback();
-          await context.resume(); play();
+          const audio = context;
+          const generation = ++playbackGeneration;
+          try { await audio.resume(); }
+          catch (cause) {
+            if (generation !== playbackGeneration) return true;
+            throw cause;
+          }
+          if (generation !== playbackGeneration) return true;
+          hooks.pausePlayback();
+          play();
         }
         hooks.render();
         document.getElementById("stems-play")?.focus({ preventScroll: true });
@@ -431,5 +446,5 @@ export function createStemsTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, load, leave, click, input, change, submit };
+  return { render, load, leave, click, input, change, submit, pauseSample };
 }

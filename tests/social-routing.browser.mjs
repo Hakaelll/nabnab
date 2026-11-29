@@ -107,6 +107,12 @@ const fixture = `
     state.library.push({id: "audio", path: "C:/Downloads/fixture.wav", kind: "audio", name: "fixture.wav", duration: 8});
     fixture.pendingSamples = [];
   }
+  if (location.search === "?stems-listening") {
+    state.library.push({id: "stems-library", path: "C:/Downloads/playing.wav", kind: "audio", name: "playing.wav", duration: 20},
+      {id: "stems-input", path: "C:/Downloads/source.wav", kind: "audio", name: "source.wav", duration: 8});
+    localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
+      queue: {tracks: ["stems-library"], order: [0], cursor: 0}}));
+  }
   if (location.search === "?translation" || location.search === "?dubbing") {
     const selection = {input: {libraryId: "subtitles", trackId: "source"}, pair: "en-es", sourceHash: "fixture"};
     state.jobs.push({id: "draft", title: "Draft fixture", state: "completed", outputs: [],
@@ -178,7 +184,7 @@ const fixture = `
       fixture.finishShare = resolve;
       fixture.failShare = reject;
     });
-    if (cmd === "optional_components" && location.search === "?upscale") {
+    if (cmd === "optional_components" && ["?upscale", "?stems-listening"].includes(location.search)) {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
     if (cmd === "optional_components" && fixture.translationComponents) return fixture.translationComponents;
@@ -190,7 +196,10 @@ const fixture = `
       return true;
     }
     if (cmd === "stems_preview") return {previewId: args.requestId, seconds: 8, channels: 2, originalChannels: 2};
-    if (cmd === "stems_sample") return new Promise((_, reject) => fixture.pendingSamples.push(reject));
+    if (cmd === "stems_sample") {
+      if (location.search === "?stems-listening") return fetch("http://nabmedia.localhost/stems-sample").then(reply => reply.arrayBuffer());
+      return new Promise((_, reject) => fixture.pendingSamples.push(reject));
+    }
     if (cmd === "image_assets_inspect") return {images: [{width: 320, height: 240}]};
     if (cmd === "upscale_preview" || cmd === "background_preview") {
       const canvas = document.createElement("canvas");
@@ -271,8 +280,9 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following)$/, async route => {
-    const wave = Buffer.alloc(route.request().url().endsWith("volume-track") ? 16044 : 320044);
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following|stems-library|stems-sample)$/, async route => {
+    const url = route.request().url();
+    const wave = Buffer.alloc(url.endsWith("volume-track") ? 16044 : url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
     wave.writeUInt32LE(wave.length - 8, 4);
     wave.write("WAVEfmt ", 8);
@@ -287,7 +297,7 @@ try {
     wave.writeUInt32LE(wave.length - 44, 40);
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -957,8 +967,43 @@ try {
   assert.equal(await savedQueue(), null);
   assert.equal(await engine.getAttribute("src"), null);
 
+  await page.goto(base + "?stems-listening");
+  await page.locator("#audio-toggle").click();
+  await page.waitForFunction(() => document.querySelector("#audio-engine").currentTime > 0);
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
+  await page.locator("#stems-source").selectOption("stems-input");
+  await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
+  const sampleTransport = page.locator("#stems-play");
+  const sampleCursor = page.locator("#stems-position");
+  await sampleTransport.click();
+  await page.waitForFunction(() => Number(document.getElementById("stems-position").value) > 0.1);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  const samplePosition = Number(await sampleCursor.inputValue());
+  const vocalLane = page.locator('.stems-lane[data-index="1"]');
+  await vocalLane.press("Enter");
+  assert.equal(await vocalLane.getAttribute("aria-pressed"), "true");
+  assert.ok(Number(await sampleCursor.inputValue()) >= samplePosition);
+  const scrub = await sampleCursor.boundingBox();
+  assert.ok(scrub);
+  await sampleCursor.click({position: {x: scrub.width / 2, y: scrub.height / 2}});
+  await page.waitForFunction(() => Number(document.getElementById("stems-position").value) >= 3.9);
+  await page.locator("#audio-toggle").press("Enter");
+  await page.locator('#stems-play').getByText("Reproducir", {exact: true}).waitFor();
+  const pausedPosition = Number(await sampleCursor.inputValue());
+  assert.ok(pausedPosition >= 3.9 && pausedPosition < 6);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), false);
+  await sampleTransport.press("Enter");
+  await page.waitForFunction(position => Number(document.getElementById("stems-position").value) > position + 0.1, pausedPosition);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  await page.locator('button[data-page="home"]').click();
+  await sampleTransport.waitFor({state: "hidden"});
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  assert.ok(await page.evaluate(() => fixture.calls.some(call => call.cmd === "stems_release")));
+
   assert.deepEqual(errors, []);
-  console.log("Social downloads, source and archive reviews, image comparisons, sample cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
+  console.log("Social downloads, source and archive reviews, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, and dubbing cancellation passed.");
 } finally {
   await browser.close();
 }
