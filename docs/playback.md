@@ -39,7 +39,7 @@ El libass incluido dibuja posiciones, colores, capas y animaciones sobre el víd
 
 El renderizado usa un hilo dedicado, un lienzo de hasta 480.000 píxeles y una solicitud de imagen a la vez desde el reproductor. El puente transmite el rectángulo de subtítulos solo cuando cambia. Los fotogramas se mantienen en memoria durante la vista activa.
 
-Al detener el puntero sobre el progreso, FFmpeg extrae un fotograma del vídeo en el equipo. La petición anterior se cancela al mover el puntero o cambiar de archivo. La caché conserva hasta 28 JPEG de 48 KiB como máximo por fotograma, en memoria durante la sesión. El tiempo se muestra aunque el archivo tarde en producir una miniatura.
+Al detener el puntero sobre el progreso, FFmpeg extrae un fotograma del vídeo en el equipo. La petición anterior se cancela al cambiar de posición o de archivo. Durante el arrastre se muestran el tiempo y el capítulo. Si sueltas el puntero sobre la barra, se solicita el fotograma de esa posición. La caché conserva hasta 28 JPEG de 48 KiB como máximo por fotograma, en memoria durante la sesión.
 
 Si el vídeo contiene capítulos, la barra marca dónde comienza cada uno. La previsualización muestra el título del capítulo junto al tiempo y la miniatura. Al recorrer la barra con teclado, el valor accesible incluye el título. En **Opciones de reproducción → Capítulos** puedes ir directamente al inicio de uno.
 

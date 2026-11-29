@@ -1921,8 +1921,18 @@ async function verifyVideoChapters(initial) {
     assert.match(await hover.innerText(), /Apertura/);
     await seek.hover({ position: { x: rail.width * 10 / 22, y: rail.height / 2 } });
     assert.match(await hover.innerText(), /Recorrido por la estación/);
-    await wait(() => hover.locator("img").evaluate(image => !image.hidden && image.naturalHeight > 0));
+    const frame = hover.locator("img");
+    await wait(() => frame.evaluate(image => !image.hidden && image.naturalHeight > 0));
     await page.screenshot({ path: path.join(output, `video-chapters-${width}.png`), animations: "disabled" });
+    await page.mouse.down();
+    try {
+      assert.equal(await frame.isVisible(), false);
+      await page.mouse.move(rail.x + rail.width * 17 / 22, rail.y + rail.height / 2);
+      assert.match(await hover.innerText(), /Cierre/);
+      assert.equal(await frame.isVisible(), false);
+    } finally { await page.mouse.up(); }
+    await wait(() => frame.evaluate(image => !image.hidden && image.naturalHeight > 0));
+    assert.equal((await playing()).paused, true);
     await seek.hover({ position: { x: rail.width - 1, y: rail.height / 2 } });
     assert.match(await hover.innerText(), /Cierre/);
     const box = await hover.boundingBox();

@@ -613,9 +613,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     return true;
   }
 
-  host.addEventListener("pointermove", event => {
-    if (!active) return;
-    if (event.movementX || event.movementY || host.dataset.controls === "hidden") reveal();
+  function updateSeekHover(event: PointerEvent) {
     const seek = find<HTMLInputElement>("#stage-seek");
     const hover = find("#stage-hover");
     if (!seek || !hover) return;
@@ -624,7 +622,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
       const bounds = seek.getBoundingClientRect();
       const thumbRadius = 5;
       const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left - thumbRadius) / Math.max(1, bounds.width - thumbRadius * 2)));
-      const time = Math.min(ratio * media.duration, media.duration - 0.01);
+      const time = Math.max(0, Math.min(ratio * media.duration, media.duration - 0.01));
       const label = hover.querySelector("[data-stage-hover-time]");
       const chapterTitle = hover.querySelector<HTMLElement>(".stage-hover-chapter");
       const chapter = chapterAt(videoChapters(), time);
@@ -636,22 +634,37 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
       }
       const margin = Math.min(chapter?.title ? 98 : 83, bounds.width / 2);
       hover.style.left = `${Math.min(bounds.width - margin, Math.max(margin, event.clientX - bounds.left))}px`;
-      if (image && item?.kind === "video" && !dragging) preview.hover(image, item.id, time);
+      if (image && item?.kind === "video" && !dragging && event.pointerType !== "touch") preview.hover(image, item.id, time);
     } else preview.leave();
-  });
-  host.addEventListener("pointerleave", () => {
+  }
+  host.addEventListener("pointermove", event => {
     if (!active) return;
+    if (event.movementX || event.movementY || host.dataset.controls === "hidden") reveal();
+    updateSeekHover(event);
+  });
+  function hideSeekHover() {
     const hover = find("#stage-hover");
     if (hover) hover.hidden = true;
     preview.leave();
-  });
+  }
+  host.addEventListener("pointerleave", hideSeekHover);
   host.addEventListener("pointerdown", event => {
     if (!active) return;
     keyboard = false;
     dragging = event.target instanceof HTMLInputElement && event.target.id === "stage-seek";
+    if (dragging) {
+      preview.leave();
+      updateSeekHover(event);
+    }
     reveal();
   });
-  const release = () => { if (dragging) { dragging = false; reveal(); } };
+  const release = (event: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    if (event.type === "pointerup" && event.pointerType !== "touch" && document.elementFromPoint(event.clientX, event.clientY) === find("#stage-seek")) updateSeekHover(event);
+    else hideSeekHover();
+    reveal();
+  };
   window.addEventListener("pointerup", release);
   window.addEventListener("pointercancel", release);
   host.addEventListener("focusin", reveal);
