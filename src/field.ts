@@ -56,6 +56,24 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
           float sweep=.46+.54*(.5+.5*sin(time*.65-radius*10.+angle));
           return 1.25*ribs*sweep*exp(-pow(abs(radius-.89),2.)*3.1);
         }
+        case ${fieldScenes.rosettes}: {
+          vec2 leftPoint=vec2(u+.57,(v+.30)*1.1), rightPoint=vec2(u-.62,(v-.35)*1.16);
+          float leftAngle=atan(leftPoint.y,leftPoint.x==0.?.0001:leftPoint.x);
+          float rightAngle=atan(rightPoint.y,rightPoint.x==0.?.0001:rightPoint.x);
+          float left=length(leftPoint)-.32-.10*cos(5.*leftAngle+time*.29);
+          float right=length(rightPoint)-.29-.08*cos(6.*rightAngle-time*.27);
+          float etched=exp(-left*left*430.)+.88*exp(-right*right*390.);
+          float echo=exp(-pow(abs(left-.085),2.)*290.)+.78*exp(-pow(abs(right-.075),2.)*260.);
+          return etched+.4*echo;
+        }
+        case ${fieldScenes.mosaic}: {
+          float x=(u*.89+v*.64)*4.9+.16*sin(v*4.+time*.24);
+          float y=(-u*.59+v*.98)*4.9+.14*sin(u*3.7-time*.22);
+          vec2 local=abs(fract(vec2(x,y)+.5)-.5);
+          float rim=exp(-pow(abs(max(local.x,local.y)-.35),2.)*320.);
+          float shimmer=.58+.42*cos(x*1.57+y*2.12-time*.55);
+          return rim*shimmer;
+        }
         case ${fieldScenes.contours}: {
           float x=u+.09*sin(v*5.+time*.21);
           vec2 upper=vec2(x+.53,v+.35), lower=vec2(x-.58,v-.34);
@@ -154,7 +172,7 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
       float current=from==${fieldScenes.current} ? 1.-blend : to==${fieldScenes.current} ? blend : 0.;
       float variation=fieldProfile(from,u,v);
       if (blend>0.) variation=mix(variation,fieldProfile(to,u,v),blend);
-      opacity = min(.58,((.027+current*(ribbon*(.39+.12*crest)+filament*.17)+variation*.68)*depth*breathe*(.86+.24*twinkle)
+      opacity = min(.58,((.027+current*(ribbon*(.39+.12*crest)+filament*.17)+variation*.73)*depth*breathe*(.86+.24*twinkle)
         +light*.19+etch*(.14+.21*current)+glints*.15*current)*quiet);
       float hue = mix(sceneHue+.026*sin(time*.18),time/${CONTINUOUS_COLOR_CYCLE_SECONDS.toFixed(1)},fullColor)
         + dot(p/size,vec2(.025,.02)) + .075*fold;

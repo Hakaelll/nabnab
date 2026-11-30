@@ -1,6 +1,6 @@
 export const fieldScenes = {
-  current: 0, aurora: 1, ribbons: 11, weave: 2, rain: 3, dunes: 4, contours: 5,
-  orbit: 6, constellation: 7, tide: 8, prism: 9, fan: 12, interference: 10,
+  current: 0, aurora: 1, rosettes: 13, ribbons: 11, weave: 2, rain: 3, dunes: 4, contours: 5,
+  orbit: 6, constellation: 7, mosaic: 14, tide: 8, prism: 9, fan: 12, interference: 10,
 } as const;
 type FieldScene = typeof fieldScenes[keyof typeof fieldScenes];
 export type FieldMix = readonly [from: FieldScene, to: FieldScene, blend: number];
@@ -13,7 +13,7 @@ const hues: Record<FieldScene, number> = {
   [fieldScenes.weave]: .86, [fieldScenes.rain]: .59, [fieldScenes.dunes]: .085,
   [fieldScenes.contours]: .32, [fieldScenes.orbit]: .66, [fieldScenes.constellation]: .60,
   [fieldScenes.tide]: .47, [fieldScenes.prism]: .78, [fieldScenes.fan]: .97,
-  [fieldScenes.interference]: .48,
+  [fieldScenes.interference]: .48, [fieldScenes.rosettes]: .13, [fieldScenes.mosaic]: .53,
 };
 
 export function fieldHue([from, to, blend]: FieldMix): number {
@@ -64,6 +64,23 @@ function fieldProfile(scene: FieldScene, u: number, v: number, time: number): nu
       const ribs = (.5 + .5 * Math.cos(angle * 23 + radius * 3 + time * .38)) ** 4;
       const sweep = .46 + .54 * (.5 + .5 * Math.sin(time * .65 - radius * 10 + angle));
       return 1.25 * ribs * sweep * Math.exp(-((radius - .89) ** 2) * 3.1);
+    }
+    case fieldScenes.rosettes: {
+      const leftX = u + .57, leftY = (v + .30) * 1.1;
+      const rightX = u - .62, rightY = (v - .35) * 1.16;
+      const left = Math.hypot(leftX, leftY) - .32 - .10 * Math.cos(5 * Math.atan2(leftY, leftX) + time * .29);
+      const right = Math.hypot(rightX, rightY) - .29 - .08 * Math.cos(6 * Math.atan2(rightY, rightX) - time * .27);
+      const etched = Math.exp(-left * left * 430) + .88 * Math.exp(-right * right * 390);
+      const echo = Math.exp(-((left - .085) ** 2) * 290) + .78 * Math.exp(-((right - .075) ** 2) * 260);
+      return etched + .4 * echo;
+    }
+    case fieldScenes.mosaic: {
+      const x = (u * .89 + v * .64) * 4.9 + .16 * Math.sin(v * 4 + time * .24);
+      const y = (-u * .59 + v * .98) * 4.9 + .14 * Math.sin(u * 3.7 - time * .22);
+      const edge = Math.max(Math.abs(x - Math.floor(x + .5)), Math.abs(y - Math.floor(y + .5)));
+      const rim = Math.exp(-((edge - .35) ** 2) * 320);
+      const shimmer = .58 + .42 * Math.cos(x * 1.57 + y * 2.12 - time * .55);
+      return rim * shimmer;
     }
     case fieldScenes.contours: {
       const x = u + .09 * Math.sin(v * 5 + time * .21);

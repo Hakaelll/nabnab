@@ -132,7 +132,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       const glints = filament * lattice * (.35 + .65 * sweep);
       const quiet = 1 - .83 * Math.exp(-Math.pow((x - width * .56) / (readingWidth * .68), 4) - Math.pow((y - height * .50) / (height * .31), 4));
       const variation = fieldVariation(u, v, time, mix);
-      const opacity = Math.min(.58, ((.027 + current * (ribbon * (.39 + .12 * crest) + filament * .17) + variation * .68)
+      const opacity = Math.min(.58, ((.027 + current * (ribbon * (.39 + .12 * crest) + filament * .17) + variation * .73)
         * depth * breathe * (.86 + .24 * twinkle) + light * .19 + etch * (.14 + .21 * current) + glints * .15 * current) * quiet);
       if (opacity < 0.025) continue;
       const level = Math.round(opacity * 108);
