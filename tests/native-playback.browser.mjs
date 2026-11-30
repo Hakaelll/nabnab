@@ -1496,15 +1496,24 @@ async function verifyPlayback(initial) {
   await wait(async () => !await mainMinimized() && await page.evaluate(() => innerWidth >= 900));
   assert.equal(await original.evaluate(element => element === document.getElementById("audio-engine")), true);
   await original.evaluate(video => video.pause());
-  await seekVideo(5.5);
+  await seekVideo(0.5);
+  await wait(async () => Math.abs((await playing()).time - 0.5) < 0.05);
+  await stage().locator("#stage-seek").press("ArrowRight");
+  await wait(async () => {
+    const sample = await playing();
+    return sample.paused && Math.abs(sample.time - 5.5) < 0.05;
+  });
   await clickStage("captions");
   await page.locator("#stage-caption-track").selectOption({ label: "es · Local" });
   const captionText = stage().locator(".stage-captions");
   assert.match(await captionText.textContent(), /Texto local.*\nSegunda línea simultánea/);
   assert.equal(await captionText.locator("b").count(), 0);
+  await clickStage("captions");
+  await stage().screenshot({ path: path.join(output, "video-overlapping-captions.png"), animations: "disabled" });
   await seekVideo(6.5);
   assert.match(await captionText.textContent(), /Texto local/);
   assert.doesNotMatch(await captionText.textContent(), /Segunda línea simultánea/);
+  await clickStage("captions");
   await page.locator("#stage-caption-track").selectOption({ label: "en · Local" });
   assert.match(await stage().locator(".stage-captions").textContent(), /Second local track/);
   await clickStage("toggle");

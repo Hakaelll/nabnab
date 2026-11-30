@@ -30,7 +30,8 @@ In **Details**, choose **Verify file** to compare the current contents with the 
 | Shortcut | Action |
 | --- | --- |
 | **Ctrl + K** | Open global search. |
-| **↑** / **↓** | Adjust volume by five percentage points while the player has focus. |
+| **↑** / **↓** | Adjust volume by five percentage points when a playback button has focus. |
+| **Arrow keys** on the progress slider | Seek five seconds. Use **Home** and **End** to jump to the beginning or end. |
 | **Ctrl + Shift + M** | Open or focus the floating player with audio or video loaded, even while nabnab is minimized. |
 | **Alt + mouse wheel** | Browse the audio queue in Quick Skip, even while nabnab is minimized. Release **Alt** to play the selected track or press **Esc** to cancel. |
 
