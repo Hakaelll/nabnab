@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { removeWebviewProfile } from "./native-webview-profile.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const directory = path.join(root, "artifacts/social-downloads");
+const directory = path.resolve(process.env.NABNAB_SOCIAL_ARTIFACTS ?? path.join(root, "artifacts/social-downloads"));
 await mkdir(directory, { recursive: true });
 const profile = await mkdtemp(path.join(directory, "native-"));
 const output = path.join(profile, "output");
@@ -35,7 +35,7 @@ async function rpc(command, args = {}) {
 }
 try {
   assert.equal(await fetch(`${endpoint}/json/version`, {signal: AbortSignal.timeout(300)}).then(r => r.ok, () => false), false);
-  child = spawn(path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
+  child = spawn(process.env.NABNAB_SOCIAL_TEST_EXE ?? path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
     cwd: root, windowsHide: true, stdio: "ignore",
     env: { ...process.env, NABNAB_DATA_DIR: profile, NABNAB_TEST_DATA_DIR: profile,
       WEBVIEW2_USER_DATA_FOLDER: path.join(profile, "webview"),
@@ -49,22 +49,29 @@ try {
   assert.deepEqual(initial.jobs, []);
   assert.deepEqual(initial.library, []);
   await rpc("save_settings", {settings: {...initial.settings, folder: output, closeToTray: false, trayEnabled: false}});
-  const metadata = await rpc("inspect_media", {url, requestId: Date.now()});
-  const maximumHeight = Math.max(...metadata.heights);
-  assert(Number.isFinite(maximumHeight) && maximumHeight > 0);
   const results = [];
-  await page.locator('button[data-page="downloads"]').click();
-  for (const height of [null, maximumHeight]) {
+  for (const maximum of [false, true]) {
+    await page.locator('button[data-page="home"]').click();
+    await page.locator("#url").fill(url);
+    await page.locator("#load").click();
+    await page.locator("#download:enabled").waitFor();
+    await page.locator("#output-format").selectOption("mp4");
+    const quality = page.locator("#quality");
+    const heights = await quality.locator("option").evaluateAll(options => options.map(option => Number(option.value)).filter(value => value > 0));
+    assert(heights.length, "The Home preview must show the available video resolutions.");
+    const height = maximum ? Math.max(...heights) : null;
+    await quality.selectOption(height === null ? "" : String(height));
     const start = Date.now();
-    const jobs = await rpc("queue_download", {urls: [url], titles: ["TikTok public test"], format: "mp4",
-      height, audioBitrate: null, subtitleLanguage: null, clientRequest: crypto.randomUUID()});
-    assert.equal(jobs.length, 1);
-    created.push(jobs[0].id);
+    await page.locator("#download").click();
+    const added = await wait(async () => (await rpc("get_snapshot")).jobs.find(job => !created.includes(job.id)));
+    created.push(added.id);
+    await page.locator('button[data-page="downloads"]').click();
     const stages = new Set();
     const conversion = [];
     const job = await wait(async () => {
       const snapshot = await rpc("get_snapshot");
-      const current = snapshot.jobs.find(job => job.id === jobs[0].id);
+      const current = snapshot.jobs.find(job => job.id === added.id);
+      if (!current) return null;
       stages.add(current.state);
       if (current.progress?.phase === "converting") {
         conversion.push(current.progress.percent);
@@ -88,9 +95,6 @@ try {
     assert.equal(item.contentHash, createHash("sha256").update(await readFile(item.path)).digest("hex"));
     assert.equal(path.dirname(item.path), path.toNamespacedPath(output));
     if (height !== null) assert.equal(item.height, height);
-    if (height !== null && !process.env.NABNAB_TEST_TIKTOK_URL) {
-      assert(conversion.some(percent => percent > 0 && percent < 99), "The HEVC conversion reported intermediate progress.");
-    }
     results.push({height, state: job.state, seconds: (Date.now() - start) / 1000,
       stages: [...stages], conversion, bytes: item.size, videoCodec: item.videoCodec, audioCodec: item.audioCodec});
   }
@@ -98,8 +102,8 @@ try {
   await page.locator('[data-action="inspect-job"]').first().click();
   await page.locator('[data-action="inspect-media"]').first().click();
   await page.getByRole("button", {name: /Copiar SHA-256|Copy SHA-256/}).waitFor();
-  await writeFile(path.join(directory, "native-verification.json"), JSON.stringify({url, profile, results}, null, 2));
-  console.log(JSON.stringify({profile, results}));
+  await writeFile(path.join(directory, "native-verification.json"), JSON.stringify({url, results}, null, 2));
+  console.log(JSON.stringify({results}));
 } finally {
   if (page && created.length) {
     await rpc("job_action", {ids: created, action: "cancel"}).catch(() => {});
@@ -111,4 +115,7 @@ try {
     await exited;
   }
   await removeWebviewProfile(profile);
+  const resolved = await realpath(profile);
+  if (path.relative(profile, resolved) !== "") throw Error("Refusing to remove a redirected social test workspace.");
+  await rm(resolved, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
 }

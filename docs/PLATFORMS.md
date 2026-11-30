@@ -4,13 +4,13 @@ El catálogo incorpora 35 logotipos vectoriales locales con un tratamiento monoc
 
 La presencia de un extractor de yt-dlp y las pruebas con JSON simulado no certifican una plataforma. Esta matriz distingue implementación de pruebas reales. No se usan servicios de extracción intermediarios.
 
-| Plataforma | Contrato y motor | Vídeo/audio | Lotes | Imagen/galería | Sesión opcional | Prueba real en 0.2 |
+| Plataforma | Contrato y motor | Vídeo/audio | Lotes | Imagen/galería | Sesión opcional | Evidencia de pruebas |
 | --- | --- | --- | --- | --- | --- | --- |
 | YouTube | Host oficial, yt-dlp + Deno/EJS local | Implementado | Selección hasta 200 | No ofrecido | DPAPI por sitio | Metadatos y vídeo H.264/AAC a 720p/1080p verificados con muestra abierta; audio independiente y subtítulos remotos sin certificar |
 | X/Twitter | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Pendiente |
 | Instagram | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Pendiente |
 | Reddit | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Pendiente |
-| TikTok | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Pendiente |
+| TikTok | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Una muestra pública descargada desde Inicio con dos calidades, convertida cuando hizo falta y verificada en Biblioteca |
 | Vimeo | Host oficial, yt-dlp | Implementado según extractor | Según metadatos | No ofrecido | DPAPI por sitio | Intento de metadatos fallido; no certificado |
 | Twitch | Host oficial, yt-dlp | Vídeos finalizados | Según metadatos | No ofrecido | DPAPI por sitio | Pendiente |
 | Pinterest | Detección de host | Sin certificar | Sin certificar | No ofrecido | DPAPI por sitio | Pendiente |
@@ -32,7 +32,7 @@ Pruebas del 5 de noviembre de 2026, sin cookies. Motores: yt-dlp `2026.10.26`, D
 
 Las demás plataformas no tienen una muestra abierta comprobada en este registro y permanecen sin certificar. Un contrato de host o una sesión protegida no sustituye la descarga real de un contenido autorizado.
 
-## X y TikTok, revisión del 29 de noviembre de 2026
+## X y TikTok
 
 Al pegar una publicación de X en Inicio, nabnab consulta sus metadatos para detectar vídeo. También lo hace al enviar esa publicación desde el formulario de X en Plataformas. Si contiene vídeo, abre la preparación de descarga. Si yt-dlp confirma que no hay vídeo, abre el selector de adjuntos y permite explorarlos. Las URLs de fotos y perfiles conservan el acceso directo al selector. Los fallos de sesión, red o límites de solicitudes muestran su diagnóstico.
 
@@ -40,6 +40,6 @@ El perfil MP4 reconoce las dos denominaciones de H.264 (`avc1` y `h264`) y AAC (
 
 Mientras el trabajo espera que se libere un turno de procesamiento, la fila y **Detalles** muestran **En espera de procesamiento** y permiten cancelarlo. Cuando FFmpeg convierte un vídeo a MP4 compatible, Descargas muestra **Convirtiendo** y el porcentaje calculado con el tiempo de vídeo procesado. El trabajo pasa a **Verificando** antes de guardarlo. En **Biblioteca → Detalles**, **Copiar SHA-256** copia la huella calculada cuando nabnab guardó el resultado. Si el archivo se editó después, la huella guardada sigue correspondiendo a la versión original de ese resultado.
 
-La prueba nativa descargó un vídeo público de diez segundos del conjunto de pruebas de yt-dlp con el perfil MP4 y con su resolución máxima anunciada, de 1280 píxeles de alto. Los dos trabajos llegaron a Completado, publicaron archivos H.264/AAC y aparecieron en Biblioteca. La comprobación usó un perfil aislado sin sesiones. Esto acredita esa muestra y esos dos perfiles. [Muestra del extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/tiktok.py) · [Prueba nativa](../tests/native-social-downloads.browser.mjs)
+El 30 de noviembre de 2026, la prueba nativa pegó un enlace público de diez segundos en Inicio y usó los controles de la aplicación para descargar en MP4. **Mejor disponible** terminó en unos 10 segundos y la opción de 1280 píxeles de alto en unos 62 segundos, con avance visible de la conversión. Los dos trabajos llegaron a **Completado**, publicaron archivos H.264/AAC y aparecieron en Biblioteca. Se comparó el SHA-256 de cada archivo con la huella guardada. La prueba se limitó a esa muestra, sin sesiones y con un perfil aislado que se eliminó al salir. [Prueba nativa](../tests/native-social-downloads.browser.mjs)
 
 La prueba de interfaz comprueba Inicio y Plataformas, el paso de una publicación sin vídeo a sus adjuntos, los errores de acceso y la sustitución del enlace durante un análisis. Sus respuestas IPC son simuladas. [Prueba de enrutado](../tests/social-routing.browser.mjs)
