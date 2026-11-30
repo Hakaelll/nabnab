@@ -71,6 +71,8 @@ La prueba guarda las capturas en `artifacts/playback/native-run-…/output`. Al 
 
 En WebView2, la prueba deja el vídeo en pausa a los 0,5 segundos y pulsa **→** con el foco en la barra de progreso. A los 5,5 segundos se ven las dos líneas del VTT importado. A los 6,5 segundos queda la línea que sigue vigente. [Subtítulos simultáneos en Windows](playback/video-overlapping-captions.webp)
 
+Si falla el dibujo de la escena, la música sigue sonando con una imagen fija. Volver a abrir la visualización intenta dibujar de nuevo. Si se pierde el contexto WebGL, la escena espera hasta que el navegador lo restaure.
+
 En las comprobaciones de reanudación, la prueba reutiliza el mismo perfil para conservar la sesión guardada. Antes de volver a abrirlo espera tanto la salida del proceso de WebView2 como el cierre de su puerto de depuración. [Ciclo de vida de WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events#clearing-the-user-data-folder)
 
 En el modo `NABNAB_RENDER_SCENES=1`, antes de generar las miniaturas, el selector recibe una señal y un reloj controlados en WebView2. Se comprueba que un ataque anterior no dispare el cambio, que un ataque nuevo sí lo haga y que el plazo de dos segundos funcione con música sin ataques. También se prueban la reanudación, el bloqueo de escena y la continuidad del fotograma al interrumpir un fundido.

@@ -1838,16 +1838,47 @@ async function verifyPlayback(initial) {
   assert.equal(result.glError, 0);
   const lossTime = (await playing()).time;
   await page.locator(".music-surface canvas").evaluate(canvas => {
-    window.sceneLossExtension = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
-    window.sceneLossExtension.loseContext();
+    const gl = canvas.getContext("webgl2");
+    const extension = gl.getExtension("WEBGL_lose_context");
+    const events = [];
+    for (const name of ["webglcontextlost", "webglcontextrestored", "webglcontextcreationerror"]) {
+      canvas.addEventListener(name, event => {
+        events.push({ name, status: event.statusMessage, prevented: event.defaultPrevented, hidden: document.hidden });
+      });
+    }
+    window.sceneLoss = { canvas, gl, extension, events };
+    extension.loseContext();
   });
   await page.locator('.music-surface[data-fallback="true"]').waitFor();
   await wait(async () => (await playing()).time > lossTime + 0.4);
-  await page.evaluate(() => window.sceneLossExtension.restoreContext());
+  await page.evaluate(() => window.sceneLoss.extension.restoreContext());
+  try {
+    await page.locator('.music-surface[data-fallback="false"]').waitFor();
+  } catch (error) {
+    const recovery = await page.evaluate(() => {
+      const { canvas, gl, events } = window.sceneLoss;
+      return { events, lost: gl.isContextLost(), hidden: document.hidden, sameCanvas: canvas.isConnected,
+        fallback: canvas.parentElement?.dataset.fallback };
+    });
+    throw new Error(`WebGL recovery timed out: ${JSON.stringify(recovery)}`, { cause: error });
+  }
+  await page.locator(".music-surface canvas").evaluate(canvas => {
+    const gl = canvas.getContext("webgl2");
+    const draw = gl.drawArrays;
+    gl.drawArrays = function () {
+      gl.drawArrays = draw;
+      throw new Error("Simulated transient draw error");
+    };
+  });
+  await page.locator('.music-surface[data-fallback="true"]').waitFor();
+  const fallbackTime = (await playing()).time;
+  await wait(async () => (await playing()).time > fallbackTime + 0.4);
+  await clickStage("back");
+  await page.locator(".audio-visualize").click();
   await page.locator('.music-surface[data-fallback="false"]').waitFor();
   await clickStage("back");
   console.log(JSON.stringify({ music: true, mutedSignal: true, silence: true, pausedGraphicsInCompact: true,
-    pausedGraphicsWhileMinimized: true, contextLossKeepsAudio: true, autoFps, lowFps, graphics: result }));
+    pausedGraphicsWhileMinimized: true, contextLossKeepsAudio: true, reopensAfterDrawError: true, autoFps, lowFps, graphics: result }));
 
   for (const { file } of audioSamples) {
     await play(item(file).id);

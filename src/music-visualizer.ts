@@ -157,7 +157,8 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
   reducedMotion: () => boolean, failure: (failed: boolean) => void, tick: (seconds: number, attack: number) => void) {
   let surface: ReturnType<typeof renderer> | undefined;
   let frame = 0, last = 0, nextDue = 0, clock = 0, drive = 0, elapsed = transitionSeconds, tail = 0, previous = 0, slowFrames = 0;
-  let active = false, playing = false, blocked = false, adaptive = false, windowVisible = true;
+  let active = false, playing = false, adaptive = false, windowVisible = true;
+  let unavailable: "context-lost" | "render-failed" | null = null;
   let capturePending = false;
   let bounds = { width: 0, height: 0 };
   let settings: VisualSettings = { scene: 0, color: false, intensity: 0.78, quality: "auto" };
@@ -173,7 +174,7 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
   }
 
   function schedule() {
-    if (active && windowVisible && !blocked && !frame && !document.hidden) frame = requestAnimationFrame(draw);
+    if (active && windowVisible && !unavailable && !frame && !document.hidden) frame = requestAnimationFrame(draw);
   }
 
   function draw(now: number) {
@@ -210,17 +211,20 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
       if (!staticFrame && (playing || tail > 0)) schedule();
       else last = nextDue = 0;
     } catch {
-      blocked = true;
+      unavailable = "render-failed";
       stop();
+      surface?.release();
+      surface = undefined;
+      finishTransition();
       failure(true);
     }
   }
 
   new ResizeObserver(entries => { bounds = entries[0].contentRect; schedule(); }).observe(canvas);
   canvas.addEventListener("webglcontextlost", event => {
-    event.preventDefault(); stop(); blocked = true; surface = undefined; finishTransition(); failure(true);
+    event.preventDefault(); stop(); unavailable = "context-lost"; surface = undefined; finishTransition(); failure(true);
   });
-  canvas.addEventListener("webglcontextrestored", () => { blocked = false; schedule(); });
+  canvas.addEventListener("webglcontextrestored", () => { unavailable = null; schedule(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { stop(); finishTransition(); } else schedule(); });
   motion.addEventListener("change", schedule);
 
@@ -237,7 +241,11 @@ export function createMusicVisualizer(canvas: HTMLCanvasElement, read: (dt: numb
       settings = { ...next };
       schedule();
     },
-    show() { active = true; schedule(); },
+    show() {
+      if (!active && unavailable === "render-failed") unavailable = null;
+      active = true;
+      schedule();
+    },
     hide() { active = false; stop(); finishTransition(); },
     release() { active = false; stop(); finishTransition(); surface?.release(); surface = undefined; },
     visibility(visible: boolean) {
