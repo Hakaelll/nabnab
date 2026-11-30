@@ -126,6 +126,16 @@ function reportedDownloadSpeed(progress: Job["progress"]): number | null {
   return typeof speed === "number" && Number.isFinite(speed) && speed >= 0 ? speed : null;
 }
 
+function receivedDownloadLabel(progress: Job["progress"], t: Copy): string {
+  const received = progress?.downloaded;
+  const total = progress?.total;
+  if (typeof received !== "number" || !Number.isFinite(received) || received < 0) return "";
+  const bytes = bytesLabel(received);
+  return typeof total === "number" && Number.isFinite(total) && total > 0 && total >= received
+    ? `${bytes} / ${bytesLabel(total)}`
+    : t(`${bytes} recibidos`, `${bytes} received`);
+}
+
 export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): string {
   const jobs = filteredJobs(snapshot, view);
   const receiving = jobs.filter(receivingDownload);
@@ -163,22 +173,19 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
     <div class="view-toolbar queue-view-toolbar"><div class="filter-tabs" role="group" aria-label="${t("Estado de los trabajos", "Job status")}">${filters.map(([filter,label]) => `<button data-action="job-filter" data-filter="${filter}" aria-pressed="${view.filter === filter}">${label}<span>${counts[filter]}</span></button>`).join("")}</div><label class="search-control">${icon("search")}<input id="job-search" type="search" placeholder="${t("Buscar trabajos", "Search jobs")}" aria-label="${t("Buscar trabajos", "Search jobs")}" value="${h(view.query)}"></label></div>
     ${view.selected.size ? `<div class="selection-toolbar"><span>${view.selected.size} ${t("seleccionados", "selected")}</span>${action("cancel-selected", t("Cancelar compatibles", "Cancel eligible"), "close", "quiet")}${action("retry-selected", t("Reintentar errores", "Retry errors"), "retry", "quiet", canRetrySelected ? "" : "disabled")}${action("clear-job-selection",t("Quitar selección", "Clear selection"),undefined,"quiet")}</div>` : ""}
     ${jobs.length ? `<ul class="job-list" aria-label="${t("Cola de trabajos", "Job queue")}">${ordered.slice(0,200).map((job,index) => {
-      const transferring = job.state === "downloading";
       const progress = jobProgress(job, t);
       const percent = progress?.percent ?? null;
       const selected = view.detailId === job.id;
       const size = job.state === "completed" || interruptedCopy(job) ? null : job.progress?.total;
-      const received = job.progress?.downloaded;
       const saved = savedPersonalBytes(job);
       const directSaved = savedDirectBytes(job);
-      const speed = receivingDownload(job) ? reportedDownloadSpeed(job.progress) : null;
-      const metric = speed !== null ? bytesLabel(speed) + "/s"
-        : transferring && job.source.kind === "personalFile" && typeof received === "number" && typeof size === "number"
-          ? `${bytesLabel(received)} / ${bytesLabel(size)}`
-        : size ? bytesLabel(size)
+      const receiving = receivingDownload(job);
+      const speed = receiving ? reportedDownloadSpeed(job.progress) : null;
+      const received = receiving ? receivedDownloadLabel(job.progress, t) : "";
+      const metric = received || (size ? bytesLabel(size)
         : job.state !== "completed" ? ""
         : job.source.kind === "captionTranslation" ? t("Borrador", "Draft")
-        : `${job.outputs.length} ${t("archivo(s)", "file(s)")}`;
+        : `${job.outputs.length} ${t("archivo(s)", "file(s)")}`);
       const preview = job.outputs.map(output => previewItems.get(output)).find(Boolean);
       const startsSection = index === 0 || section(job) !== section(ordered[index - 1]);
       const sectionHeading = startsSection && (view.filter === "all" || view.filter === "activity")
@@ -196,7 +203,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
         <div class="row-thumbnail" data-job-thumbnail="${h(job.id)}"${!job.thumbnail && preview ? ` data-thumbnail-id="${h(preview)}"` : ""}>${job.thumbnail ? `<img src="${h(job.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon(job.source.kind === "transform" ? "tools" : job.source.kind === "cloudFile" || job.source.kind === "personalFile" || job.source.kind === "publicFile" || job.source.kind === "attribution" ? "document" : "video")}</div>
         <button class="row-content" data-action="inspect-job" data-id="${h(job.id)}" aria-pressed="${selected}"><strong>${h(job.title)}</strong><span>${h(originLabel)}${job.priority&&job.priority!=='normal'?` · ${priorityLabel(job.priority,t)}`:''}${job.schedule&&job.schedule.kind!=='immediate'?` · ${h(scheduleLabel(job.schedule,t))}`:''}${job.options?.values.subtitleMode==='only'?` · ${t('Solo subtítulos','Subtitles only')}`:''}</span>${job.error?`<small class="row-error">${h(jobErrorLabel(job,t))}</small>`:""}</button>
         <div class="job-state"><span class="state-label state-${job.state}">${job.state === "completed" ? icon("check") : job.state === "error" ? icon("error") : ""}${activityLabel(job,t)}</span></div>
-        <div class="job-metrics">${job.source.kind==='live'&&job.progress?.phase.startsWith('recording:')?`<strong>${durationLabel(Number(job.progress.phase.slice(10)))}</strong><small>${bytesLabel(job.progress.downloaded??0)}</small>`:""}${percent !== null ? `<strong>${percent.toFixed(1)}%</strong>` : ""}<small>${metric}</small></div><div class="row-actions">${job.state==="completed"&&job.outputs.some(file=>playablePaths.has(file))?action("play-job",t("Reproducir","Play"),"play","icon-button",`data-id="${h(job.id)}" title="${t("Reproducir","Play")}"`):""}${jobActions(job,t)}</div>
+        <div class="job-metrics">${job.source.kind==='live'&&job.progress?.phase.startsWith('recording:')?`<strong>${durationLabel(Number(job.progress.phase.slice(10)))}</strong><small>${bytesLabel(job.progress.downloaded??0)}</small>`:""}${percent !== null ? `<strong>${percent.toFixed(1)}%</strong>` : ""}${metric ? `<small>${metric}</small>` : ""}${speed !== null ? `<small>${bytesLabel(speed)}/s</small>` : ""}</div><div class="row-actions">${job.state==="completed"&&job.outputs.some(file=>playablePaths.has(file))?action("play-job",t("Reproducir","Play"),"play","icon-button",`data-id="${h(job.id)}" title="${t("Reproducir","Play")}"`):""}${jobActions(job,t)}</div>
         ${progress ? progressRail(progress) : ""}</li>`;
     }).join("")}</ul>${jobs.length>200 ? `<p class="field-note">${t("Se muestran los 200 trabajos más recientes. Usa la búsqueda para acotar.", "Showing the 200 most recent jobs. Use search to narrow the list.")}</p>` : ""}` : `<div class="empty-state">${icon(view.filter === "error" ? "check" : "downloads")}<h2>${view.query ? t("No hay coincidencias", "No matches") : view.filter === "error" ? t("Sin errores en esta vista", "No errors in this view") : t("Tu cola está despejada", "Your queue is clear")}</h2><p>${view.query ? t("Prueba con otro título u origen.", "Try another title or source.") : t("Pega un enlace en Inicio o envía un archivo desde Herramientas.", "Paste a link in Home or send a file from Tools.")}</p></div>`}`;
 }

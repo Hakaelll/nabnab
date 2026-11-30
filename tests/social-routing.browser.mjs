@@ -626,17 +626,26 @@ try {
   await page.goto(base + "?thumbnail");
   await page.locator('button[data-page="downloads"]').click();
   const transferRate = page.locator(".queue-download-speed");
-  const updateTransfer = (id, state, speed, phase = "downloading", updatedAt = 1) => page.evaluate(async update => {
+  const updateTransfer = (id, state, speed, phase = "downloading", updatedAt = 1, bytes = {}) => page.evaluate(async update => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
     await emit("job-update", {...fixture.state.jobs[0], ...update,
       source: {kind: "download", format: "mp4", url: "https://example.org/sample.mp4"}});
-  }, {id, title: id, state, updatedAt, progress: {speed, phase}});
-  await updateTransfer("Primary transfer", "downloading", 8 * 1024 ** 2);
-  await updateTransfer("Secondary transfer", "downloading", null);
+  }, {id, title: id, state, updatedAt, progress: {speed, phase, ...bytes}});
+  const oldViewport = page.viewportSize();
+  await page.setViewportSize({width: 900, height: 620});
+  await updateTransfer("Primary transfer", "downloading", 8 * 1024 ** 2, "downloading", 1,
+    {downloaded: 12 * 1024 ** 2, total: 32 * 1024 ** 2, percent: 37.5});
+  await updateTransfer("Secondary transfer", "downloading", null, "downloading", 1, {downloaded: 3 * 1024 ** 2});
   await updateTransfer("Upload only", "downloading", 100 * 1024 ** 2, "seeding");
   await updateTransfer("Paused transfer", "paused", 100 * 1024 ** 2);
   await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
   assert.match(await transferRate.innerText(), /Velocidad medida/);
+  const primaryMetrics = page.locator(".job-row").filter({hasText: "Primary transfer"}).locator(".job-metrics");
+  await primaryMetrics.getByText("12.0 MB / 32.0 MB", {exact: true}).waitFor();
+  await primaryMetrics.getByText("8.0 MB/s", {exact: true}).waitFor();
+  const secondaryMetrics = page.locator(".job-row").filter({hasText: "Secondary transfer"}).locator(".job-metrics");
+  await secondaryMetrics.getByText("3.0 MB recibidos", {exact: true}).waitFor();
+  assert.equal(await page.locator("#main").evaluate(main => main.scrollWidth <= main.clientWidth + 1), true);
   await updateTransfer("Secondary transfer", "downloading", 4 * 1024 ** 2, "downloading", 2);
   await transferRate.getByText("12.0 MB/s", {exact: true}).waitFor();
   assert.match(await transferRate.innerText(), /Velocidad total/);
@@ -646,6 +655,7 @@ try {
   await transferRate.getByText("8.0 MB/s", {exact: true}).waitFor();
   await updateTransfer("Primary transfer", "paused", 8 * 1024 ** 2, "downloading", 3);
   await transferRate.waitFor({state: "hidden"});
+  await page.setViewportSize(oldViewport);
 
   await page.goto(base + "?thumbnail");
   await page.locator('button[data-page="downloads"]').click();
