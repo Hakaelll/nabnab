@@ -510,7 +510,7 @@ export function createAudioPlayer(hooks: Hooks) {
         ${book ? button("back", t("Retroceder 15 segundos", "Back 15 seconds"), "rewind") : button("previous", t("Anterior", "Previous"), "previous")}
         ${button("toggle", t("Reproducir", "Play"), "play")}
         ${button("next", t("Siguiente", "Next"), "next")}
-      </div><div class="audio-progress"><span data-audio-elapsed>0:00</span><input type="range" id="audio-seek" min="0" max="0" step="0.1" value="0" aria-label="${t("Posición de reproducción", "Playback position")}" disabled><span data-audio-duration>0:00</span></div></div>
+      </div><div class="audio-progress"><span data-audio-elapsed>0:00</span><input type="range" id="audio-seek" min="0" max="0" step="0.1" value="0" aria-label="${t("Posición de reproducción", "Playback position")}" data-playback-position disabled><span data-audio-duration>0:00</span></div></div>
       <div class="audio-playback-options">${book ? `
         <select id="audio-rate" aria-label="${t("Velocidad", "Playback speed")}">${playbackRates.map(speed => `<option value="${speed}" ${speed === preferences.rate ? "selected" : ""}>${speed}×</option>`).join("")}</select>
         <select id="audio-sleep" aria-label="${t("Temporizador de descanso", "Sleep timer")}">${sleepTimerOptions(t).map(([value, name]) => option(value, name, sleep)).join("")}</select>

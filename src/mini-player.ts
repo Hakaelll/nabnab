@@ -76,7 +76,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
     </div>
     <div class="mini-timeline">
       <span id="mini-elapsed">0:00</span>
-      <input id="mini-seek" type="range" min="0" max="0" step="0.1" aria-label="${t("Posición de reproducción", "Playback position")}" disabled>
+      <input id="mini-seek" type="range" min="0" max="0" step="0.1" aria-label="${t("Posición de reproducción", "Playback position")}" data-playback-position disabled>
       <span id="mini-duration">0:00</span>
     </div>
     <p class="mini-issue" role="alert" hidden></p>`;

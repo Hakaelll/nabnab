@@ -20,7 +20,7 @@ En el mini flotante de audio, **Salto rápido** sustituye temporalmente los cont
 
 Usa **↑** y **↓** para subir o bajar el volumen cinco puntos en vídeo o música. En la barra y el mini, el atajo funciona cuando el foco está en el reproductor. Cuando el deslizador de volumen tiene el foco, las flechas ajustan de uno en uno y el valor accesible se expresa en porcentaje en las tres vistas. En silencio, el atajo general **↓** conserva el silencio y **↑** empieza en el 5 %. El botón **Activar sonido** recupera el último nivel audible, incluso tras reiniciar con el volumen a cero.
 
-Con el foco en el reproductor, **K** alterna entre reproducir y pausar, **←** y **→** buscan cinco segundos, **J** y **L** buscan diez y **M** activa o desactiva el silencio. **Ctrl + ←** y **Ctrl + →** recorren la cola. **Espacio** activa el botón enfocado. Los campos y sliders conservan sus propias teclas.
+Con el foco en el reproductor, **K** alterna entre reproducir y pausar, **←** y **→** buscan cinco segundos, **J** y **L** buscan diez y **M** activa o desactiva el silencio. **Ctrl + ←** y **Ctrl + →** recorren la cola. **Espacio** activa el botón enfocado. En la barra de progreso, **←** y **↓** retroceden cinco segundos, **→** y **↑** avanzan cinco segundos, e **Inicio** y **Fin** saltan a los extremos. El arrastre mantiene su ajuste fino.
 
 | Muestra verificada en Windows | Resultado |
 | --- | --- |

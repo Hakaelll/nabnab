@@ -121,7 +121,7 @@ const fixture = `
   }
   if (location.search === "?volume") {
     state.library.push({id: "volume-track", path: "C:/Downloads/fixture.wav", name: "Volume fixture.wav",
-      kind: "audio", size: 16044, duration: 1, collections: []});
+      kind: "audio", size: 320044, duration: 20, collections: []});
     if (!sessionStorage.getItem("volume-fixture-ready")) {
       sessionStorage.setItem("volume-fixture-ready", "yes");
       localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
@@ -369,6 +369,7 @@ const fixture = `
 
 async function load() {
   await page.goto(base);
+  await page.waitForFunction(() => window.fixture?.calls.some(call => call.cmd === "local_timezone"));
   await page.locator("#url").waitFor();
 }
 async function inspect(url) {
@@ -378,7 +379,7 @@ async function inspect(url) {
 try {
   await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following|stems-library|stems-sample)$/, async route => {
     const url = route.request().url();
-    const wave = Buffer.alloc(url.endsWith("volume-track") ? 16044 : url.endsWith("stems-sample") ? 128044 : 320044);
+    const wave = Buffer.alloc(url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
     wave.writeUInt32LE(wave.length - 8, 4);
     wave.write("WAVEfmt ", 8);
@@ -391,6 +392,17 @@ try {
     wave.writeUInt16LE(16, 34);
     wave.write("data", 36);
     wave.writeUInt32LE(wave.length - 44, 40);
+    if (url.endsWith("volume-track")) {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
+      const headers = {"Access-Control-Allow-Origin": "*", "Accept-Ranges": "bytes"};
+      if (range) {
+        const start = Number(range[1]);
+        const end = range[2] ? Math.min(Number(range[2]), wave.length - 1) : wave.length - 1;
+        await route.fulfill({status: 206, contentType: "audio/wav",
+          headers: {...headers, "Content-Range": `bytes ${start}-${end}/${wave.length}`}, body: wave.subarray(start, end + 1)});
+      } else await route.fulfill({contentType: "audio/wav", headers, body: wave});
+      return;
+    }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
   await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
@@ -1006,6 +1018,22 @@ try {
   await page.goto(base + "?volume");
   const volumeSlider = page.locator("#audio-volume");
   const compactMute = page.locator("#audio-mute");
+  const verifyKeyboardSeek = async selector => {
+    const slider = page.locator(selector);
+    await page.waitForFunction(selector => document.querySelector(selector)?.max === "20", selector);
+    await slider.press("Home");
+    await slider.press("ArrowRight");
+    await slider.press("ArrowUp");
+    await slider.press("ArrowLeft");
+    assert.equal(await slider.getAttribute("aria-valuetext"), "0:05");
+    await slider.press("ArrowDown");
+    assert.equal(await slider.getAttribute("aria-valuetext"), "0:00");
+    await slider.press("End");
+    assert.equal(await slider.getAttribute("aria-valuetext"), "0:20");
+    await slider.press("Home");
+    assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused && media.currentTime === 0), true);
+  };
+  await verifyKeyboardSeek("#audio-seek");
   await compactMute.click();
   await page.locator("#audio-toggle").press("ArrowDown");
   assert.equal(await compactMute.getAttribute("aria-label"), "Activar sonido");
@@ -1018,12 +1046,14 @@ try {
   await compactMute.click();
   assert.equal(await volumeSlider.inputValue(), "0.36");
   await page.locator("#audio-mini").click();
+  await verifyKeyboardSeek("#mini-seek");
   await page.locator("#mini-mute").click();
   await page.locator("#mini-toggle").press("ArrowDown");
   assert.equal(await page.locator("#mini-volume").inputValue(), "0");
   await page.locator("#mini-toggle").press("ArrowUp");
   assert.equal(await page.locator("#mini-volume").inputValue(), "0.05");
   await page.locator("#mini-expand").click();
+  await verifyKeyboardSeek("#stage-seek");
   const stageMute = page.locator("#stage-mute");
   await stageMute.click();
   await stageMute.press("ArrowDown");

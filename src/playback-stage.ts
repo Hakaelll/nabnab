@@ -458,7 +458,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
         <div class="stage-timeline">${music ? elapsed : ""}
           <div class="stage-scrub">
             <output id="stage-hover" aria-hidden="true" hidden><img alt="" hidden><span class="stage-hover-chapter" hidden></span><span data-stage-hover-time></span></output>
-            <input id="stage-seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="${t("Posición de reproducción", "Playback position")}" disabled>
+            <input id="stage-seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="${t("Posición de reproducción", "Playback position")}" data-playback-position disabled>
             ${videoChapters().length ? '<div class="stage-chapter-marks" aria-hidden="true"></div>' : ""}
           </div>
           ${music ? duration : ""}
