@@ -5,15 +5,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { removeWebviewProfile } from "./native-webview-profile.mjs";
+import { removeNativeWorkspace } from "./native-webview-profile.mjs";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(import.meta.dirname, "..");
 const base = path.resolve(process.env.NABNAB_RESEARCH_ARTIFACTS ?? path.join(root, "artifacts/native-research"));
 await mkdir(base, { recursive: true });
-const data = await mkdtemp(path.join(base, "run-"));
+const runDirectory = await mkdtemp(path.join(base, "run-"));
+const data = path.join(runDirectory, "workspace");
 const output = path.join(data, "output");
-await mkdir(output);
 const languageOnly = process.env.NABNAB_RESEARCH_LANGUAGE_ONLY === "1";
 const chaptersOnly = process.env.NABNAB_RESEARCH_CHAPTER_FILTERS_ONLY === "1";
 const communityOnly = process.env.NABNAB_RESEARCH_COMMUNITY_ONLY === "1";
@@ -23,21 +23,16 @@ const arxivCopiesOnly = process.env.NABNAB_RESEARCH_ARXIV_COPIES_ONLY === "1";
 const allProviders = !languageOnly && !chaptersOnly && !communityOnly && !zenodoOnly && !arxivDetailsOnly && !arxivCopiesOnly;
 const port = process.env.NABNAB_RESEARCH_DEBUG_PORT || 9259;
 const endpoint = `http://127.0.0.1:${port}`;
-const child = spawn(process.env.NABNAB_RESEARCH_TEST_EXE ?? path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
-  cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, NABNAB_TEST_DATA_DIR: data, WEBVIEW2_USER_DATA_FOLDER: path.join(data, "webview"),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
-});
-let browser, page, log = "";
+let child, launchError, browser, page, log = "";
 let requestId = Date.now();
 const results = [];
 const errors = [];
-for (const stream of [child.stdout, child.stderr]) stream.on("data", bytes => { log = (log + bytes).slice(-5000); });
 
 async function wait(check, timeout = 25_000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
-    if (child.exitCode !== null) throw Error(`Native app exited ${child.exitCode}`);
+    if (launchError) throw launchError;
+    if (child.exitCode !== null || child.signalCode !== null) throw Error(`Native app exited ${child.exitCode ?? child.signalCode}`);
     const value = await check();
     if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 150));
@@ -93,6 +88,16 @@ async function verify(provider, run) {
 }
 
 try {
+  await mkdir(output, { recursive: true });
+  const debuggerInUse = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(500) }).then(response => response.ok, () => false);
+  assert.equal(debuggerInUse, false, `A DevTools endpoint already owns ${endpoint}`);
+  child = spawn(process.env.NABNAB_RESEARCH_TEST_EXE ?? path.join(root, "src-tauri/target/debug/nabnab.exe"), [], {
+    cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, NABNAB_TEST_DATA_DIR: data, WEBVIEW2_USER_DATA_FOLDER: path.join(data, "webview"),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+  });
+  child.once("error", error => { launchError = error; });
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", bytes => { log = (log + bytes).slice(-5000); });
   browser = await wait(async () => {
     try {
       if ((await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(400) })).ok) return await chromium.connectOverCDP(endpoint);
@@ -122,7 +127,7 @@ try {
       await page.setViewportSize({ width, height });
       await communityHeading.scrollIntoViewIfNeeded();
       assert.ok(await page.locator(".file-sources").evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-      await page.screenshot({ path: path.join(data, `zenodo-community-${width}.png`) });
+      await page.screenshot({ path: path.join(runDirectory, `zenodo-community-${width}.png`) });
     }
     const first = records.first();
     await first.press("Enter");
@@ -158,7 +163,7 @@ try {
     const ids = await entries.evaluateAll(buttons => buttons.map(button => button.dataset.id));
     assert.equal(new Set(ids).size, count);
     await page.locator("#file-source-catalog-form").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(data, "librivox-language.png") });
+    await page.screenshot({ path: path.join(runDirectory, "librivox-language.png") });
     const more = page.getByRole("button", { name: "Cargar más", exact: true });
     assert.equal(await more.getAttribute("data-cursor"), "2");
     await more.click();
@@ -217,7 +222,7 @@ try {
     assert.equal(await checkboxes.first().isChecked(), true);
     assert.equal(await page.locator(".file-source-selection-title strong").textContent(), "1 seleccionado");
     await page.locator(".file-source-result-heading").evaluate(heading => heading.scrollIntoView({ block: "start" }));
-    await page.locator(".file-source-results").screenshot({ path: path.join(data, "librivox-chapter-review.png") });
+    await page.locator(".file-source-results").screenshot({ path: path.join(runDirectory, "librivox-chapter-review.png") });
     await page.locator('[data-action="file-source-queue"]').click();
     const result = await wait(async () => {
       const snapshot = await getSnapshot();
@@ -336,7 +341,7 @@ try {
         await page.setViewportSize({ width, height });
         assert.ok(await page.locator(".file-sources").evaluate(node => node.scrollWidth <= node.clientWidth + 1));
         await versionTwo.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: path.join(data, `arxiv-selected-${width}.png`) });
+        await page.screenshot({ path: path.join(runDirectory, `arxiv-selected-${width}.png`) });
       }
       if (arxivCopiesOnly) {
         await review.press("Enter");
@@ -367,7 +372,7 @@ try {
           await chooseVersion.scrollIntoViewIfNeeded();
           const overflow = await page.locator("#main").evaluate(node => node.scrollWidth > node.clientWidth + 1);
           assert.equal(overflow, false);
-          await page.screenshot({ path: path.join(data, `arxiv-followed-${width}.png`) });
+          await page.screenshot({ path: path.join(runDirectory, `arxiv-followed-${width}.png`) });
         }
         await chooseVersion.click();
         await page.locator("#file-source-url").waitFor();
@@ -471,11 +476,11 @@ try {
   throw error;
 } finally {
   try { await page?.evaluate(async () => { const { getCurrentWindow } = await import("/node_modules/@tauri-apps/api/window.js"); await getCurrentWindow().close(); }); } catch {}
-  if (child.exitCode === null) {
+  if (child?.pid && child.exitCode === null && child.signalCode === null) {
     const exited = new Promise(resolve => child.once("exit", resolve));
     await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 4000))]);
-    if (child.exitCode === null) { child.kill(); await exited; }
+    if (child.exitCode === null && child.signalCode === null) { child.kill(); await exited; }
   }
   await browser?.close().catch(() => {});
-  await removeWebviewProfile(data);
+  await removeNativeWorkspace(data);
 }
