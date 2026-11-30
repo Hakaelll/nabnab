@@ -73,7 +73,7 @@ async function prepareFixtures() {
   for (const { file, codec } of audioSamples) encode("-f", "lavfi", "-i", "aevalsrc=(0.1+0.5*pow(0.5+0.5*cos(2*PI*3.5*t)\\,6))*sin(2*PI*550*t):d=10", "-c:a", codec,
     ...(windowsMedia && file === audioSamples[1].file ? ["-metadata", `artist=${fixtureArtist}`] : []), file);
   await writeFile(broken, "Archivo de prueba sin contenedor de vídeo.");
-  await writeFile(captions, "WEBVTT\n\n00:00:04.000 --> 00:00:09.000\nTexto local &lt;b&gt;seguro&lt;/b&gt;\n");
+  await writeFile(captions, "WEBVTT\n\n00:00:04.000 --> 00:00:09.000\nTexto local &lt;b&gt;seguro&lt;/b&gt;\n\n00:00:05.000 --> 00:00:06.000\nSegunda línea simultánea\n");
   await writeFile(subtitles, "1\n00:00:04,000 --> 00:00:09,000\nSecond local track\n");
   await writeFile(styledAss, [
     "[Script Info]", "ScriptType: v4.00+", "PlayResX: 360", "PlayResY: 640", "ScaledBorderAndShadow: yes", "",
@@ -1495,13 +1495,19 @@ async function verifyPlayback(initial) {
   await page.locator("#mini-expand").click();
   await wait(async () => !await mainMinimized() && await page.evaluate(() => innerWidth >= 900));
   assert.equal(await original.evaluate(element => element === document.getElementById("audio-engine")), true);
+  await original.evaluate(video => video.pause());
   await seekVideo(5.5);
   await clickStage("captions");
   await page.locator("#stage-caption-track").selectOption({ label: "es · Local" });
-  assert.match(await stage().locator(".stage-captions").textContent(), /Texto local/);
-  assert.equal(await stage().locator(".stage-captions b").count(), 0);
+  const captionText = stage().locator(".stage-captions");
+  assert.match(await captionText.textContent(), /Texto local.*\nSegunda línea simultánea/);
+  assert.equal(await captionText.locator("b").count(), 0);
+  await seekVideo(6.5);
+  assert.match(await captionText.textContent(), /Texto local/);
+  assert.doesNotMatch(await captionText.textContent(), /Segunda línea simultánea/);
   await page.locator("#stage-caption-track").selectOption({ label: "en · Local" });
   assert.match(await stage().locator(".stage-captions").textContent(), /Second local track/);
+  await clickStage("toggle");
   await verifyStyledCaptions(original);
   await clickStage("captions");
   await page.mouse.move(200, 230);

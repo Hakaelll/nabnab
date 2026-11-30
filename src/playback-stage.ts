@@ -1,5 +1,6 @@
 import "./playback-stage.css";
 import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
+import type { Segment } from "./library-types";
 import { durationLabel } from "./presentation";
 import { createPlaybackPreview } from "./playback-preview";
 import { chapterAt, playbackRates, type PlaybackPreferences } from "./playback-preferences";
@@ -56,16 +57,38 @@ function setButton(control: HTMLButtonElement | null, label: string, symbol: Ico
   control.innerHTML = icon(symbol);
 }
 
-function captionAt(segments: readonly { start: number; end: number; text: string }[], time: number): string {
-  let left = 0;
-  let right = segments.length;
-  while (left < right) {
+function indexCaptions(segments: readonly Segment[]) {
+  const ordered = segments.some((cue, index) => index > 0 && cue.start < segments[index - 1].start)
+    ? [...segments].sort((first, second) => first.start - second.start) : segments;
+  const latestEnd = new Float64Array(ordered.length);
+
+  // Each midpoint stores the latest end in its subtree so searches can skip expired cues.
+  function index(left: number, right: number): number {
+    if (left === right) return -Infinity;
     const middle = Math.floor((left + right) / 2);
-    if (segments[middle].start <= time) left = middle + 1;
-    else right = middle;
+    const end = Math.max(ordered[middle].end, index(left, middle), index(middle + 1, right));
+    latestEnd[middle] = end;
+    return end;
   }
-  const cue = segments[left - 1];
-  return cue && time < cue.end ? cue.text : "";
+  index(0, ordered.length);
+
+  function at(time: number): string {
+    const active: string[] = [];
+    function collect(left: number, right: number) {
+      if (left === right) return;
+      const middle = Math.floor((left + right) / 2);
+      if (latestEnd[middle] <= time) return;
+      const cue = ordered[middle];
+      collect(left, middle);
+      if (cue.start > time) return;
+      if (cue.end > time) active.push(cue.text);
+      collect(middle + 1, right);
+    }
+    collect(0, ordered.length);
+    return active.join("\n");
+  }
+
+  return { segments, at };
 }
 
 export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, hooks: Hooks) {
@@ -77,6 +100,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
   let item: LibraryItem | undefined;
   let panel: Panel = null;
   let caption = "";
+  let captionIndex: ReturnType<typeof indexCaptions> | undefined;
   let lastCaption = "";
   let offset = 0;
   let remaining = false;
@@ -323,9 +347,10 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     styled.update(styledSelected, offset, captionSize);
     if (styledSelected) { captions.hidden = true; return; }
     const time = media.currentTime - offset;
-    const local = localCaptions().find(track => track.id === caption);
+    const segments = localCaptions().find(track => track.id === caption)?.segments;
     const native = nativeCaptions()[Number(caption.replace("native-", ""))];
-    let text = local ? captionAt(local.segments, time) : "";
+    if (segments !== captionIndex?.segments) captionIndex = segments ? indexCaptions(segments) : undefined;
+    let text = captionIndex?.at(time) ?? "";
     if (caption.startsWith("native-") && native) {
       const cues = offset ? native.cues : native.activeCues;
       text = Array.from(cues ?? []).filter(cue => time >= cue.startTime && time < cue.endTime)
@@ -540,6 +565,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     clearTimeout(feedbackTimer);
     preview.leave();
     closeStyled();
+    captionIndex = undefined;
     feedback.hidden = true;
     panel = null; keyboard = false; dragging = false;
     host.hidden = true;

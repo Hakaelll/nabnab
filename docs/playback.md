@@ -35,7 +35,7 @@ Con el foco en el reproductor, **K** alterna entre reproducir y pausar, **←** 
 
 En **Opciones de reproducción → Pista de audio** aparecen el nombre y el idioma declarados por el archivo. Se usa el selector del motor cuando está disponible. En MP4 y M4V locales no fragmentados, nabnab también puede seleccionar audio cuando WebView2 no ofrece ese selector. La reproducción usa el mismo elemento y los datos del original. Al cambiar de pista hay una breve recarga y se recuperan la posición, la velocidad, el volumen y el estado de pausa. Los códecs disponibles dependen de WebView2. [Estructura de las pistas de un archivo MP4](https://developer.apple.com/documentation/quicktime-file-format/track_atom)
 
-Los subtítulos SRT y VTT locales se renderizan como texto, con ajuste de tamaño, contraste y desfase.
+Los subtítulos SRT y VTT locales se renderizan como texto, con ajuste de tamaño, contraste y desfase. Cuando coinciden varias líneas, aparecen juntas en orden de inicio y cada una desaparece al llegar a su propio final.
 
 En Windows, **Subtítulos → Cargar ASS o SSA con estilos** abre un archivo local en UTF-8 de hasta 2 MiB. Al abrir el panel en un MKV, el grupo **Integradas · con estilos** muestra las pistas ASS/SSA con el título e idioma que declare el archivo. Al elegir una, FFmpeg copia el subtítulo a memoria con el mismo límite de 2 MiB. Las otras pistas integradas dependen de lo que exponga WebView2. [Selección de pistas en FFmpeg](https://github.com/FFmpeg/FFmpeg/blob/master/doc/ffmpeg.texi)
 
