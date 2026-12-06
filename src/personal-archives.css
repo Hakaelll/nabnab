@@ -89,10 +89,11 @@
 .archive-locked .archive-mark svg { width: 18px; height: 18px; }
 .archive-locked h3 { font-size: 15px; }
 .archive-locked button { grid-column: 2; }
-.archive-tabs {
-  display: flex; flex-wrap: wrap; gap: 4px; min-width: 0;
+.archive-category-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0;
   padding-bottom: 8px; border-bottom: 1px solid var(--border);
 }
+.archive-tabs { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .archive-tabs button {
   display: inline-flex; gap: 6px; align-items: center; min-height: 36px; padding: 5px 9px;
   border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted);

@@ -194,20 +194,26 @@ export function createPersonalArchives(hooks: Hooks) {
 
   function leave() {
     visible = false;
-    discardMediaPreview();
-    postAttachments = null;
     if (category && privateCategory(category)) resetRecords(category);
+    else {
+      discardMediaPreview();
+      postAttachments = null;
+    }
   }
 
   async function read(filters = appliedSearch, position = offset) {
     if (!archiveId || !category || (privateCategory(category) && !privateOpen)) return false;
+    const readingPrivate = privateCategory(category);
     const page = await hooks.command<RecordPage>("personal_archive_records", {
       id: archiveId, category, consent: privateOpen, query: filters.query, offset: position,
       dates: filters.from || filters.to ? { from: filters.from || null, to: filters.to || null } : null,
       listening: category === "listening" && listeningView !== "events"
         ? { by: listeningView, key: listeningSelection?.group.key ?? null } : null,
+    }).catch(cause => {
+      if (readingPrivate && !privateOpen) return null;
+      throw cause;
     });
-    if (!visible || !category || (privateCategory(category) && !privateOpen)) return false;
+    if (!page || !visible || (readingPrivate && !privateOpen)) return false;
     result = page;
     return true;
   }
@@ -619,7 +625,7 @@ export function createPersonalArchives(hooks: Hooks) {
     if (!category) return "";
     if (privateCategory(category) && !privateOpen) return `<div class="archive-empty archive-locked">
       <span class="archive-mark">${icon("lock")}</span>
-      <div><h3>${t("Categoría privada", "Private category")}</h3>
+      <div><h3 id="archive-private-title" tabindex="-1">${t("Categoría privada", "Private category")}</h3>
         <p>${t("Los registros permanecen ocultos hasta que abras esta categoría.", "Records stay hidden until you open this category.")}</p></div>
       ${action("archive-reveal", t("Mostrar categoría privada", "Show private category"), undefined, "secondary", disabled())}
     </div>`;
@@ -720,10 +726,11 @@ export function createPersonalArchives(hooks: Hooks) {
       ${confirming ? `<div class="archive-confirm"><p>${t("Se borrarán el índice privado y las copias administradas de esta importación. Se conserva el archivo original.", "This removes the private index and managed copies for this import. The original export is preserved.")}</p>
         ${action("archive-remove-confirm", t("Retirar", "Remove"), undefined, "primary", disabled())}
         ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</div>` : ""}
-      ${archive.pendingRemoval ? "" : `${archiveCoverage(archive)}<nav class="archive-tabs" aria-label="${t("Categorías del archivo", "Archive categories")}">
+      ${archive.pendingRemoval ? "" : `${archiveCoverage(archive)}<div class="archive-category-controls"><nav class="archive-tabs" aria-label="${t("Categorías del archivo", "Archive categories")}">
         ${categories.map(key => `<button type="button" data-action="archive-category" data-id="${key}" aria-pressed="${category === key}" aria-disabled="${busy}">
           ${icon(categoryIcons[key])}<span>${name(key)}</span><small>${number(archive.categories[key] ?? 0)}</small></button>`).join("")}
-      </nav>${mediaPreview ? mediaView(mediaPreview) : postAttachments ? attachmentView(postAttachments.post, postAttachments.page) :
+      </nav>${privateOpen ? action("archive-hide-private", t("Ocultar datos privados", "Hide private data"), "lock", "secondary") : ""}</div>
+      ${mediaPreview ? mediaView(mediaPreview) : postAttachments ? attachmentView(postAttachments.post, postAttachments.page) :
         thread ? threadView(thread.anchor, thread.page) : recordList()}`}
     </section>`;
   }
@@ -781,7 +788,9 @@ export function createPersonalArchives(hooks: Hooks) {
     if (!kind.startsWith("archive-")) return false;
     switch (kind) {
       case "archive-new":
-        discardMediaPreview(); postAttachments = null; adding = true; error = ""; hooks.render(); document.getElementById("archive-provider")?.focus(); break;
+        if (category && privateCategory(category)) resetRecords(category);
+        else { discardMediaPreview(); postAttachments = null; }
+        adding = true; error = ""; hooks.render(); document.getElementById("archive-provider")?.focus(); break;
       case "archive-choose": await choose(); break;
       case "archive-review-range": await reviewRange(); break;
       case "archive-close-form":
@@ -802,9 +811,20 @@ export function createPersonalArchives(hooks: Hooks) {
         break;
       }
       case "archive-reveal":
-        await run(async () => { privateOpen = true; await read(); });
+        if (busy || !category || !privateCategory(category)) break;
+        privateOpen = true;
+        await run(async () => { await read(); });
         if (visible) document.getElementById("archive-query")?.focus({ preventScroll: true });
         break;
+      case "archive-hide-private": {
+        if (!category || !privateCategory(category)) break;
+        resetRecords(category);
+        error = "";
+        hooks.render();
+        const reveal = document.querySelector<HTMLElement>('[data-action="archive-reveal"]:enabled');
+        (reveal ?? document.getElementById("archive-private-title"))?.focus({ preventScroll: true });
+        break;
+      }
       case "archive-previous": await run(async () => { offset = Math.max(0, offset - PAGE); await read(); }); break;
       case "archive-next": await run(async () => { offset += PAGE; await read(); }); break;
       case "archive-listening-view": {

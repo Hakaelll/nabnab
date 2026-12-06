@@ -67,7 +67,9 @@ const fixture = `
   }
   if (location.search === "?archive-playlist") {
     fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
-      source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0}];
+      source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0},
+      {id: "private-fixture", provider: "linkedin", account: "Cuenta de prueba", destination: "Archive",
+        source: "linkedin.zip", categories: {messages: 1}, formats: {messages: ["csv"]}, mediaBytes: 0}];
     const candidates = ["studio", "live"].map(id => ({
       id, title: "Song (" + id + ")", artist: "Fixture Artist", album: null, duration: 180, versionMatches: false,
     }));
@@ -367,6 +369,13 @@ const fixture = `
     if (cmd === "voice_cache_status") return {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
     if (cmd === "personal_archive_list") return fixture.archives ?? [];
+    if (cmd === "personal_archive_records" && args.id === "private-fixture") {
+      if (args.consent !== true || args.category !== "messages") throw "Private records require consent";
+      const records = {rows: [{id: "message", title: "Mensaje privado sintético", source: "messages.csv", time: null, playedMs: null}],
+        total: 1, start: null, end: null, playedMs: null};
+      if (fixture.deferPrivateRecords) return new Promise(resolve => { fixture.finishPrivateRecords = () => resolve(records); });
+      return records;
+    }
     if (cmd === "personal_archive_records" && fixture.archives) return {
       rows: [{id: "evening", title: "Evening songs", source: "Playlist1.json", time: null, playedMs: null, trackCount: 1}],
       total: 1, start: null, end: null, playedMs: null,
@@ -1341,6 +1350,40 @@ try {
   await archivePlaylist.waitFor();
   assert.equal(await archivePlaylist.evaluate(button => button === document.activeElement), true);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "audio_playlist_save")), false);
+
+  await page.locator('[data-action="archive-open"][data-id="private-fixture"]').click();
+  await page.locator('[data-action="archive-category"][data-id="messages"]').click();
+  const revealPrivate = page.getByRole("button", {name: "Mostrar categoría privada", exact: true});
+  const hidePrivate = page.getByRole("button", {name: "Ocultar datos privados", exact: true});
+  const privateMessage = page.getByRole("checkbox", {name: "Mensaje privado sintético", exact: true});
+  const privateExport = page.getByRole("button", {name: "Guardar CSV privado", exact: true});
+  await revealPrivate.waitFor();
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_records" && call.args.id === "private-fixture")), false);
+  await revealPrivate.press("Enter");
+  await page.locator("#archive-query").fill("sintético");
+  await privateMessage.check();
+  await page.getByRole("button", {name: "Exportar CSV", exact: true}).click();
+  await privateExport.waitFor();
+  await hidePrivate.press("Enter");
+  assert.equal(await revealPrivate.evaluate(button => button === document.activeElement), true);
+  assert.equal(await privateMessage.count(), 0);
+  assert.equal(await privateExport.count(), 0);
+  await revealPrivate.click();
+  await privateMessage.waitFor();
+  assert.equal(await page.locator("#archive-query").inputValue(), "");
+  assert.equal(await privateMessage.isChecked(), false);
+  await page.getByRole("button", {name: "Añadir exportación", exact: true}).click();
+  await page.getByRole("button", {name: "Cerrar formulario", exact: true}).click();
+  await revealPrivate.waitFor();
+  assert.equal(await privateMessage.count(), 0);
+
+  await page.evaluate(() => { fixture.deferPrivateRecords = true; });
+  await revealPrivate.click();
+  await page.waitForFunction(() => Boolean(fixture.finishPrivateRecords));
+  await hidePrivate.click();
+  await page.evaluate(() => fixture.finishPrivateRecords());
+  await page.waitForFunction(() => document.querySelector('[data-action="archive-reveal"]:enabled'));
+  assert.equal(await privateMessage.count(), 0);
 
   await page.goto(base + "?dubbing");
   await page.locator('button[data-page="tools"]').click();
