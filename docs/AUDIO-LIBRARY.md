@@ -28,6 +28,8 @@ Abre una edición de LibriVox para ver cuántos capítulos tienes disponibles fr
 
 Al sacar el minirreproductor a una ventana, puedes usar esos controles con nabnab minimizado. El título del capítulo aparece debajo del libro cuando el archivo incluye un índice. Al volver a la barra se mantienen la posición, la velocidad y el temporizador de la sesión.
 
+Con **Fin del capítulo** activo, si buscas otra posición dentro del archivo, el descanso sigue el capítulo de destino. La reproducción se pausa y guarda la posición en el límite del capítulo.
+
 ![Audiolibro en el minirreproductor flotante con el descanso al final del capítulo seleccionado](playback/mini-audiobook.png)
 
 Al reproducir un libro desde la Estantería, la cola se forma con los capítulos consecutivos disponibles alrededor del que elijas. Si tienes los capítulos 1, 2 y 4, la escucha iniciada en el 1 se detiene después del 2. El aviso identifica el capítulo que falta. **Ver edición en LibriVox** abre su ficha para revisar los capítulos. También puedes elegir el capítulo 4 directamente en la Estantería.

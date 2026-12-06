@@ -130,6 +130,14 @@ const fixture = `
         queue: {tracks: ["volume-track"], order: [0], cursor: 0}}));
     }
   }
+  if (location.search === "?chapter-timer") {
+    state.library.push({id: "timer-book", path: "C:/Downloads/timer-book.m4b", name: "Timer fixture.m4b",
+      kind: "audio", size: 320044, duration: 20, collections: [], details: {chapters: [
+        {title: "One", start: 0, end: 4}, {title: "Two", start: 4, end: 8}, {title: "Three", start: 8, end: 20},
+      ]}});
+    localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {rate: 2},
+      queue: {tracks: ["timer-book"], order: [0], cursor: 0}}));
+  }
   if (location.search === "?remove-playing") {
     const ids = ["playing", "queued", "following"];
     state.library.push(...ids.map(id => ({id, path: "C:/Downloads/" + id + ".wav", name: id + ".wav",
@@ -401,7 +409,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following|stems-library|stems-sample|translation-video)$/, async route => {
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|timer-book|playing|queued|following|stems-library|stems-sample|translation-video)$/, async route => {
     const url = route.request().url();
     const wave = Buffer.alloc(url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
@@ -416,7 +424,7 @@ try {
     wave.writeUInt16LE(16, 34);
     wave.write("data", 36);
     wave.writeUInt32LE(wave.length - 44, 40);
-    if (url.endsWith("volume-track")) {
+    if (url.endsWith("volume-track") || url.endsWith("timer-book")) {
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
       const headers = {"Access-Control-Allow-Origin": "*", "Accept-Ranges": "bytes"};
       if (range) {
@@ -429,7 +437,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1067,6 +1075,27 @@ try {
   await resumeBook.waitFor();
   assert.equal(await resumeBook.evaluate(node => node === document.activeElement), true);
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2"]);
+
+  await page.goto(base + "?chapter-timer");
+  await page.waitForFunction(() => document.querySelector("#audio-seek")?.max === "20");
+  await page.locator("#audio-sleep").selectOption("chapter");
+  await page.locator("#audio-seek").press("ArrowRight");
+  await page.waitForFunction(() => {
+    const media = document.querySelector("#audio-engine");
+    return media.currentTime === 5 && !media.seeking;
+  });
+  await page.evaluate(() => { window.timerMedia = document.querySelector("#audio-engine"); });
+  await page.locator("#audio-mini").click();
+  assert.equal(await page.locator("#mini-sleep").inputValue(), "chapter");
+  await page.locator("#mini-toggle").click();
+  await page.waitForFunction(() => {
+    const media = document.querySelector("#audio-engine");
+    return media.currentTime >= 8 && media.paused;
+  });
+  assert.equal(await page.locator("#mini-sleep").inputValue(), "off");
+  assert.equal(await page.evaluate(() => document.querySelector("#audio-engine") === window.timerMedia), true);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.currentTime), 8);
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "library_playback" && call.args.id === "timer-book" && call.args.position === 8));
 
   await page.goto(base + "?volume");
   const volumeSlider = page.locator("#audio-volume");

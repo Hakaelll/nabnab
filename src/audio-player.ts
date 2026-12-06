@@ -359,7 +359,9 @@ export function createAudioPlayer(hooks: Hooks) {
       pendingSeek = Math.max(0, time);
       return;
     }
-    media.currentTime = Math.max(0, Math.min(time, media.duration));
+    const position = Math.max(0, Math.min(time, media.duration));
+    if (sleep === "chapter") stopAt = chapterBoundary(position);
+    media.currentTime = position;
     updateTime();
   }
 
@@ -424,18 +426,18 @@ export function createAudioPlayer(hooks: Hooks) {
     sleepUntil = 0;
   }
 
-  function sleepNow() {
+  function sleepNow(boundary?: number) {
     clearTimer();
     sleep = "off";
     stoppedBySleep = true;
     media?.pause();
+    if (boundary !== undefined && media && media.currentTime > boundary) seek(boundary);
     render();
   }
 
-  function chapterBoundary() {
+  function chapterBoundary(position: number) {
     const item = current();
     if (!item || !media) return 0;
-    const position = media.currentTime;
     return chapterAt(detailsFor(item).chapters, position)?.end
       ?? (Number.isFinite(media.duration) ? media.duration : 0);
   }
@@ -451,7 +453,7 @@ export function createAudioPlayer(hooks: Hooks) {
     if (sleep === value) return;
     clearTimer();
     sleep = value;
-    if (value === "chapter") stopAt = chapterBoundary();
+    if (value === "chapter") stopAt = chapterBoundary(pendingSeek ?? media?.currentTime ?? 0);
     else if (value !== "off") {
       sleepUntil = Date.now() + Number(value) * 60_000;
       timer = setTimeout(sleepNow, sleepUntil - Date.now());
@@ -951,9 +953,10 @@ export function createAudioPlayer(hooks: Hooks) {
     }).observe(playerHost);
     element.addEventListener("timeupdate", () => {
       if (!matchesSource()) return;
+      if (sleep === "chapter" && stopAt > 0 && element.currentTime >= stopAt) sleepNow(stopAt);
+      else if (sleepUntil && Date.now() >= sleepUntil) sleepNow();
       updateTime();
       hooks.timeChanged(currentId(), element.currentTime);
-      if (sleep === "chapter" && stopAt > 0 && element.currentTime >= stopAt || sleepUntil && Date.now() >= sleepUntil) sleepNow();
       if (!element.paused && Date.now() - lastSaved > 15_000) persist();
     });
     element.addEventListener("loadedmetadata", () => {
@@ -964,7 +967,7 @@ export function createAudioPlayer(hooks: Hooks) {
         seek(position);
       }
       if (resumeChoice && !resumePosition(resumeChoice, element.duration)) resumeChoice = 0;
-      if (sleep === "chapter" && !stopAt) stopAt = chapterBoundary();
+      if (sleep === "chapter" && !stopAt) stopAt = chapterBoundary(element.currentTime);
       const item = current();
       if (item?.kind === "video" && expanded) stage?.render(item, preferences, resumeChoice, issue);
       if (element.paused && mediaState === "loading") mediaState = "paused";
