@@ -1,10 +1,8 @@
-# nabnab
+<h1><img src="docs/brand/github-banner.webp" alt="nabnab"></h1>
 
 nabnab is a Windows desktop app for downloading media and documents, organizing files where they already live, and playing or editing them locally. Downloads and local processing share a queue. Finished files appear in your library.
 
-[Download the Windows x64 installer](https://github.com/Hakaelll/nabnab/releases/latest) · [Run from source](#run-from-source) · [Browse supported platforms](docs/PLATFORMS.md)
-
-![The nabnab Home screen](docs/home-motion-after.png)
+[Download the Windows x64 installer](https://github.com/Hakaelll/nabnab/releases/latest) · [Run from source](#run-from-source) · [Browse supported platforms](docs/PLATFORMS.md) · [See the Home screen](docs/brand/home.webp)
 
 ## Get started
 

@@ -185,7 +185,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       const z = p.y * sx + rz * cx;
       const perspective = 4.2 / (4.2 + z);
       const facing = p.face === 0 ? 0.5 + Math.abs(sy) * 0.4 : Math.max(0.1, -p.face * cy);
-      const light = (p.edge ? 0.55 : 0.3) + facing * 0.34;
+      const light = (p.edge ? 0.64 : 0.39) + facing * 0.34;
       const opacity = Math.min(0.94, light * (0.8 - z * 0.16));
       const x = 180 + (rx * 0.985 - ry * 0.17) * 163 * perspective;
       const y = 180 + (ry * 0.985 + rx * 0.17) * 163 * perspective;
@@ -197,7 +197,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
         const px = left + dx, py = top + dy;
         if (px < 0 || py < 0 || px >= symbolSize || py >= symbolSize) continue;
         const index = py * symbolSize + px;
-        const alpha = Math.min(255, Math.round(opacity * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * 460));
+        const alpha = Math.min(255, Math.round(opacity * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * 530));
         if (alpha > (markPixels[index] >>> 24)) markPixels[index] = (alpha << 24) | color;
       }
     }
