@@ -260,6 +260,7 @@ label.file-source-row { cursor: pointer; }
   grid-column: 1 / -1;
   margin: 0;
 }
+.personal-selection-error { grid-column: 1 / -1; }
 .personal-transfer-locations {
   display: grid;
   grid-column: 1 / -1;

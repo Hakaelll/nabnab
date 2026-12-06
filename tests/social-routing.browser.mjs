@@ -240,18 +240,22 @@ const fixture = `
     }
     if (cmd === "personal_servers_status") return fixture.server ?? {servers: [], references: []};
     if (cmd === "personal_server_browse") {
-      if (fixture.serverMode === "tree") {
+      if (fixture.serverMode === "tree" || fixture.serverMode === "tree-updated") {
         const folder = name => ({path: [...args.path, name], directory: true, stamp: {size: null, modified: null, etag: null}});
         if (!args.path.length) return [folder("Research & audio")];
         if (args.path.length === 1) return [folder("Capítulos-" + "extensos".repeat(24))];
-        return [{path: [...args.path, "Ensayo.pdf"], directory: false, stamp: {size: 4096, modified: null, etag: '"one"'}}];
+        const file = (name, etag) => ({path: [...args.path, name], directory: false, stamp: {size: 4096, modified: null, etag}});
+        return [file("Ensayo.pdf", fixture.serverMode === "tree-updated" ? '"two"' : '"one"'), file("Muestra.wav", '"original"')];
       }
       if (fixture.serverMode === "offline") throw "Folder unavailable in fixture";
       if (fixture.serverMode === "missing") return [];
       const {path, stamp} = fixture.server.references[0].selection;
       return [{path, directory: false, stamp: {...stamp, etag: fixture.serverMode === "changed" ? '"second"' : stamp.etag}}];
     }
-    if (cmd === "personal_server_copy") return [];
+    if (cmd === "personal_server_copy") {
+      if (fixture.staleServerSelection) throw "The server listing changed. Refresh the folder and review your selection.";
+      return [];
+    }
     if (cmd === "translation_drafts") return fixture.translation ? [fixture.translation.id] : [];
     if (cmd === "sticker_preview") return new Promise(resolve => fixture.stickerPreviews.push({resolve, args}));
     if (cmd === "queue_sticker") return [];
@@ -1014,6 +1018,24 @@ try {
   await locations.getByText(/^WebDAV fixture \/ Research & audio \/ Capítulos-/).waitFor();
   await locations.getByText("C:/Downloads", {exact: true}).waitFor();
   assert.ok(await locations.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await page.getByRole("checkbox", {name: /Muestra\.wav/}).check();
+  await page.evaluate(() => { fixture.staleServerSelection = true; fixture.serverMode = "offline"; });
+  await page.getByRole("button", {name: "Copiar a mi biblioteca"}).press("Enter");
+  const reviewSelection = page.getByRole("button", {name: "Revisar selección", exact: true});
+  await reviewSelection.waitFor();
+  await page.getByText("Vuelve a consultar la carpeta para comprobar qué archivos siguen disponibles.", {exact: true}).waitFor();
+  assert.equal(await reviewSelection.evaluate(button => button === document.activeElement), true);
+  await reviewSelection.press("Enter");
+  await page.getByText("2 archivos pendientes de verificar.", {exact: true}).waitFor();
+  await page.evaluate(() => { fixture.serverMode = "tree-updated"; });
+  await page.getByRole("button", {name: "Volver a intentar", exact: true}).press("Enter");
+  const changes = page.getByRole("region", {name: "La selección cambió"});
+  await changes.getByText("Versión distinta").waitFor();
+  assert.equal(await changes.getByText("Ensayo.pdf", {exact: true}).count(), 1);
+  assert.equal(await changes.locator("h3").evaluate(heading => heading === document.activeElement), true);
+  assert.equal(await page.getByRole("checkbox", {name: /Ensayo\.pdf/}).isChecked(), false);
+  assert.equal(await page.getByRole("checkbox", {name: /Muestra\.wav/}).isChecked(), true);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy").length), 2);
   await remotePath.getByRole("button", {name: "Research & audio", exact: true}).press("Enter");
   await subfolder.waitFor();
   assert.equal(await subfolder.evaluate(node => node === document.activeElement), true);
@@ -1021,8 +1043,9 @@ try {
   await parentFolder.waitFor();
   assert.equal(await parentFolder.evaluate(node => node === document.activeElement), true);
   assert.equal(await page.getByRole("button", {name: "Copiar a mi biblioteca"}).count(), 0);
-  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_browse").slice(-5).map(call => call.args.path)),
-    [[], ["Research & audio"], ["Research & audio", "Capítulos-" + "extensos".repeat(24)], ["Research & audio"], []]);
+  const nestedFolder = ["Research & audio", "Capítulos-" + "extensos".repeat(24)];
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_browse").slice(-7).map(call => call.args.path)),
+    [[], ["Research & audio"], nestedFolder, nestedFolder, nestedFolder, ["Research & audio"], []]);
 
   await page.goto(base + "?audiobook");
   await page.locator('button[data-page="library"]').click();

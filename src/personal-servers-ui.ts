@@ -4,6 +4,11 @@ import { action, icon } from "./views-common";
 
 type Kind = "webdav" | "sftp" | "nas";
 const kinds: Kind[] = ["webdav", "sftp", "nas"];
+const staleListingErrors = new Set([
+  "Browse the server again before selecting files.",
+  "Select files from the current folder listing.",
+  "The server listing changed. Refresh the folder and review your selection.",
+]);
 interface Stamp { size: number | null; modified: string | null; etag: string | null }
 export interface PersonalSelection { serverId: string; path: string[]; stamp: Stamp }
 interface Entry { path: string[]; directory: boolean; stamp: Stamp; mime: string | null }
@@ -14,7 +19,7 @@ interface Review { kind: "reference" | "copy"; id: string; selection: PersonalSe
 type ReferenceIssue = "folderUnavailable" | "missing" | "changed";
 interface ServerStatus { servers: Server[]; references: Reference[] }
 interface Challenge { challenge: number; fingerprint: string }
-type Operation = "read" | "probe" | "save" | "copy";
+type Operation = "read" | "probe" | "save" | "index" | "copy";
 
 interface Hooks {
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
@@ -61,6 +66,8 @@ export function createPersonalServers(hooks: Hooks) {
   const activeServer = () => status?.servers.find(server => server.id === serverId);
   const activeReference = () => status?.references.find(reference => reference.id === referenceId);
   const folderError = () => !cancelled && error?.operation === "read" ? error.message : null;
+  const selectionError = () => entries && selected.size && reviewing?.kind !== "copy"
+    && (error?.operation === "index" || error?.operation === "copy") ? error : null;
   const disabled = () => busy ? "disabled" : "";
   const label = (value: string[]) => value.join("/");
   const sameStamp = (left: Stamp, right: Stamp) => left.size === right.size && left.modified === right.modified && left.etag === right.etag;
@@ -228,9 +235,19 @@ export function createPersonalServers(hooks: Hooks) {
     const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0);
     const reviewed = selected.size === 1 && selected.has(reviewedIndex());
     const updating = reviewing?.kind === "reference" && reviewed;
+    const failure = selectionError();
+    const message = failure && (staleListingErrors.has(failure.message)
+      ? t("Vuelve a consultar la carpeta para comprobar qué archivos siguen disponibles.", "Refresh the folder to check which files are still available.")
+      : failure.message);
     return `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${selected.size} ${selected.size === 1 ? t("archivo seleccionado", "file selected") : t("archivos seleccionados", "files selected")}</strong>
       <span>${bytesLabel(total)}${sizes.includes(null) ? ` + ${t("tamaño desconocido", "unknown size")}` : ""}</span></div>
       ${transferLocations(server.name, path)}<div class="button-group">${action("personal-index", updating ? t("Actualizar referencia", "Update reference") : t("Indexar referencia", "Index reference"), "link", "secondary", disabled())}${action("personal-copy", t("Copiar a mi biblioteca", "Copy to my library"), "downloads", "primary", disabled())}</div>
+      ${failure ? `<section class="personal-folder-error personal-selection-error" aria-labelledby="personal-selection-error-title">
+        <div role="alert"><h3 id="personal-selection-error-title">${failure.operation === "index"
+          ? t("Error al guardar referencias", "Could not save references") : t("Error al copiar la selección", "Could not copy the selection")}</h3>
+          <p>${h(message || "")}</p></div>
+        ${action("personal-reload", t("Revisar selección", "Review selection"), "retry", "secondary", 'id="personal-review-selection"')}
+      </section>` : ""}
       <p class="field-note">${updating
         ? t("Copiar guarda el archivo actual. Actualizar guarda sus metadatos en la referencia.", "Copy saves the current file. Update saves its metadata to the reference.")
         : t("Las referencias ocupan solo espacio de índice y requieren conexión al servidor.", "References only occupy index space and require a server connection.")}</p></div>`;
@@ -280,9 +297,9 @@ export function createPersonalServers(hooks: Hooks) {
       ? t("Vuelve a marcar los archivos modificados para elegir su versión actual.", "Select changed files again to choose their current version.")
       : t("Los archivos que faltan se retiraron de la selección.", "Missing files were removed from the selection.");
     return `<section class="personal-reference-review personal-selection-review" aria-labelledby="personal-selection-review-title">
-      <h3 id="personal-selection-review-title">${t("La selección cambió", "The selection changed")}</h3>
+      <h3 id="personal-selection-review-title" tabindex="-1">${t("La selección cambió", "The selection changed")}</h3>
       <p role="status">${message}</p>
-      <ul ${selectionChanges.length > 5 ? 'tabindex="0"' : ""}>${selectionChanges.map(item => `<li><span>${h(item.path)}</span>
+      <ul ${selectionChanges.length > 5 ? 'tabindex="0"' : ""}>${selectionChanges.map(item => `<li><span title="${h(item.path)}">${h(item.path.split("/").at(-1) ?? "")}</span>
         <small>${item.state === "changed" ? t("Versión distinta", "Different version") : t("Ya no aparece", "No longer listed")}</small></li>`).join("")}</ul>
     </section>`;
   }
@@ -354,7 +371,7 @@ export function createPersonalServers(hooks: Hooks) {
     return `<section class="personal-servers">${reviewing ? "" : `<div class="page-heading"><div><h2>${t("Servidores personales", "Personal servers")}</h2>
       <p>${t("Explora una raíz autorizada. Guarda referencias remotas o copia archivos a Biblioteca.", "Browse an authorized root. Save remote references or copy files to Library.")}</p></div>
       ${action("personal-references", t("Referencias guardadas", "Saved references"), "link", "quiet", disabled())}</div>
-      ${setup()}${serverList(false)}`}${feedback(Boolean(failure))}
+      ${setup()}${serverList(false)}`}${feedback(Boolean(failure || server && selectionError()))}
       ${server ? `<div class="file-source-results"><div class="file-source-result-heading"><div><span class="file-source-eyebrow">${t("Origen remoto", "Remote source")}</span><h2>${h(server.name)}</h2><p class="path">${h(server.location)}</p></div>
         <div class="button-group">${failure || copyQueued && reviewing?.kind === "copy" ? "" : action("personal-reload", t("Actualizar", "Refresh"), "retry", "quiet", `id="personal-reload" ${disabled()}`)}</div></div>
         ${reviewing?.kind === "copy" ? path.length ? `<p class="field-note">${t("Carpeta", "Folder")} · ${h(label(path))}</p>` : "" : folderTrail()}
@@ -543,7 +560,9 @@ export function createPersonalServers(hooks: Hooks) {
       }
       case "personal-reload": if (serverId) {
         await browse(serverId, path, reviewing, true);
-        document.getElementById("personal-reload")?.focus({ preventScroll: true });
+        const summary = document.getElementById("personal-selection-review-title");
+        if (summary) summary.focus();
+        else document.getElementById("personal-reload")?.focus({ preventScroll: true });
       } break;
       case "personal-folder": {
         const entry = entries?.[Number(element.dataset.index)];
@@ -577,7 +596,7 @@ export function createPersonalServers(hooks: Hooks) {
         if (!reference || !status?.servers.some(server => server.id === reference.selection.serverId)) break;
         await openReview({ kind: "reference", id: reference.id, selection: reference.selection });
       } break;
-      case "personal-index": if (selections.length) await run("save", async () => {
+      case "personal-index": if (selections.length) await run("index", async () => {
         status = await hooks.command<ServerStatus>("personal_server_index", { selections });
         if (reviewing?.kind === "reference") {
           const reference = status.references.find(ref => ref.id === reviewing?.id);
@@ -610,6 +629,9 @@ export function createPersonalServers(hooks: Hooks) {
         if (recovering && copyQueued) document.getElementById("personal-review-status")?.focus();
       } break;
       default: return false;
+    }
+    if ((name === "personal-index" || name === "personal-copy") && selectionError()) {
+      document.getElementById("personal-review-selection")?.focus();
     }
     return true;
   }

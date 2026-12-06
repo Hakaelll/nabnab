@@ -20,6 +20,10 @@ En **Referencias**, busca por nombre de archivo, carpeta o servidor. **Copia loc
 
 Si pulsas **Actualizar** en la carpeta, se conservan las marcas cuyos metadatos visibles coinciden con el listado anterior, aunque cambie el orden. Los archivos modificados o ausentes quedan fuera de la selección. Vuelve a marcar un archivo modificado para elegir la versión actual. Si falla la consulta, **Carpeta no disponible** aparece junto a la ruta y muestra cuántas marcas quedan pendientes de verificar. Pulsa **Volver a intentar** para consultar esa carpeta de nuevo. Al copiar o indexar, nabnab comprueba que los metadatos seleccionados corresponden al último listado.
 
+Si falla la copia o el guardado desde esa selección, **Revisar selección** vuelve a consultar la carpeta. Conserva los archivos que siguen coincidiendo y deja los demás en **La selección cambió**. Después puedes confirmar otra vez la copia o el guardado.
+
+![Acción Revisar selección junto al error de una copia de prueba](personal-server-selection-retry.webp)
+
 ![Carpeta inaccesible con tres marcas pendientes de comprobar y el foco en Volver a intentar](personal-server-offline.png)
 
 ![Selección de servidor después de actualizar una carpeta con un archivo modificado y otro ausente](personal-server-refresh.png)
