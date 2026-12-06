@@ -1,6 +1,6 @@
 import "./playback-stage.css";
 import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
-import type { Segment } from "./library-types";
+import type { LocalTrack, Segment } from "./library-types";
 import { durationLabel } from "./presentation";
 import { createPlaybackPreview } from "./playback-preview";
 import { chapterAt, playbackRates, type PlaybackPreferences } from "./playback-preferences";
@@ -31,6 +31,7 @@ interface Hooks {
   captionSize(value: PlaybackPreferences["captionSize"]): void;
   fullscreen(): void;
   importCaption(language: string): Promise<void>;
+  translatedSubtitles(id: string): LibraryItem[];
   convert(id: string): void;
   external(id: string): void;
   move(direction: 1 | -1): void;
@@ -45,6 +46,7 @@ interface Hooks {
 }
 
 const hideDelay = 2750;
+const translationPrefix = "translation-";
 
 function button(action: string, label: string, symbol?: Icon, attributes = ""): string {
   return `<button type="button" class="stage-button" data-stage-action="${action}" aria-label="${h(label)}" title="${h(label)}" ${attributes}>${symbol ? icon(symbol) : h(label)}</button>`;
@@ -101,6 +103,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
   let panel: Panel = null;
   let caption = "";
   let captionIndex: ReturnType<typeof indexCaptions> | undefined;
+  const translatedCaptions = new Map<string, LocalTrack>();
   let lastCaption = "";
   let offset = 0;
   let remaining = false;
@@ -325,6 +328,36 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     reveal();
   }
 
+  function syncTranslatedCaptions() {
+    const select = find<HTMLSelectElement>("#stage-caption-track");
+    if (!select || item?.kind !== "video") return;
+    translatedCaptions.clear();
+    const group = document.createElement("optgroup");
+    group.label = t("Traducciones guardadas", "Saved translations");
+    const outputs = hooks.translatedSubtitles(item.id).sort((a, b) => b.addedAt - a.addedAt);
+    for (const output of outputs) {
+      const track = output.details?.tracks?.[0];
+      const translation = output.details?.translation;
+      if (!track?.segments.length || !translation) continue;
+      const value = translationPrefix + output.id;
+      translatedCaptions.set(value, track);
+      const format = output.name.split(".").at(-1)?.toUpperCase();
+      const variant = translation.bilingual ? t("Bilingüe", "Bilingual") : "";
+      const label = [track.language.toUpperCase(), variant, format, `${t("Revisión", "Revision")} ${translation.revision}`].filter(Boolean).join(" · ");
+      const choice = new Option(label, value);
+      choice.title = output.name;
+      group.append(choice);
+    }
+    select.querySelector("#stage-translated-options")?.remove();
+    if (group.childElementCount) {
+      group.id = "stage-translated-options";
+      select.insertBefore(group, select.querySelector("optgroup"));
+    }
+    if (lastCaption.startsWith(translationPrefix) && !translatedCaptions.has(lastCaption)) lastCaption = "";
+    if (caption.startsWith(translationPrefix) && !translatedCaptions.has(caption)) selectCaption("");
+    else select.value = caption;
+  }
+
   function selectCaption(value: string) {
     caption = value;
     if (value) lastCaption = value;
@@ -334,8 +367,8 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     const origin = find("#stage-caption-origin");
     if (origin) {
       origin.hidden = !value;
-      origin.textContent = value.startsWith("embedded-") || value.startsWith("native-")
-        ? t("Integrada", "Embedded") : t("Local", "Local");
+      origin.textContent = translatedCaptions.has(value) ? t("Traducción automática", "Machine translation")
+        : value.startsWith("embedded-") || value.startsWith("native-") ? t("Integrada", "Embedded") : t("Local", "Local");
     }
     find("[data-stage-action='captions']")?.setAttribute("data-selected", String(Boolean(value)));
     paintCaption();
@@ -347,7 +380,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     styled.update(styledSelected, offset, captionSize);
     if (styledSelected) { captions.hidden = true; return; }
     const time = media.currentTime - offset;
-    const segments = localCaptions().find(track => track.id === caption)?.segments;
+    const segments = (translatedCaptions.get(caption) ?? localCaptions().find(track => track.id === caption))?.segments;
     const native = nativeCaptions()[Number(caption.replace("native-", ""))];
     if (segments !== captionIndex?.segments) captionIndex = segments ? indexCaptions(segments) : undefined;
     let text = captionIndex?.at(time) ?? "";
@@ -525,6 +558,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     captionSize = preferences.captionSize;
     host.dataset.captionSize = preferences.captionSize;
     host.dataset.captionContrast = String(preferences.captionContrast);
+    syncTranslatedCaptions();
     syncEmbedded();
     syncAudioOptions();
     selectCaption(caption);
@@ -540,7 +574,10 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     for (const node of controls.querySelectorAll<HTMLElement>("[data-stage-panel]")) node.hidden = node.dataset.stagePanel !== panel;
     for (const node of controls.querySelectorAll<HTMLElement>("[aria-controls^='stage-panel']")) node.setAttribute("aria-expanded", String(node.dataset.stageAction === panel));
     if (focus) find(`[data-stage-panel="${panel}"] :is(select, button:not(:disabled), input:not(:disabled))`)?.focus({ preventScroll: true });
-    if (next === "captions") void inspectEmbedded();
+    if (next === "captions") {
+      syncTranslatedCaptions();
+      void inspectEmbedded();
+    }
     if (next === "options") void inspectAudio();
     reveal();
   }
@@ -566,6 +603,7 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
     preview.leave();
     closeStyled();
     captionIndex = undefined;
+    translatedCaptions.clear();
     feedback.hidden = true;
     panel = null; keyboard = false; dragging = false;
     host.hidden = true;

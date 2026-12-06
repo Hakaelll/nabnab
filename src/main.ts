@@ -211,6 +211,8 @@ let desktopWheelRevision = 0;
 let desktopPlaybackAvailable: boolean | undefined;
 const audioPlayer=createAudioPlayer({
   item: id => snapshot.library.find(item => item.id === id),
+  translatedSubtitles: id => snapshot.library.filter(item => item.parentId === id && item.kind === "subtitle"
+    && !item.missing && item.details?.translation),
   command, render: renderCurrent, refresh, showError, t,
   fullscreen: enabled => getCurrentWindow().setFullscreen(enabled),
   miniWindow: desktop ? (action,onlyWhenMinimized) => command("playback_mini_window", {action,onlyWhenMinimized}) : undefined,

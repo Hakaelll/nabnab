@@ -18,6 +18,7 @@ export function audioTitle(item: LibraryItem): string {
 
 interface Hooks {
   item(id: string): LibraryItem | undefined;
+  translatedSubtitles(id: string): LibraryItem[];
   command<T>(name: string, args: Record<string, unknown>): Promise<T>;
   render(): void;
   playlists(): AudioPlaylist[];
@@ -895,6 +896,7 @@ export function createAudioPlayer(hooks: Hooks) {
     transport = document.getElementById("audio-transport");
     stage = createPlaybackStage(stageHost, element, {
       t, seek, mute, volume, stepVolume, sound: () => preferences, back: backFromStage, mini: showMini, resume: resumeVideo, command: hooks.command,
+      translatedSubtitles: hooks.translatedSubtitles,
       audioSelection: () => audioSelection, switchAudio,
       musicTitle: audioTitle, queue: () => queueMarkup(true), trackInfo, sceneControls: () => scenes?.render(),
       toggle: () => { if (element.paused) void playMedia(); else element.pause(); },

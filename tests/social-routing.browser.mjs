@@ -194,6 +194,17 @@ const fixture = `
     state.jobs.push({id: "dub-result", title: "WAV fixture", state: "completed", outputs: [wav], createdAt: 1,
       source: {kind: "dubVoice", selection: {draftId: "draft", revision: 1, settings: {voiceId: "es-fixture", rate: 0, volume: 100}}}});
   }
+  if (location.search === "?translation") {
+    const video = {id: "translation-video", kind: "video", name: "Original.mp4", path: "C:/Downloads/Original.mp4",
+      size: 320044, duration: 20, parentId: null, collections: [], tags: [], addedAt: 1};
+    const captions = {id: "bilingual", kind: "subtitle", name: "Original.translated.en-es.vtt",
+      path: "C:/Downloads/Original.translated.en-es.vtt", size: 90, duration: null, parentId: video.id,
+      collections: [], tags: [], addedAt: 2, details: {translation: {draftId: "draft", revision: 2, pair: "en-es", bilingual: true},
+        tracks: [{id: "linked-track", origin: "machineTranslation", language: "es",
+          segments: [{start: 0, end: 15, text: "Original cue\\nPista traducida"}]}]}};
+    state.library.push(video, captions, {...captions, id: "missing-translated", missing: true},
+      {...captions, id: "foreign-translated", parentId: "other-video"});
+  }
   mockIPC(async (cmd, args = {}) => {
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
@@ -377,7 +388,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following|stems-library|stems-sample)$/, async route => {
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|playing|queued|following|stems-library|stems-sample|translation-video)$/, async route => {
     const url = route.request().url();
     const wave = Buffer.alloc(url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
@@ -851,6 +862,16 @@ try {
   assert.deepEqual(editCalls.find(call => call.cmd === "translation_edit").args.edits, [{index: 0, text: "Texto corregido"}]);
   assert.equal(editCalls.find(call => call.cmd === "queue_translation_export").args.options.revision, 2);
   assert.ok(!editCalls.some(call => call.cmd === "translation_remove"));
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('.media-play[data-id="translation-video"]').click();
+  await page.locator('[data-stage-action="captions"]').click();
+  const savedTranslations = page.locator('optgroup[label="Traducciones guardadas"]');
+  assert.deepEqual(await savedTranslations.locator("option").allTextContents(), ["ES · Bilingüe · VTT · Revisión 2"]);
+  const captionsPicker = page.locator("#stage-caption-track");
+  assert.equal(await captionsPicker.inputValue(), "");
+  await captionsPicker.selectOption({label: "ES · Bilingüe · VTT · Revisión 2"});
+  assert.equal(await page.locator("#stage-caption-origin").innerText(), "Traducción automática");
+  assert.equal(await page.locator(".stage-captions").innerText(), "Original cue\nPista traducida");
   await page.goto(base + "?thumbnail");
   await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "startup"));
   await page.locator('button[data-page="library"]').click();

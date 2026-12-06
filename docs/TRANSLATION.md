@@ -8,6 +8,10 @@ Abre **Herramientas → Subtítulos → Traducir subtítulos** o elige **Traduci
 
 Cuando la exportación está lista, **Última exportación** muestra el archivo de la revisión, formato y variante elegidos. Pulsa **Enviar a dispositivo** en esa fila para revisar su nombre y tamaño antes de confirmar con KDE Connect. [Envío a un dispositivo](DEVICE-SHARE.md)
 
+Si tradujiste una pista del vídeo desde Biblioteca, abre ese vídeo y elige **Subtítulos → Traducciones guardadas**. El selector muestra el idioma, el formato y la revisión de cada exportación disponible, e indica cuáles son bilingües. Al elegir una, el reproductor la identifica como **Traducción automática**.
+
+![Una exportación bilingüe seleccionada en el reproductor con un vídeo de prueba](playback/video-saved-translation.webp)
+
 El motor agrupa segmentos cercanos cuando puede recuperar cada traducción en orden. Si un bloque pierde la correspondencia, traduce sus segmentos por separado. Se conservan los tiempos y las etiquetas simples de negrita, cursiva y subrayado cuando las mantiene el motor. La herramienta avisa si un segmento supera 42 caracteres por línea o 20 por segundo. VTT conserva tiempos a milisegundos. Los estilos de posición, regiones y CSS quedan en el archivo original.
 
 **Siguiente aviso** abre la página del próximo segmento y enfoca su traducción. Cada aviso distingue una línea larga de una lectura demasiado rápida y se actualiza al editar. Las correcciones que hagas en páginas distintas se guardan juntas al pulsar **Guardar edición**.
