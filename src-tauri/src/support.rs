@@ -3,7 +3,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{ErrorKind, Write},
+    io::{ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
 };
@@ -15,6 +15,7 @@ const CACHE_FILES: usize = 512;
 const CACHE_BYTES: u64 = 128 * 1024 * 1024;
 const CACHE_MARKER: &str = ".nabnab-cache-v1";
 const CACHE_SIGNATURE: &[u8] = b"nabnab thumbnails v1";
+const PENDING_SUFFIX: &str = ".pending.jpg";
 
 fn slots() -> &'static Semaphore {
     THUMBNAILS.get_or_init(|| Semaphore::new(1))
@@ -28,7 +29,8 @@ fn cache_root(state: &AppState) -> Result<PathBuf, String> {
         .join("thumbnail-cache"))
 }
 fn cache_file(name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(".jpg").filter(|_| name.len() < 180) else {
+    let Some(stem) = name.strip_suffix(PENDING_SUFFIX).or_else(|| name.strip_suffix(".jpg"))
+        .filter(|_| name.len() < 180) else {
         return false;
     };
     let mut fields = stem.strip_suffix("-stored").unwrap_or(stem).rsplit('-');
@@ -148,7 +150,12 @@ pub fn trim_thumbnail_cache(root: &Path) -> Result<(), String> {
 }
 
 fn trim(root: &Path, keep: Option<&Path>, max_files: usize, max_bytes: u64) -> Result<(), String> {
-    let mut entries = files(root)?;
+    let (pending, mut entries): (Vec<_>, Vec<_>) = files(root)?.into_iter().partition(|(path, _)| {
+        path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(PENDING_SUFFIX))
+    });
+    for (path, _) in pending {
+        remove_thumbnail(&path).map_err(|error| format!("Could not remove an unfinished thumbnail: {error}"))?;
+    }
     let mut count = entries.len();
     let mut total = entries.iter().map(|(_, meta)| meta.len()).sum::<u64>();
     if count <= max_files && total <= max_bytes {
@@ -168,6 +175,21 @@ fn trim(root: &Path, keep: Option<&Path>, max_files: usize, max_bytes: u64) -> R
         }
     }
     Err("The thumbnail cache could not be brought within its limits.".into())
+}
+
+fn complete_jpeg(path: &Path, size: u64) -> std::io::Result<bool> {
+    if !(4..=CACHE_BYTES).contains(&size) {
+        return Ok(false);
+    }
+    let mut file = fs::File::open(path)?;
+    let mut marker = [0; 2];
+    file.read_exact(&mut marker)?;
+    if marker != [0xff, 0xd8] {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::End(-2))?;
+    file.read_exact(&mut marker)?;
+    Ok(marker == [0xff, 0xd9])
 }
 
 pub async fn thumbnail(app: &AppHandle, state: &Arc<AppState>, id: &str, stored: bool) -> Result<String, String> {
@@ -208,16 +230,20 @@ pub async fn thumbnail(app: &AppHandle, state: &Arc<AppState>, id: &str, stored:
     let output = thumbnail_path(&root, &item, stored)?;
     let exists = match fs::symlink_metadata(&output) {
         Ok(meta) if meta.is_file() && !library::is_link(&meta) => {
-            if meta.len() == 0 {
+            let complete = complete_jpeg(&output, meta.len()).map_err(|e| e.to_string())?;
+            if !complete {
                 remove_thumbnail(&output).map_err(|e| e.to_string())?;
             }
-            meta.len() != 0
+            complete
         }
         Ok(_) => return Err("The thumbnail path is not a regular cache file.".into()),
         Err(e) if e.kind() == ErrorKind::NotFound => false,
         Err(e) => return Err(e.to_string()),
     };
     if !exists {
+        let published = cache.join(output.file_name().ok_or("Invalid thumbnail path.")?);
+        let pending = published.with_extension(PENDING_SUFFIX.trim_start_matches('.'));
+        remove_thumbnail(&pending).map_err(|e| e.to_string())?;
         let engines = dependencies::engine_root(app)?;
         let (_sender, cancel) = watch::channel(false);
         let mut args = ["-hide_banner", "-v", "error", "-nostdin", "-n", "-protocol_whitelist", "file",
@@ -231,17 +257,20 @@ pub async fn thumbnail(app: &AppHandle, state: &Arc<AppState>, id: &str, stored:
         if stored {
             args.extend(["-map_metadata".into(), "-1".into()]);
         }
-        args.extend(["-q:v".into(), "5".into(), output.to_string_lossy().into_owned()]);
+        args.extend(["-q:v".into(), "5".into(), pending.to_string_lossy().into_owned()]);
         if let Err(e) = engine::tool(&engines, "ffmpeg.exe", args, cancel).await {
-            let _ = fs::remove_file(&output);
+            let _ = remove_thumbnail(&pending);
             return Err(failure::sanitize(&e));
         }
-        let size = fs::metadata(&output).map(|meta| meta.len()).unwrap_or(0);
-        if size == 0 || size > CACHE_BYTES {
-            let _ = remove_thumbnail(&output);
+        let size = fs::metadata(&pending).map(|meta| meta.len()).unwrap_or(0);
+        if !complete_jpeg(&pending, size).unwrap_or(false) {
+            let _ = remove_thumbnail(&pending);
             return Err("The thumbnail could not be generated.".into());
         }
-        let published = cache.join(output.file_name().ok_or("Invalid thumbnail path.")?);
+        if let Err(error) = fs::rename(&pending, &published) {
+            let _ = remove_thumbnail(&pending);
+            return Err(format!("Could not publish the thumbnail: {error}"));
+        }
         if let Err(error) = trim(&cache, Some(&published), CACHE_FILES, CACHE_BYTES) {
             let _ = remove_thumbnail(&published);
             return Err(error);
@@ -269,4 +298,39 @@ pub fn write_diagnostics(path: &Path, bytes: &[u8]) -> Result<(), String> {
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_removes_interrupted_thumbnail_writes() {
+        let root = std::env::temp_dir().join(format!("nabnab-thumbnails-{}", std::process::id()));
+        let cache = root.join("thumbnail-cache");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&cache).unwrap();
+        let marker = cache.join(CACHE_MARKER);
+        let partial = cache.join("a-b-10-25.pending.jpg");
+        let valid = cache.join("a-b-20-35.jpg");
+        let unrelated = cache.join("unrelated.pending.jpg");
+        fs::write(&marker, CACHE_SIGNATURE).unwrap();
+        fs::write(&partial, [0xff, 0xd8, 0x00, 0x00]).unwrap();
+        fs::write(&valid, [0xff, 0xd8, 0x00, 0xff, 0xd9]).unwrap();
+        fs::write(&unrelated, b"unmanaged").unwrap();
+
+        let completeness = (complete_jpeg(&partial, 4), complete_jpeg(&valid, 5));
+        let outcome = trim_thumbnail_cache(&root);
+        let state = (partial.exists(), valid.exists(), unrelated.exists());
+        for path in [marker, partial, valid, unrelated] {
+            remove_thumbnail(&path).unwrap();
+        }
+        fs::remove_dir(&cache).unwrap();
+        fs::remove_dir(&root).unwrap();
+
+        outcome.unwrap();
+        assert_eq!(state, (false, true, true));
+        assert!(!completeness.0.unwrap());
+        assert!(completeness.1.unwrap());
+    }
 }
