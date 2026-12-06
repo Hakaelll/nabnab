@@ -920,9 +920,20 @@ try {
   await page.locator('[data-select-media="clip"]').check();
   await page.locator('[data-action="share-selected"]').click();
   await page.locator("#share-device").selectOption("paired-phone");
+  const share = page.getByRole("dialog", {name: "Enviar a dispositivo"});
+  await page.locator("#share-review").press("Enter");
+  const reviewHeading = share.getByRole("heading", {name: "Revisa antes de enviar"});
+  await reviewHeading.waitFor();
+  assert.equal(await reviewHeading.evaluate(node => node === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "device_share_send")), false);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.getByRole("button", {name: "Editar envío"}).evaluate(node => node === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#share-review").evaluate(node => node === document.activeElement), true);
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "device_share_discard" && call.args.token === "reviewed-1"));
   await page.locator("#share-review").click();
   await page.locator("#share-send").click();
-  const share = page.getByRole("dialog", {name: "Enviar a dispositivo"});
   await page.waitForFunction(() => typeof fixture.failShare === "function");
   await page.evaluate(() => {
     fixture.phoneOffline = true;
@@ -952,7 +963,7 @@ try {
   await share.getByText("Test phone", {exact: true}).waitFor();
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
-    [{cmd: "device_share_send", args: {token: "reviewed-1"}}, {cmd: "device_share_send", args: {token: "reviewed-2"}}]);
+    [{cmd: "device_share_send", args: {token: "reviewed-2"}}, {cmd: "device_share_send", args: {token: "reviewed-3"}}]);
 
   await load();
   await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2}; });

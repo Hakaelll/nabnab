@@ -19,7 +19,8 @@
 .device-share-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .device-share-review { grid-template-columns: minmax(0, 1fr) auto; }
 .device-share-review strong { display: block; margin-top: 3px; overflow-wrap: anywhere; }
-.device-share-review ul, .device-share-review .device-share-footer { grid-column: 1 / -1; }
+.device-share-review > h3, .device-share-review ul, .device-share-review .device-share-footer { grid-column: 1 / -1; }
+.device-share-review > h3 { justify-self: start; margin: 0; border-radius: 4px; font-size: 15px; font-weight: 650; }
 .device-share ul { list-style: none; padding: 0; margin: 5px 0; }
 .device-share-review ul { max-height: 210px; overflow: auto; border-block: 1px solid var(--border); }
 .device-share-review li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
