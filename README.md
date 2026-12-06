@@ -8,7 +8,7 @@ nabnab is a Windows desktop app for downloading media and documents, organizing 
 
 ## Get started
 
-The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps your installation folder and app data. This README describes the current `main` branch. Check the release notes for the features bundled in the installer. [Release notes](docs/releases/0.3.0.md) · [Migration guide](docs/MIGRATION.md)
+The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps your installation folder and app data. This README describes the current `main` branch. Check the release notes for the features bundled in the installer. [Release notes](docs/releases/0.3.1.md) · [Migration guide](docs/MIGRATION.md)
 
 1. Paste a link in **Home** or import a list of links from a `.txt` file. Choose a download profile after nabnab analyzes the link.
 2. Click **Download** or **Add to queue**. Follow the job in **Downloads**. Verified outputs appear in **Library**.
