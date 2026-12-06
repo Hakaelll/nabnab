@@ -6,6 +6,8 @@ Abre **Herramientas → Subtítulos → Traducir subtítulos** o elige **Traduci
 2. Abre el borrador cuando termine la tarea. El original y la traducción se muestran en columnas, con el identificador y el intervalo de cada segmento. Edita el texto y guarda los cambios. La revisión sigue marcada como traducción automática.
 3. Exporta SRT o VTT. Activa **Original y traducción** para incluir las dos versiones en cada segmento. VTT conserva los identificadores de texto. SRT usa identificadores numéricos. Cada exportación es un archivo nuevo vinculado a su entrada en Biblioteca.
 
+Para retomar una traducción desde Biblioteca, selecciona su pista original y pulsa **Traducir pista**. En **Borradores guardados**, el grupo **De esta pista** reúne los borradores vinculados a esa pista. Puedes abrirlos aunque el modelo de traducción ya se haya desinstalado.
+
 Cuando la exportación está lista, **Última exportación** muestra el archivo de la revisión, formato y variante elegidos. Pulsa **Enviar a dispositivo** en esa fila para revisar su nombre y tamaño antes de confirmar con KDE Connect. [Envío a un dispositivo](DEVICE-SHARE.md)
 
 Si tradujiste una pista del vídeo desde Biblioteca, abre ese vídeo y elige **Subtítulos → Traducciones guardadas**. El selector muestra el idioma, el formato y la revisión de cada exportación disponible, e indica cuáles son bilingües. Al elegir una, el reproductor la identifica como **Traducción automática**.

@@ -8,6 +8,9 @@ import { action, icon, option, stateLabel } from "./views-common";
 type Pair = "es-en" | "en-es";
 type Mode = "translation" | "dubbing";
 interface Input { libraryId: string; trackId: string }
+function sameInput(left: Input, right: Input) {
+  return left.libraryId === right.libraryId && left.trackId === right.trackId;
+}
 interface Cue { identifier: string | null; start: number; end: number; text: string }
 interface Preview { sourceHash: string; count: number; cues: Cue[] }
 interface Draft {
@@ -172,6 +175,9 @@ export function createTranslationTool(hooks: Hooks) {
 
   async function open(id: string) {
     const result = await hooks.command<Draft>("translation_read", { draftId: id });
+    const { libraryId, trackId } = result.selection.input;
+    const key = `${libraryId}/${trackId}`;
+    if (sourceKey !== key) { sourceKey = key; sourcePreview = null; }
     dubbing.resetDraft();
     dubbingCueToReview = null;
     draft = result; edits.clear(); searchCues(""); warningCursor = null; confirmRemoval = false;
@@ -337,10 +343,16 @@ export function createTranslationTool(hooks: Hooks) {
     </form>${exported ? translationOutput(exported, t("Última exportación", "Latest export"), t) : ""}`;
   }
 
-  function draftPicker(drafts: Job[], label: string) {
+  function draftPicker(drafts: Job[], label: string, input?: Input) {
+    const matches = (job: Job) => input && job.source.kind === "captionTranslation"
+      && sameInput(job.source.selection.input, input);
+    const related = drafts.filter(matches);
+    const options = (jobs: Job[]) => jobs.map(job => option(job.id, job.title, draft?.id ?? "")).join("");
+    const others = related.length ? drafts.filter(job => !matches(job)) : drafts;
     return `<label class="translation-saved" for="translation-draft">${label}
       <select id="translation-draft" ${busy || edits.size ? "disabled" : ""}>${option("", t("Selecciona un borrador", "Select a draft"), draft?.id ?? "")}
-      ${drafts.map(job => option(job.id, job.title, draft?.id ?? "")).join("")}</select></label>`;
+      ${related.length ? `<optgroup label="${t("De esta pista", "From this track")}">${options(related)}</optgroup>` : ""}
+      ${related.length && others.length ? `<optgroup label="${t("De otras pistas", "From other tracks")}">${options(others)}</optgroup>` : options(others)}</select></label>`;
   }
 
   function render(mode: Mode) {
@@ -365,7 +377,7 @@ export function createTranslationTool(hooks: Hooks) {
       <header class="asset-panel-heading"><span>${icon("document")}</span><div><h2 id="translation-workspace-heading" tabindex="-1">${t("Traducir subtítulos", "Translate subtitles")}</h2>
         <p>${t("Traduce una pista local y revisa cada segmento junto al original.", "Translate a local track and review each cue alongside the original.")}</p></div></header>
       ${setup()}
-      ${drafts.length ? draftPicker(drafts, t("Borradores guardados", "Saved drafts")) : ""}
+      ${drafts.length ? draftPicker(drafts, t("Borradores guardados", "Saved drafts"), source()?.input) : ""}
       ${problem}
       ${draft ? comparison(draft) + exportForm(draft) : ""}
     </section>`;
@@ -482,7 +494,7 @@ export function createTranslationTool(hooks: Hooks) {
     if (element instanceof HTMLSelectElement) {
       switch (element.id) {
         case "translation-source": {
-          sourceKey = element.value; sourcePreview = null;
+          selectSource(element.value);
           const language = source()?.language.split("-")[0];
           const suggested = installed().find(value => value.startsWith(language + "-"));
           if (suggested) pair = suggested;
@@ -538,8 +550,14 @@ export function createTranslationTool(hooks: Hooks) {
   }
 
   function chooseTrack(libraryId: string, trackId: string) {
+    selectSource(`${libraryId}/${trackId}`);
+  }
+
+  function selectSource(key: string) {
     if (edits.size) return;
-    sourceKey = `${libraryId}/${trackId}`; sourcePreview = null;
+    sourceKey = key; sourcePreview = null;
+    const input = source()?.input;
+    if (draft && (!input || !sameInput(draft.selection.input, input))) clearDraft();
   }
 
   async function openSaved(id: string) {

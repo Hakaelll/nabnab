@@ -205,6 +205,12 @@ const fixture = `
       source: {kind: "dubVoice", selection: {draftId: "draft", revision: 1, settings: {voiceId: "es-fixture", rate: 0, volume: 100}}}});
   }
   if (location.search === "?translation") {
+    const source = state.library.find(item => item.id === "subtitles");
+    source.details.tracks.push({...source.details.tracks[0], id: "alternate", language: "es"});
+    const alternateSelection = {input: {libraryId: "subtitles", trackId: "alternate"}, pair: "es-en", sourceHash: "alternate-fixture"};
+    fixture.alternateTranslation = {...fixture.translation, id: "alternate-draft", name: "Alternate draft", selection: alternateSelection};
+    state.jobs.unshift({...state.jobs[0], id: "alternate-draft", title: "Alternate draft",
+      source: {kind: "captionTranslation", selection: alternateSelection}});
     const video = {id: "translation-video", kind: "video", name: "Original.mp4", path: "C:/Downloads/Original.mp4",
       size: 320044, duration: 20, parentId: null, collections: [], tags: [], addedAt: 1};
     const captions = {id: "bilingual", kind: "subtitle", name: "Original.translated.en-es.vtt",
@@ -266,10 +272,10 @@ const fixture = `
       if (fixture.staleServerSelection) throw "The server listing changed. Refresh the folder and review your selection.";
       return [];
     }
-    if (cmd === "translation_drafts") return fixture.translation ? [fixture.translation.id] : [];
+    if (cmd === "translation_drafts") return [fixture.translation?.id, fixture.alternateTranslation?.id].filter(Boolean);
     if (cmd === "sticker_preview") return new Promise(resolve => fixture.stickerPreviews.push({resolve, args}));
     if (cmd === "queue_sticker") return [];
-    if (cmd === "translation_read") return fixture.translation;
+    if (cmd === "translation_read") return args.draftId === "alternate-draft" ? fixture.alternateTranslation : fixture.translation;
     if (cmd === "voice_status" && fixture.translation) return {enabled: true, available: true,
       voices: [{id: "es-fixture", name: "Spanish fixture", language: "es-ES", enabled: true}]};
     if (cmd === "dub_sample") return new Promise((resolve, reject) => {
@@ -859,11 +865,26 @@ try {
   await page.locator('[data-action="library-inspector-tab"][data-tab="subtitles"]').click();
   await page.locator('[data-action="translation-from-library"]').click();
   await page.locator('#translation-source option[value="subtitles/source"]:checked').waitFor({state: "attached"});
+  const savedTrackDrafts = page.locator('optgroup[label="De esta pista"] option');
+  await savedTrackDrafts.waitFor({state: "attached"});
+  assert.deepEqual(await savedTrackDrafts.allTextContents(), ["Draft fixture"]);
+  assert.deepEqual(await page.locator('optgroup[label="De otras pistas"] option').allTextContents(), ["Alternate draft"]);
+  await page.locator("#translation-draft").selectOption("draft");
+  const cue = page.getByRole("textbox", { name: "Traducción del segmento 1", exact: true });
+  await cue.waitFor();
+  assert.equal(await cue.inputValue(), "Texto previo");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('.media-open[data-id="subtitles"]').click();
+  await page.locator('[data-action="library-inspector-tab"][data-tab="subtitles"]').click();
+  await page.locator("#local-subtitle-track").selectOption("alternate");
+  await page.locator('[data-action="translation-from-library"]').click();
+  await page.locator('#translation-source option[value="subtitles/alternate"]:checked').waitFor({state: "attached"});
+  assert.deepEqual(await savedTrackDrafts.allTextContents(), ["Alternate draft"]);
+  assert.equal(await cue.count(), 0);
 
   await page.goto(base + "?translation");
   await page.locator('button[data-page="downloads"]').click();
   await page.locator('[data-action="translation-open-draft"][data-id="draft"]').click();
-  const cue = page.getByRole("textbox", { name: "Traducción del segmento 1", exact: true });
   await cue.waitFor();
   await page.getByRole("button", { name: "Retirar borrador", exact: true }).press("Enter");
   const remove = page.getByRole("button", { name: "Eliminar borrador", exact: true });
