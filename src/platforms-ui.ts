@@ -47,10 +47,12 @@ const platforms:Platform[] = [
 interface Asset {id:string;position:number;title:string;author:string|null;kind:string;width:number|null;height:number|null;date:string|null}
 interface Gallery {warnings?:string[];id:string;origin:string;assets:Asset[];offset:number;hasMore:boolean}
 interface Component {id:string;name:string;version:string;size:number;installedSize?:number;sharedTranslationSize?:number;license:string;source:string;installed:boolean;enabled:boolean;available:boolean;note?:string|null}
+type ComponentScope = "all" | "installed" | "uninstalled";
 interface Hooks {command:<T>(name:string,args?:Record<string,unknown>)=>Promise<T>;snapshot:()=>Snapshot;render:()=>void;refresh:()=>Promise<void>;t:Copy;openLink:(url:string,videoOnly?:boolean)=>void;notify:(message:string)=>void;showError:(error:unknown)=>void}
 export function createPlatformsController(hooks:Hooks){
   const {t}=hooks;const federatedAuth=createFederatedAuthController({command:hooks.command,render:hooks.render,notify:hooks.notify,showError:hooks.showError,t});const galleryAuth=createGalleryAuth({command:hooks.command,render:hooks.render,notify:hooks.notify,t});let consent=false;let query='',group:Group|'all'='all',current:Platform|null=null,url='',gallery:Gallery|null=null,busy=false,collection='',kind='all',minimum='',minimumHeight='',fromDate='',toDate='',components:Component[]|null=null;
   let installingComponent: string | null = null;
+  let componentScope: ComponentScope = "all";
   let inspectedVideoUrl: string | null = null;
   const selected=new Set<string>();
   function showCatalog(){current=null;gallery=null;inspectedVideoUrl=null;selected.clear();}
@@ -80,6 +82,14 @@ export function createPlatformsController(hooks:Hooks){
       case 'gallery-select':for(const a of gallery?.assets??[])if(assetVisible(a))selected.add(a.id);hooks.render();return true;
       case 'gallery-clear':selected.clear();hooks.render();return true;
       case 'gallery-queue':if(gallery){busy=true;hooks.render();try{const jobs=await hooks.command<Job[]>('queue_gallery',{galleryId:gallery.id,ids:[...selected],collection:collection.trim()||current?.name||'Galería',clientRequest:crypto.randomUUID()});await hooks.refresh();selected.clear();hooks.notify(jobs.length?t('Selección añadida a Descargas.','Selection added to Downloads.'):t('Estos archivos ya están en la cola.','These files are already queued.'));}finally{busy=false;hooks.render();}}return true;
+      case 'component-scope': {
+        const scope = button.dataset.id;
+        if (scope === "all" || scope === "installed" || scope === "uninstalled") {
+          componentScope = scope;
+          hooks.render();
+        }
+        return true;
+      }
       case 'component-remove': {
         const restoreFocus = document.activeElement === button;
         const id = button.dataset.id;
@@ -87,7 +97,7 @@ export function createPlatformsController(hooks:Hooks){
         if (!removed) return true;
         await loadComponents();
         hooks.render();
-        if (restoreFocus) document.getElementById(`component-primary-${id}`)?.focus({ preventScroll: true });
+        if (restoreFocus) focusComponent(id);
         return true;
       }
       case 'component-install': {
@@ -103,7 +113,7 @@ export function createPlatformsController(hooks:Hooks){
           installingComponent = null;
           hooks.render();
           if (restoreFocus && document.activeElement === document.body) {
-            document.getElementById(`component-primary-${id}`)?.focus({ preventScroll: true });
+            focusComponent(id);
           }
         }
         return true;
@@ -120,10 +130,27 @@ export function createPlatformsController(hooks:Hooks){
   async function handleSubmit(form:HTMLFormElement){if(await federatedAuth.handleSubmit(form)||await galleryAuth.handleSubmit(form))return true;if(form.id!=='platform-form')return false;if(current?.gallery&&(!isTwitterPost(url)||inspectedVideoUrl===url))await inspect();else hooks.openLink(url);return true;}
   function openGallery(input:string,videoInspected=false){inspectedVideoUrl=videoInspected?input:null;current=platforms.find(p=>p.gallery&&p.host.split(' · ').some(host=>{try{const actual=new URL(input).hostname;return actual===host||actual.endsWith(`.${host}`);}catch{return false;}}))??null;if(!current)return false;url=input;gallery=null;selected.clear();consent=false;collection=current.name;if(current.id==='pixiv')void galleryAuth.load().catch(hooks.showError);return true;}
   async function loadComponents(){components=await hooks.command<Component[]>('optional_components');}
+  function focusComponent(id: string | undefined) {
+    (document.getElementById(`component-primary-${id}`)
+      ?? document.getElementById(`component-scope-${componentScope}`))?.focus({ preventScroll: true });
+  }
+
   function renderComponents() {
     const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
     const translationStorage = components?.find(component => component.sharedTranslationSize !== undefined)?.sharedTranslationSize;
-    const rows = components?.map(component => {
+    const installed = components?.filter(component => component.installed) ?? [];
+    const uninstalled = components?.filter(component => !component.installed) ?? [];
+    const measured = installed.reduce((sum, component) => sum + (component.installedSize ?? 0), translationStorage ?? 0);
+    const hasUnknown = installed.some(component => component.size > 0 && component.installedSize == null);
+    const filters = [
+      ["all", t("Todos", "All"), components?.length ?? 0],
+      ["installed", t("Instalados", "Installed"), installed.length],
+      ["uninstalled", t("Sin instalar", "Not installed"), uninstalled.length],
+    ] as const;
+    const visible = componentScope === "installed"
+      ? installed.sort((left, right) => (right.installedSize ?? -1) - (left.installedSize ?? -1))
+      : componentScope === "uninstalled" ? uninstalled : components;
+    const rows = visible?.map(component => {
       const id = h(component.id);
       const removable = component.installed && component.id !== "voice" && component.id !== "capture";
       const installing = installingComponent === component.id;
@@ -155,10 +182,16 @@ export function createPlatformsController(hooks:Hooks){
     return `<section class="optional-components" aria-labelledby="optional-components-title">
       <h3 id="optional-components-title">${t("Componentes opcionales", "Optional components")}</h3>
       <p class="field-note">${t("Desactiva un componente para dejar de usarlo. Elimínalo para liberar espacio.", "Disable a component to stop using it. Remove it to free disk space.")}</p>
-      ${translationStorage !== undefined ? `<p class="field-note component-size">${t(
+      ${components?.length ? `<div class="component-toolbar">
+        <div class="segmented component-scopes" role="group" aria-label="${t("Filtrar componentes", "Filter components")}">${filters.map(([id, label, count]) => `
+          <button type="button" class="button quiet" id="component-scope-${id}" data-action="component-scope" data-id="${id}" aria-pressed="${componentScope === id}">${label}<small aria-hidden="true">${count}</small></button>`).join("")}</div>
+        ${componentScope === "installed" && measured > 0 ? `<p class="component-measure" role="status"><strong>${mib(measured)}</strong><span>${hasUnknown ? t("Espacio medido", "Measured space") : t("En disco", "On disk")}</span></p>` : ""}
+      </div>` : ""}
+      ${translationStorage !== undefined && componentScope !== "uninstalled" ? `<p class="field-note component-size">${t(
         `${mib(translationStorage)} en disco para el motor y el vocabulario compartidos de traducción. Se liberan al quitar la última dirección instalada.`,
         `${mib(translationStorage)} on disk for the shared translation engine and vocabulary. Remove the last installed language direction to reclaim it.`)}</p>` : ""}
-      <div class="component-list">${rows ?? `<p role="status">${t("Cargando componentes…", "Loading components…")}</p>`}</div></section>`;
+      <div class="component-list">${visible ? rows || `<p class="field-note" role="status">${t("No hay componentes en esta vista.", "No components in this view.")}</p>`
+        : `<p role="status">${t("Cargando componentes…", "Loading components…")}</p>`}</div></section>`;
   }
   function bind(){if(!gallery)return;const galleryId=gallery.id;for(const image of document.querySelectorAll<HTMLImageElement>('[data-gallery-preview]')){const id=image.dataset.galleryPreview;if(!id)continue;const cached=previews.get(id);if(cached){image.src=cached;image.hidden=false;continue;}if(attempted.has(id)||previewing.size>=4)continue;attempted.add(id);previewing.add(id);void hooks.command<[string,number[]]>('gallery_preview',{galleryId,assetId:id}).then(([mime,bytes])=>{if(!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(mime)||bytes.length>2097152)return;let binary='';for(let index=0;index<bytes.length;index+=8192)binary+=String.fromCharCode(...bytes.slice(index,index+8192));const source='data:'+mime+';base64,'+btoa(binary);if(previews.size>=100)previews.clear();previews.set(id,source);if(image.isConnected){image.src=source;image.hidden=false;}}).catch(()=>{}).finally(()=>{previewing.delete(id);queueMicrotask(bind);});}}
   return {render,bind,handleClick,handleInput,handleSubmit,openGallery,showCatalog,loadComponents,renderComponents};

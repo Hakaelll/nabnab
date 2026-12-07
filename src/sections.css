@@ -287,6 +287,12 @@ body[data-page="settings"] .engine-list { border-radius: 12px; border-color: var
 body[data-page="settings"] .engine-list li { padding-block: 17px; border-color: var(--section-edge); }
 .optional-components { margin-top: 32px; border-top: 1px solid var(--section-edge); padding-top: 22px; }
 .optional-components > h3 { font-size: 17px; margin-bottom: 4px; }
+.component-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-block: 14px; }
+.component-scopes { max-width: 100%; flex-wrap: wrap; }
+.component-scopes .button { min-height: 32px; padding: 5px 10px; white-space: normal; }
+.component-scopes small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.component-measure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--muted); font-size: 12px; }
+.component-measure strong { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
 .component-list { margin-top: 18px; }
 .component-row { display: grid; gap: 5px; min-width: 0; border-top: 1px solid var(--section-edge); padding: 17px 0; }
 .component-heading, .component-footer, .component-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }

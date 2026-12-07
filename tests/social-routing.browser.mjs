@@ -1413,11 +1413,25 @@ try {
   await unmeasuredOcr.getByText("Tamaño instalado no disponible", {exact: true}).waitFor();
   await firstTranslation.getByText("20.0 MiB en disco", {exact: true}).waitFor();
   await secondTranslation.getByText("19.5 MiB en disco", {exact: true}).waitFor();
-  await firstTranslation.getByRole("button", {name: "Eliminar"}).click();
-  await firstTranslation.getByRole("button", {name: "Instalar"}).waitFor();
+  const componentFilters = optional.getByRole("group", {name: "Filtrar componentes"});
+  const installedFilter = componentFilters.getByRole("button", {name: "Instalados", exact: true});
+  const uninstalledFilter = componentFilters.getByRole("button", {name: "Sin instalar", exact: true});
+  await installedFilter.press("Enter");
+  assert.equal(await installedFilter.getAttribute("aria-pressed"), "true");
+  assert.equal(await optional.getByRole("article").first().getAttribute("aria-labelledby"), "component-name-documents");
+  await optional.getByRole("status").getByText("89.4 MiB", {exact: true}).waitFor();
+  await firstTranslation.getByRole("button", {name: "Eliminar"}).press("Enter");
+  await firstTranslation.waitFor({state: "hidden"});
+  assert.equal(await installedFilter.evaluate(button => button === document.activeElement), true);
   assert.equal(await sharedTranslation.count(), 1);
+  await uninstalledFilter.press("Enter");
+  await firstTranslation.getByRole("button", {name: "Instalar"}).waitFor();
+  assert.equal(await installedDocuments.count(), 0);
+  assert.equal(await sharedTranslation.count(), 0);
+  await installedFilter.press("Enter");
   await secondTranslation.getByRole("button", {name: "Eliminar"}).click();
   await sharedTranslation.waitFor({state: "hidden"});
+  await optional.getByRole("status").getByText("44.0 MiB", {exact: true}).waitFor();
 
   await page.goto(base + "?course-notes");
   await page.locator("#url").waitFor();
