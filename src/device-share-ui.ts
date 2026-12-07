@@ -102,10 +102,11 @@ export function createDeviceShare(hooks: Hooks) {
     const devices = status?.devices ?? [];
     const deviceLabel = (device: Device) => devices.some(other => other.id !== device.id && other.name === device.name)
       ? `${device.name} · ${device.id.slice(-8)}` : device.name;
+    const entries = (review: Review) => `<ul aria-label="${t("Contenido revisado", "Reviewed content")}" ${mode === "text" || review.entries.length > 4 ? 'tabindex="0"' : ""}>${review.entries.map(item => `<li><span>${h(item.name)}</span><small>${h(bytesLabel(item.bytes))}</small></li>`).join("")}</ul>`;
     const reviewContent = (review: Review, showEntries: boolean) => `
       <div><span class="field-note">${t("Dispositivo", "Device")}</span><strong>${h(deviceLabel(review.device))}</strong></div>
       <div><span class="field-note">${review.entries.length} ${review.entries.length === 1 ? t("elemento", "item") : t("elementos", "items")}</span><strong>${h(bytesLabel(review.total))}</strong></div>
-      ${showEntries ? `<ul aria-label="${t("Contenido revisado", "Reviewed content")}" ${mode === "text" || review.entries.length > 4 ? 'tabindex="0"' : ""}>${review.entries.map(item => `<li><span>${h(item.name)}</span><small>${h(bytesLabel(item.bytes))}</small></li>`).join("")}</ul>` : ""}`;
+      ${showEntries ? entries(review) : ""}`;
     const files = mode === "files" ? ids.map(hooks.item).filter(item => item !== undefined) : [];
     const available = files.filter(item => !item.missing);
     const missing = files.filter(item => item.missing);
@@ -123,7 +124,10 @@ export function createDeviceShare(hooks: Hooks) {
       ${result ? `<section class="device-share-result" aria-labelledby="share-result-status"><h3 id="share-result-status" tabindex="-1" aria-describedby="${evidence ? "share-result-evidence " : ""}share-result-note">${result.receipt.state === "handedOff" ? t("Entregado a KDE Connect", "Handed off to KDE Connect") : t("Entrega a KDE Connect sin confirmar", "KDE Connect handoff unconfirmed")}</h3>
         ${evidence ? `<p id="share-result-evidence">${h(evidence)}</p>` : ""}
         <p id="share-result-note">${result.receipt.state === "handedOff" ? t("Consulta KDE Connect para seguir la transferencia y confirmar la recepción.", "Check KDE Connect for transfer progress and receipt.") : t("Comprueba KDE Connect y el dispositivo antes de volver a enviar.", "Check KDE Connect and the device before sending again.")}</p>
-        <div class="device-share-review">${reviewContent(result.review, mode === "files")}</div></section>` : preview ? `<section class="device-share-review" aria-labelledby="share-review-title">
+        <div class="device-share-review">${reviewContent(result.review, mode === "files")}</div>
+        ${mode !== "files" && result.receipt.state === "unconfirmed" ? `<details class="device-share-result-content">
+          <summary>${t("Ver contenido revisado", "Show reviewed content")}</summary>${entries(result.review)}
+        </details>` : ""}</section>` : preview ? `<section class="device-share-review" aria-labelledby="share-review-title">
         <h3 id="share-review-title" tabindex="-1">${t("Revisa antes de enviar", "Review before sending")}</h3>
         ${reviewContent(preview, true)}
         <div class="device-share-footer">${busy === "send" ? `<p id="share-pending" class="field-note" role="status" tabindex="-1">${t("Esperando respuesta de KDE Connect…", "Waiting for KDE Connect…")}</p>` : ""}${button("back", t("Editar envío", "Edit share"), "quiet", Boolean(busy))}${button("send", t("Confirmar envío", "Confirm share"), "primary", Boolean(busy))}</div></section>` : `<section class="device-share-fields">

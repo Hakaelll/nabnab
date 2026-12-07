@@ -312,8 +312,13 @@ const fixture = `
     if (cmd === "queue_translation_export") return [];
     if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
       devices: fixture.phoneOffline ? [] : [{id: "paired-phone", name: "Test phone"}]};
-    if (cmd === "device_share_prepare") return {token: "reviewed-" + fixture.calls.filter(call => call.cmd === cmd).length, device: {id: "paired-phone", name: "Test phone"},
-      entries: [{name: "clip.mp4", bytes: 4096}], total: 4096};
+    if (cmd === "device_share_prepare") {
+      const { selection } = args;
+      const value = selection.kind === "link" ? selection.url : selection.kind === "text" ? selection.text : "";
+      const total = value ? new TextEncoder().encode(value).length : 4096;
+      return {token: "reviewed-" + fixture.calls.filter(call => call.cmd === cmd).length, device: {id: "paired-phone", name: "Test phone"},
+        entries: [{name: value || "clip.mp4", bytes: total}], total};
+    }
     if (cmd === "device_share_send") return new Promise((resolve, reject) => {
       fixture.finishShare = resolve;
       fixture.failShare = reject;
@@ -1072,6 +1077,29 @@ try {
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
     [{cmd: "device_share_send", args: {token: "reviewed-2"}}, {cmd: "device_share_send", args: {token: "reviewed-3"}}]);
+  for (const [mode, field, content] of [
+    ["link", "#share-url", "https://example.org/ficha"],
+    ["text", "#share-text-value", "Fragmento de prueba <local>"],
+  ]) {
+    await page.locator("#share-close").press("Enter");
+    await page.locator('[data-action="share-selected"]').click();
+    await page.locator(`#share-${mode}`).click();
+    await page.locator(field).fill(content);
+    await page.locator("#share-device").selectOption("paired-phone");
+    await page.locator("#share-review").click();
+    await share.getByText(content, {exact: true}).waitFor();
+    await page.evaluate(() => { delete fixture.finishShare; });
+    await page.locator("#share-send").click();
+    await page.waitForFunction(() => typeof fixture.finishShare === "function");
+    await page.evaluate(() => fixture.finishShare({state: "unconfirmed", reason: {kind: "noReply"}}));
+    const showReviewed = share.locator("summary").getByText("Ver contenido revisado", {exact: true});
+    await showReviewed.waitFor();
+    assert.equal(await share.getByText(content, {exact: true}).isVisible(), false);
+    await showReviewed.press("Enter");
+    await share.getByRole("list", {name: "Contenido revisado"}).getByText(content, {exact: true}).waitFor();
+    assert.equal(await share.locator("#share-send").count(), 0);
+  }
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send").length), 4);
 
   await load();
   await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2}; });
