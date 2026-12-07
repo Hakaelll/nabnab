@@ -1,5 +1,6 @@
 .sticker-workspace { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
 .sticker-controls, .sticker-review { display: grid; align-content: start; gap: 12px; min-width: 0; }
+#sticker-sample { display: grid; gap: 12px; min-width: 0; }
 .sticker-review { border-left: 1px solid var(--border); padding-left: 20px; }
 .sticker-review h3, .sticker-review p { margin: 0; }
 .sticker-review h3, .sticker-options legend { font-size: 14px; font-weight: 600; }

@@ -1399,7 +1399,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   }
 }
 document.addEventListener('input',event=>{
-  if(event.target instanceof HTMLElement&&event.target.id==='sticker-query'&&stickerTool.input(event.target))return;
+  if(event.target instanceof HTMLElement&&event.target.closest('#sticker-form')&&stickerTool.input(event.target,event.type))return;
   if(event.target instanceof HTMLElement&&['upscale-query','upscale-split'].includes(event.target.id)&&upscaleTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&event.target.id==='background-query'&&backgroundTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&['stems-query','stems-start','stems-position','stems-window'].includes(event.target.id)&&stemsTool.input(event.target))return;
@@ -1415,7 +1415,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
-  if(target instanceof HTMLElement&&target.id!=='sticker-query'&&stickerTool.input(target))return;
+  if(target instanceof HTMLElement&&target.closest('#sticker-form')&&stickerTool.input(target,event.type))return;
   if(target instanceof HTMLElement&&!['upscale-query','upscale-split'].includes(target.id)&&upscaleTool.input(target))return;
   if(target instanceof HTMLElement&&target.id!=='background-query'&&backgroundTool.input(target))return;
   if(target instanceof HTMLElement&&stemsTool.change(target))return;

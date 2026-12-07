@@ -1258,15 +1258,35 @@ try {
   const stickerExport = page.getByRole("button", {name: "Exportar en la cola", exact: true});
   assert.equal(await stickerExport.isDisabled(), true);
   await finishStickerPreview(1);
+  await stickerExport.waitFor();
+  await page.locator("#sticker-fit").selectOption("crop");
+  const horizontal = page.locator("#sticker-x");
+  await horizontal.fill("");
+  await stickerPreview.click();
+  assert.equal(await horizontal.evaluate(node => node === document.activeElement && node.validity.valueMissing), true);
+  assert.equal(await page.evaluate(() => fixture.stickerPreviews.length), 2);
+  await horizontal.fill("25");
+  await stickerPreview.click();
+  await page.waitForFunction(() => fixture.stickerPreviews.length === 3);
+  await finishStickerPreview(2);
+  await page.locator(".sticker-preview").waitFor();
+  await horizontal.fill("35");
+  assert.equal(await stickerExport.isDisabled(), true);
+  assert.equal(await horizontal.evaluate(node => node === document.activeElement), true);
+  await stickerPreview.click();
+  await page.waitForFunction(() => fixture.stickerPreviews.length === 4);
+  await finishStickerPreview(3);
   await stickerExport.click();
   const stickerCalls = await page.evaluate(() => fixture.calls.filter(call =>
     ["sticker_preview", "cancel_file_source_inspection", "queue_sticker"].includes(call.cmd)));
-  const [oldPreview, cancellation, newPreview, exportCall] = stickerCalls;
-  assert.equal(stickerCalls.length, 4);
+  const [oldPreview, cancellation, , croppedPreview, updatedPreview, exportCall] = stickerCalls;
+  assert.equal(stickerCalls.length, 6);
   assert.equal(cancellation.cmd, "cancel_file_source_inspection");
   assert.equal(cancellation.args.requestId, oldPreview.args.requestId);
   assert.equal(exportCall.args.libraryId, "cutout");
-  assert.equal(exportCall.args.previewId, newPreview.args.requestId);
+  assert.deepEqual(croppedPreview.args.options.crop, {horizontal: 25, vertical: 50});
+  assert.deepEqual(exportCall.args.options.crop, {horizontal: 35, vertical: 50});
+  assert.equal(exportCall.args.previewId, updatedPreview.args.requestId);
 
   await page.goto(base + "?components");
   await page.setViewportSize({width: 900, height: 620});

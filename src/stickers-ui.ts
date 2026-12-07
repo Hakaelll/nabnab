@@ -66,7 +66,8 @@ async function firstFrame(bytes: number[]) {
 export function createStickerTool(hooks: Hooks) {
   const { t } = hooks;
   let libraryId = "", query = "", sourceOpen = false;
-  let profile: Profile = "telegramImage", crop = false, horizontal = 50, vertical = 50, outline = 4;
+  let profile: Profile = "telegramImage", crop = false, outline = 4;
+  let horizontal = "50", vertical = "50";
   let start = "0", duration = "1.5", error = "", playAnimation = false;
   const request = createImageToolRequest(hooks, (_, message) => { error = message ?? ""; });
   let preview: Omit<Preview, "data"> | null = null;
@@ -111,7 +112,7 @@ export function createStickerTool(hooks: Hooks) {
 
   function options(): Options {
     return {
-      profile, crop: crop ? { horizontal, vertical } : null, outline,
+      profile, crop: crop ? { horizontal: Number(horizontal), vertical: Number(vertical) } : null, outline,
       startMs: motion() ? Math.round(Number(start) * 1000) : 0,
       durationMs: profiles[profile].duration === null ? null : Math.round(Number(duration) * 1000),
     };
@@ -154,8 +155,8 @@ export function createStickerTool(hooks: Hooks) {
         </select></label>
       </div>
       ${crop ? `<div class="sticker-fields">
-        <label for="sticker-x">${t("Posición horizontal (%)", "Horizontal position (%)")}<input id="sticker-x" type="number" min="0" max="100" required value="${horizontal}"></label>
-        <label for="sticker-y">${t("Posición vertical (%)", "Vertical position (%)")}<input id="sticker-y" type="number" min="0" max="100" required value="${vertical}"></label>
+        <label for="sticker-x">${t("Posición horizontal (%)", "Horizontal position (%)")}<input id="sticker-x" type="number" min="0" max="100" required value="${h(horizontal)}"></label>
+        <label for="sticker-y">${t("Posición vertical (%)", "Vertical position (%)")}<input id="sticker-y" type="number" min="0" max="100" required value="${h(vertical)}"></label>
       </div>` : ""}
       ${motion() ? `<div class="sticker-fields">
         <label for="sticker-start">${limits.duration ? t("Inicio (s)", "Start (s)") : t("Fotograma en (s)", "Frame at (s)")}<input id="sticker-start" type="number" min="0" max="86400" step="0.01" required value="${h(start)}"></label>
@@ -197,7 +198,7 @@ export function createStickerTool(hooks: Hooks) {
         <div class="sticker-workspace">
           <div class="sticker-controls">${chooseInput()}${settings()}</div>
           <section class="sticker-review" aria-labelledby="sticker-review-title">
-            <h3 id="sticker-review-title">${t("Muestra", "Preview")}</h3>${sample()}
+            <h3 id="sticker-review-title">${t("Muestra", "Preview")}</h3><div id="sticker-sample">${sample()}</div>
             <div class="button-group">${action("sticker-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !selected() || request.busy ? "disabled" : "")}
             ${request.requestId ? action("sticker-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div>
             ${request.busy ? `<p class="field-note" role="status">${request.requestId ? t("Preparando el sticker con el motor local…", "Preparing the sticker with the local engine…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
@@ -257,9 +258,35 @@ export function createStickerTool(hooks: Hooks) {
     }
   }
 
-  function input(target: HTMLElement) {
+  function input(target: HTMLElement, eventType: string) {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return false;
-    if (target.id === "sticker-query") { query = target.value; hooks.render(); return true; }
+    if (target.id === "sticker-query") {
+      if (eventType === "input") { query = target.value; hooks.render(); }
+      return true;
+    }
+    if (target instanceof HTMLInputElement && target.type === "number") {
+      if (eventType !== "input") return true;
+      switch (target.id) {
+        case "sticker-x": horizontal = target.value; break;
+        case "sticker-y": vertical = target.value; break;
+        case "sticker-start": start = target.value; break;
+        case "sticker-length": duration = target.value; break;
+        default: return false;
+      }
+      if (preview) {
+        invalidate();
+        const samplePanel = document.getElementById("sticker-sample");
+        if (samplePanel) samplePanel.innerHTML = sample();
+        const exportButton = document.querySelector<HTMLButtonElement>('#sticker-form button[type="submit"]');
+        if (exportButton) exportButton.disabled = true;
+      }
+      if (error) {
+        error = "";
+        document.querySelector("#sticker-form .asset-error")?.remove();
+      }
+      return true;
+    }
+    if (eventType !== "change") return false;
     if (target.id === "sticker-surface") {
       const value = target.value;
       if (value === "grid" || value === "light" || value === "dark") {
@@ -282,10 +309,6 @@ export function createStickerTool(hooks: Hooks) {
         break;
       case "sticker-fit": crop = target.value === "crop"; break;
       case "sticker-outline": outline = Number(target.value); break;
-      case "sticker-x": horizontal = Number(target.value); break;
-      case "sticker-y": vertical = Number(target.value); break;
-      case "sticker-start": start = target.value; break;
-      case "sticker-length": duration = target.value; break;
       default: return false;
     }
     invalidate();
