@@ -45,6 +45,8 @@ export function createBackgroundTool(hooks: Hooks) {
   const selected = () => images().find(item => item.id === libraryId);
   const ready = () => component?.installed && component.enabled && component.available;
   const disabled = () => request.busy ? "disabled" : "";
+  const edgeLabel = () => `${edge > 0 ? "+" : ""}${edge} px`;
+  const edgePosition = () => (edge + 8) * 6.25;
 
   async function load() {
     try { component = (await hooks.command<Component[]>("optional_components")).find(entry => entry.id === "background") ?? null; }
@@ -85,9 +87,9 @@ export function createBackgroundTool(hooks: Hooks) {
     return `<fieldset class="asset-settings background-settings" ${disabled()}><legend>${t("Bordes y salida", "Edges and output")}</legend>
       <div class="background-fields">
         <label class="background-range" for="background-edge"><span>${t("Contraer / expandir", "Contract / expand")}</span>
-          <output for="background-edge" aria-hidden="true">${edge > 0 ? "+" : ""}${edge} px</output>
+          <output for="background-edge" aria-hidden="true">${edgeLabel()}</output>
           <input type="range" id="background-edge" min="-8" max="8" step="1" value="${edge}"
-            aria-valuetext="${edge} px" style="--range-start:${Math.min(50, (edge + 8) * 6.25)}%;--range-end:${Math.max(50, (edge + 8) * 6.25)}%"></label>
+            aria-valuetext="${edge} px" style="--range-start:${Math.min(50, edgePosition())}%;--range-end:${Math.max(50, edgePosition())}%"></label>
         <label class="background-range" for="background-softness"><span>${t("Suavizado", "Smoothing")}</span>
           <output for="background-softness" aria-hidden="true">${softness}</output>
           <input type="range" id="background-softness" min="0" max="4" step="1" value="${softness}" style="--range-start:0%;--range-end:${softness * 25}%"></label>
@@ -154,12 +156,12 @@ export function createBackgroundTool(hooks: Hooks) {
             ${action("background-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !selected() || request.busy ? "disabled" : "")}
             ${request.requestId ? action("background-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}
           </div></div>
-          ${preview ? `<div class="background-view-actions button-group">
+          <div id="background-sample">${preview ? `<div class="background-view-actions button-group">
             ${action("background-original", t("Comparar con original", "Compare with original"), "image", "quiet", `aria-pressed="${view === "original"}"`)}
             ${action("background-overlay", t("Superponer máscara", "Overlay mask"), "copy", "quiet", `aria-pressed="${view === "overlay"}"`)}
             ${action("background-zoom", t("Ampliar muestra 2×", "Zoom preview 2×"), "search", "quiet", `aria-pressed="${zoomed}"`)}
           </div>` : ""}
-          ${comparison()}
+          ${comparison()}</div>
           ${request.busy ? `<p role="status" class="field-note">${request.requestId ? t("Separando el sujeto en este equipo…", "Isolating the subject on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
           ${error && error !== imagePreviewStale ? `<p role="alert" class="asset-error">${h(error)}</p>` : ""}
         </section>
@@ -203,6 +205,37 @@ export function createBackgroundTool(hooks: Hooks) {
     }
   }
 
+  function adjustEdge(target: HTMLInputElement) {
+    let value: string;
+    switch (target.id) {
+      case "background-edge":
+        edge = target.valueAsNumber;
+        value = edgeLabel();
+        target.setAttribute("aria-valuetext", `${edge} px`);
+        target.style.setProperty("--range-start", `${Math.min(50, edgePosition())}%`);
+        target.style.setProperty("--range-end", `${Math.max(50, edgePosition())}%`);
+        break;
+      case "background-softness":
+        softness = target.valueAsNumber;
+        value = String(softness);
+        target.style.setProperty("--range-end", `${softness * 25}%`);
+        break;
+      default: return false;
+    }
+    const output = target.parentElement?.querySelector("output");
+    if (output) output.value = value;
+    if (preview || error) {
+      preview = null;
+      error = "";
+      const sample = document.getElementById("background-sample");
+      if (sample) sample.innerHTML = comparison();
+      document.querySelector("#background-form .asset-error")?.remove();
+      const submit = document.querySelector<HTMLButtonElement>('#background-form button[type="submit"]');
+      if (submit) submit.disabled = true;
+    }
+    return true;
+  }
+
   function input(target: HTMLElement) {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return false;
     if (target.id === "background-query") { query = target.value; hooks.render(); return true; }
@@ -212,8 +245,6 @@ export function createBackgroundTool(hooks: Hooks) {
       libraryId = target.value; picking = false;
     }
     else switch (target.id) {
-      case "background-edge": edge = Number(target.value); break;
-      case "background-softness": softness = Number(target.value); break;
       case "background-fill": transparent = target.value === "transparent"; break;
       case "background-color": color = target.value; break;
       case "background-format": format = target.value as Format; break;
@@ -238,5 +269,5 @@ export function createBackgroundTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, bind, load, click, input, submit, leave };
+  return { render, bind, load, click, input, adjustEdge, submit, leave };
 }

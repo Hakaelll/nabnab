@@ -99,13 +99,17 @@ export function createUpscaleTool(hooks: Hooks) {
     });
   }
 
-  function cropSelector() {
-    const sample = selected().find(item => item.id === sampleId);
+  function cropBounds() {
     const map = overview?.id === sampleId ? overview : null;
-    const size = map?.kind === "ready" ? map : sample;
+    const size = map?.kind === "ready" ? map : hooks.snapshot().library.find(item => item.id === sampleId);
     const width = size?.width ?? 0, height = size?.height ?? 0;
     const frameWidth = Math.min(width, SAMPLE_SIDE), frameHeight = Math.min(height, SAMPLE_SIDE);
     const x = Math.floor((width - frameWidth) * anchor.x / 100), y = Math.floor((height - frameHeight) * anchor.y / 100);
+    return { map, width, height, frameWidth, frameHeight, x, y };
+  }
+
+  function cropSelector() {
+    const { map, width, height, frameWidth, frameHeight, x, y } = cropBounds();
     const controlsDisabled = request.busy || !valid();
     const horizontal = t("Posición horizontal", "Horizontal position"), vertical = t("Posición vertical", "Vertical position");
     const canPlace = width > SAMPLE_SIDE || height > SAMPLE_SIDE;
@@ -122,9 +126,9 @@ export function createUpscaleTool(hooks: Hooks) {
           : t("La muestra cubre toda la imagen.", "The preview covers the whole image.")}</p>
       </div>` : ""}
       <div class="upscale-fields upscale-anchors">
-        <label for="upscale-x">${horizontal} · ${anchor.x}%<input id="upscale-x" aria-label="${horizontal}" type="range" min="0" max="100" step="1" value="${anchor.x}"
+        <label for="upscale-x"><span>${horizontal} · <output aria-hidden="true">${anchor.x}%</output></span><input id="upscale-x" aria-label="${horizontal}" aria-valuetext="${anchor.x}%" type="range" min="0" max="100" step="1" value="${anchor.x}"
           ${controlsDisabled || width && width <= SAMPLE_SIDE ? "disabled" : ""}></label>
-        <label for="upscale-y">${vertical} · ${anchor.y}%<input id="upscale-y" aria-label="${vertical}" type="range" min="0" max="100" step="1" value="${anchor.y}"
+        <label for="upscale-y"><span>${vertical} · <output aria-hidden="true">${anchor.y}%</output></span><input id="upscale-y" aria-label="${vertical}" aria-valuetext="${anchor.y}%" type="range" min="0" max="100" step="1" value="${anchor.y}"
           ${controlsDisabled || height && height <= SAMPLE_SIDE ? "disabled" : ""}></label>
         ${width && height ? `<p role="status" class="field-note upscale-crop-coordinates">${frameWidth} × ${frameHeight} px · x=${x}, y=${y}</p>` : ""}
         ${map?.kind === "unavailable" ? `<p class="field-note">${t("Miniatura no disponible. Usa los controles de posición.", "Thumbnail unavailable. Use the position controls.")}</p>` : ""}
@@ -249,7 +253,7 @@ export function createUpscaleTool(hooks: Hooks) {
           <div class="section-heading"><h3 id="upscale-preview-title">${t("Muestra del recorte", "Crop preview")}</h3>
             <div class="button-group">${action("upscale-preview", t("Generar muestra", "Generate preview"), "image", "secondary", !ready() || !valid() || request.busy ? "disabled" : "")}
             ${request.busy === "preview" && request.requestId ? action("upscale-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div></div>
-          ${ids.length ? cropSelector() : ""}${comparison()}
+          ${ids.length ? cropSelector() : ""}<div id="upscale-sample-result">${comparison()}</div>
           ${request.busy && request.busy !== "inspect" ? `<p role="status" class="field-note">${request.busy === "preview" ? t("Procesando la muestra en este equipo…", "Processing the preview on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
           ${error && error.operation !== "inspect" && error.message !== imagePreviewStale ? `<p role="alert" class="asset-error">${h(error.message)}</p>` : ""}
         </section>
@@ -324,6 +328,29 @@ export function createUpscaleTool(hooks: Hooks) {
   function input(target: HTMLElement) {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return false;
     if (target.id === "upscale-query") { query = target.value; hooks.render(); return true; }
+    if (target instanceof HTMLInputElement && (target.id === "upscale-x" || target.id === "upscale-y")) {
+      const axis = target.id === "upscale-x" ? "x" : "y";
+      anchor = { ...anchor, [axis]: target.valueAsNumber };
+      const value = `${anchor[axis]}%`;
+      target.setAttribute("aria-valuetext", value);
+      const output = target.parentElement?.querySelector("output");
+      if (output) output.value = value;
+      const { width, height, frameWidth, frameHeight, x, y } = cropBounds();
+      const map = document.getElementById("upscale-crop-map");
+      map?.style.setProperty("--crop-left", `${100 * x / width}%`);
+      map?.style.setProperty("--crop-top", `${100 * y / height}%`);
+      const coordinates = document.querySelector(".upscale-crop-coordinates");
+      if (coordinates) coordinates.textContent = `${frameWidth} × ${frameHeight} px · x=${x}, y=${y}`;
+      if (preview || (error && error.operation !== "inspect")) {
+        invalidate();
+        const sample = document.getElementById("upscale-sample-result");
+        if (sample) sample.innerHTML = comparison();
+        document.querySelector(".upscale-review > .asset-error")?.remove();
+        const submit = document.querySelector<HTMLButtonElement>('#upscale-form button[type="submit"]');
+        if (submit) submit.disabled = true;
+      }
+      return true;
+    }
     if (target instanceof HTMLInputElement && target.id === "upscale-split") {
       split = target.valueAsNumber;
       const wipe = target.closest<HTMLElement>(".upscale-wipe");
@@ -347,8 +374,6 @@ export function createUpscaleTool(hooks: Hooks) {
       case "upscale-scale": settings = { ...settings, scale: Number(target.value) }; batch = []; break;
       case "upscale-tile": settings = { ...settings, tile: Number(target.value) }; break;
       case "upscale-sample": sampleId = target.value; break;
-      case "upscale-x": anchor = { ...anchor, x: Number(target.value) }; break;
-      case "upscale-y": anchor = { ...anchor, y: Number(target.value) }; break;
       default: return false;
     }
     loadOverview();
