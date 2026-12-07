@@ -36,22 +36,42 @@ pub async fn install(app:&AppHandle,id:&str)->Result<(),String>{
     let mut bytes=Vec::new();while let Some(chunk)=response.chunk().await.map_err(|_|"Component transfer interrupted.")?{if bytes.len()+chunk.len()>p.bytes{return Err("Component exceeds its pinned size.".into());}bytes.extend_from_slice(&chunk);}
     activate_archive(&root,p,bytes).await
 }
+struct PendingArchive<'a> {
+    root: &'a Path,
+    path: PathBuf,
+}
+
+impl Drop for PendingArchive<'_> {
+    fn drop(&mut self) {
+        if crate::library::authorized_path(&self.path)
+            .is_ok_and(|path| path.parent() == Some(self.root))
+        {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
 async fn activate_archive(root:&Path,p:&Package,bytes:Vec<u8>)->Result<(),String>{
     let id=p.id;
+    let root=crate::library::authorized_path(root)?;
     let destination=root.join(format!("{}-{}",p.id,p.version));
     if destination.exists(){return Err("This component version is already present. Existing files were kept.".into());}
     if bytes.len()!=p.bytes||format!("{:x}",Sha256::digest(&bytes))!=p.hash{return Err("Component size or checksum mismatch. Nothing was installed.".into());}
-    let pending=root.join(format!("{id}-install-{}",crate::queue::now()));fs::create_dir(&pending).map_err(|e|e.to_string())?;
+    let path=root.join(format!("{id}-install-{}",crate::queue::now()));
+    fs::create_dir(&path).map_err(|e|e.to_string())?;
+    let staging=PendingArchive{root:&root,path};
+    let pending=&staging.path;
     let archive=pending.join("package.zip");fs::write(&archive,bytes).map_err(|e|e.to_string())?;
     let script=r#"$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:NAB_COMPONENT_ZIP); try { foreach($e in $z.Entries) { $n=$e.Name; if($n -eq $env:NAB_COMPONENT_EXE -or $n -match '^[a-zA-Z0-9_.-]+\.dll$' -or ($env:NAB_COMPONENT_ID -eq 'telegram' -and ($n -eq 'tdlib.native.win-x64.nuspec' -or $n -eq 'README.md')) -or $n -match '^(LICENSE|COPYING)([.][a-zA-Z0-9_-]+)?$') { if($e.Length -gt 67108864){throw 'Component entry exceeds size limit'}; if($n -match '^(LICENSE|COPYING)'){$n=$env:NAB_COMPONENT_ID+'-'+$n+'.txt'}; [IO.Compression.ZipFileExtensions]::ExtractToFile($e,[IO.Path]::Combine($env:NAB_COMPONENT_TARGET,$n),$false) } } } finally { $z.Dispose() }"#;
-    let mut command=tokio::process::Command::new("powershell.exe");command.args(["-NoProfile","-NonInteractive","-Command",script]).env("NAB_COMPONENT_ZIP",&archive).env("NAB_COMPONENT_TARGET",&pending).env("NAB_COMPONENT_EXE",p.executable).env("NAB_COMPONENT_ID",id);
+    let mut command=tokio::process::Command::new("powershell.exe");command.kill_on_drop(true).args(["-NoProfile","-NonInteractive","-Command",script]).env("NAB_COMPONENT_ZIP",&archive).env("NAB_COMPONENT_TARGET",pending).env("NAB_COMPONENT_EXE",p.executable).env("NAB_COMPONENT_ID",id);
     #[cfg(windows)]command.creation_flags(0x08000000);
     let result=command.output().await.map_err(|_|"Could not unpack verified component archive.")?;
     if !result.status.success()||!pending.join(p.executable).is_file(){return Err("The verified archive could not be unpacked. Existing files were kept.".into());}
     if id=="telegram"{fs::write(pending.join("telegram-NOTICES.txt"),include_str!("../../licenses/tdlib-native.txt")).map_err(|e|e.to_string())?;}
-    let mut inventory=Inventory{files:vec![]};for entry in fs::read_dir(&pending).map_err(|e|e.to_string())?{let path=entry.map_err(|e|e.to_string())?.path();let name=path.file_name().ok_or("Invalid package entry.")?.to_string_lossy().into_owned();if name=="package.zip"{continue;}inventory.files.push((name,digest(&path)?));}
+    fs::remove_file(&archive).map_err(|e|e.to_string())?;
+    let mut inventory=Inventory{files:vec![]};for entry in fs::read_dir(pending).map_err(|e|e.to_string())?{let path=entry.map_err(|e|e.to_string())?.path();let name=path.file_name().ok_or("Invalid package entry.")?.to_string_lossy().into_owned();inventory.files.push((name,digest(&path)?));}
     fs::write(pending.join("inventory.json"),serde_json::to_vec(&inventory).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-    fs::rename(&pending,&destination).map_err(|_|"Could not activate the verified component. The complete package was kept for retry.")?;
+    fs::rename(pending,&destination).map_err(|_|"Could not activate the verified component. Retry the installation.")?;
     fs::write(root.join(format!("{}.enabled",if id=="torrent"{"files"}else{id})),b"1").map_err(|e|e.to_string())?;
     Ok(())
 }
@@ -72,4 +92,44 @@ pub fn remove(root:&Path,id:&str)->Result<(),String>{
 pub(crate) async fn provision_document_workflow_fixture(root:&Path,archive:&Path)->Result<(),String>{
     let package=PACKAGES.iter().find(|package|package.id=="documents").ok_or("No pinned document fixture package.")?;
     activate_archive(root,package,fs::read(archive).map_err(|error|error.to_string())?).await
+}
+
+#[cfg(all(test, windows))]
+#[tokio::test]
+async fn archive_activation_cleans_the_zip_and_failed_staging() {
+    let parent = crate::library::authorized_path(&std::env::temp_dir()).unwrap();
+    let path = crate::store::temporary_path(&parent, "nabnab-component-archive");
+    fs::create_dir(&path).unwrap();
+    let scratch = PendingArchive { root: &parent, path };
+    let path = &scratch.path;
+    let input = path.join("fixture");
+    fs::write(&input, b"synthetic component").unwrap();
+    let zip = path.join("fixture.zip");
+    let (_, cancel) = tokio::sync::watch::channel(false);
+    crate::portable_zip::write_generated(&zip, &[("mutool.exe".into(), input)], cancel)
+        .await
+        .unwrap();
+    let bytes = fs::read(&zip).unwrap();
+    let root = path.join("components");
+    fs::create_dir(&root).unwrap();
+    let documents = PACKAGES.iter().find(|package| package.id == "documents").unwrap();
+    let mut package = Package {
+        id: documents.id,
+        name: documents.name,
+        version: documents.version,
+        bytes: bytes.len(),
+        license: documents.license,
+        url: documents.url,
+        hash: Box::leak(format!("{:x}", Sha256::digest(&bytes)).into_boxed_str()),
+        executable: "missing.exe",
+    };
+    assert!(activate_archive(&root, &package, bytes.clone()).await.is_err());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+
+    package.executable = documents.executable;
+    activate_archive(&root, &package, bytes).await.unwrap();
+    let executable = verify(&root, documents.id).unwrap();
+    assert_eq!(fs::read(&executable).unwrap(), b"synthetic component");
+    assert!(!executable.with_file_name("package.zip").exists());
+    assert!(root.join("documents.enabled").is_file());
 }
