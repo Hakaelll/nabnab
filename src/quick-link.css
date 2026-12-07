@@ -1,0 +1,27 @@
+:root { color-scheme: dark; font-family: "Segoe UI Variable", "Segoe UI", sans-serif; color: #e9ebef; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+main { padding: 5px 6px; }
+form { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  height: 52px; padding: 5px 6px 5px 16px; border: 1px solid #454951; border-radius: 13px;
+  background: linear-gradient(110deg, #1d2027, #111217 62%); box-shadow: inset 0 1px #ffffff12;
+}
+.opaque form { background: #16181d; box-shadow: none; }
+input, button { font: inherit; color: inherit; }
+input { width: 100%; padding: 0; min-height: 36px; border: 0; outline: 0; background: transparent; font-size: 14px; }
+input::placeholder { color: #a7abb5; opacity: 1; }
+form:focus-within { border-color: #777e8c; }
+button { display: grid; place-items: center; width: 37px; height: 37px; padding: 0; border: 1px solid transparent;
+  border-radius: 8px; background: transparent; cursor: pointer;
+}
+button svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+button:hover { background: #292d35; }
+button:active { background: #323642; }
+button:focus-visible { outline: 1px solid #e9ebef; outline-offset: -2px; }
+#quick-link-error { width: fit-content; margin: 3px 0 0 14px; padding: 2px 6px; border-radius: 4px;
+  background: #16181d; color: #f5bcba; font-size: 11px;
+}
+@media (forced-colors: active) {
+  form, button { border-color: ButtonText; }
+  form:focus-within, button:focus-visible { outline: 2px solid Highlight; }
+}

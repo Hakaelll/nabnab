@@ -55,6 +55,7 @@ pub fn playback_tray_available(
         } else if state.shortcut.is_none() {
             let app = app.clone();
             state.shortcut = Some(Shortcut::register(
+                true,
                 &[(VK_M as u32, "Ctrl+Shift+M")],
                 "Ctrl+Shift+M is already in use. You can open the mini player from the nabnab tray menu.",
                 move || {
@@ -74,7 +75,7 @@ pub fn release_playback_shortcut(app: &AppHandle) {
     let _ = app;
 }
 
-fn show_main(app: &AppHandle) -> Result<(), String> {
+pub(crate) fn show_main(app: &AppHandle) -> Result<(), String> {
     let window = app
         .get_window("main")
         .ok_or("The main window is unavailable.")?;

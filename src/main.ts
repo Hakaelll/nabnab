@@ -1530,6 +1530,11 @@ if(desktop){
     await listen<boolean>('playback-mini-restored',({payload})=>audioPlayer.nativeMiniRestored(payload),{target:{kind:"Webview",label:"main"}});
     await listen('playback-mini-open',audioPlayer.openFloatingMini,{target:{kind:"Webview",label:"main"}});
     await listen<WheelAction>('quick-skip-action',({payload})=>audioPlayer.wheelAction(payload),{target:{kind:"Webview",label:"main"}});
+    await listen<string>('quick-link-submitted',({payload})=>void(async()=>{
+      if(audioPlayer.isExpanded())audioPlayer.backFromStage();
+      if(batches.active)await batches.close();
+      navigate('home');updateSourceInput(payload);await inspect();
+    })().catch(showError),{target:{kind:"Webview",label:"main"}});
     let wasMinimized = await nativeWindow.isMinimized();
     await nativeWindow.onResized(async () => {
       const minimized = await nativeWindow.isMinimized();
@@ -1571,6 +1576,7 @@ if(desktop){
     await listen<string>('browser-draft',({payload})=>void(async()=>{await refresh();const draft=snapshot.drafts?.find(d=>d.id===payload);if(!draft)return;if(draft.savedForLater){notify(t('Enlaces guardados en Biblioteca > Para después.','Links saved in Library > For later.'),'success');}else{navigate('home');await batches.open(draft);}})().catch(showError));
     await listen<string>('app-warning',({payload})=>notify(payload));
     const state=await command<Startup>('startup');snapshot=state;enginesReady=state.enginesReady;void command<CaptureStatus>('screen_capture_status').then(value=>{if(value)screenCapture.acceptStatus(value);}).catch(()=>{});localTimezone=await command<string>('local_timezone').catch(()=> 'UTC');audioPlayer.restore();renderCurrent();if(state.engineError)notify(t("Algunos motores requieren preparación. Revisa Motores en Ajustes.", "Some engines require preparation. Review Engines in Settings."),'info',state.engineError);
+    void command('quick_link_register').catch(showError);
   }catch(error){showError(error);}
 }else{for(const button of document.querySelectorAll<HTMLButtonElement>('.window-actions button'))button.disabled=true;}
 required<HTMLTextAreaElement>('#url').focus({preventScroll:true});

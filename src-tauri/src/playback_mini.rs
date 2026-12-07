@@ -141,6 +141,11 @@ fn restore(app: &AppHandle, dock: bool) -> tauri::Result<()> {
     view.set_focus()
 }
 
+pub(crate) fn restore_main_view(app: &AppHandle) -> Result<(), String> {
+    swap(|| restore(app, true)).map_err(|error| error.to_string())?;
+    crate::preferences::show_main(app)
+}
+
 #[tauri::command]
 pub async fn playback_mini_window(
     app: AppHandle,

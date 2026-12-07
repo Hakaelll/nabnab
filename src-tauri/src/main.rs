@@ -67,6 +67,7 @@ mod local_media;
 mod playback_preview;
 mod playback_audio;
 mod playback_mini;
+mod quick_link;
 mod quick_skip;
 mod styled_captions;
 mod media;
@@ -1252,6 +1253,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .manage(quick_skip::DesktopWheel::default())
+        .manage(quick_link::QuickLink::default())
         .manage(preferences::DesktopPlayback::default())
         .manage(courses::browser::Reviews::default())
         .register_uri_scheme_protocol("nabmedia", |context, request| {
@@ -1268,6 +1270,7 @@ fn main() {
                 }
                 tauri::WindowEvent::Destroyed => {
                     quick_skip::shutdown(window.app_handle());
+                    quick_link::shutdown(window.app_handle());
                     preferences::release_playback_shortcut(window.app_handle());
                 }
                 _ => {}
@@ -1277,6 +1280,7 @@ fn main() {
             playback_mini::playback_mini_window,
             preferences::playback_tray_available,
             quick_skip::quick_skip_session, quick_skip::quick_skip_overlay,
+            quick_link::quick_link_register, quick_link::quick_link_close,
             web_archive::archive_document,web_archive::archive_add_annotation,web_archive::archive_remove_annotation,web_archive::queue_article_export,
             capture_operations::screen_capture_status,capture_operations::screen_capture_sources,capture_operations::screen_capture_preview,capture_operations::cancel_screen_capture_preview,capture_operations::screen_capture_start,capture_operations::screen_capture_stop,capture_operations::screen_capture_save_replay,capture_operations::screen_capture_screenshot,capture_operations::screen_capture_recoverable,capture_operations::queue_screen_capture_recovery,
             voice_operations::voice_status,voice_operations::voice_prepare,voice_operations::voice_sample,voice_operations::voice_plan_status,voice_operations::voice_segment_audio,voice_operations::queue_voice,voice_operations::voice_pause_job,voice_operations::cancel_voice_request,

@@ -1254,7 +1254,7 @@ export function createAudioPlayer(hooks: Hooks) {
 
   return { mount, render, restore, play, playAt, playFrom, compareTrack, auditionTrack, restoreComparison, comparison: () => comparison?.queue ? "queue" : comparison ? "empty" : undefined, pause: () => media?.pause(), add, playNext, remove, forgetLibraryItem, input, click, key, current, nextEntries, seek, persist, detachMini, openFloatingMini,
     nativeMiniRestored: (dock: boolean) => { setDetached(false); if (dock) dockMini(); },
-    syncDesktopWheel, wheelAction, isExpanded: () => expanded, isDetached: () => detached,
+    syncDesktopWheel, wheelAction, backFromStage, isExpanded: () => expanded, isDetached: () => detached,
     timeFor: (id: string) => id === currentId() && matchesSource() && media?.readyState ? media.currentTime : undefined,
     time: () => media?.currentTime ?? 0 };
 }

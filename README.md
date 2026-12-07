@@ -4,6 +4,8 @@ nabnab is a Windows desktop app for downloading media and documents, organizing 
 
 [Download the Windows x64 installer](https://github.com/Hakaelll/nabnab/releases/latest) · [Run from source](#run-from-source) · [Browse supported platforms](docs/PLATFORMS.md) · [See the Home screen](docs/brand/home.webp)
 
+While nabnab is open, press **Ctrl + Space** to paste a link into a small desktop launcher. Press **Enter** to review it in nabnab or **Esc** to dismiss the launcher. [Desktop launcher](docs/quick-link.webp)
+
 ## Get started
 
 The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps your installation folder and app data. This README describes the current `main` branch. Check the release notes for the features bundled in the installer. [Release notes](docs/releases/0.3.1.md) · [Migration guide](docs/MIGRATION.md)
@@ -33,7 +35,7 @@ In **Details**, choose **Verify file** to compare the current contents with the 
 | **Ctrl + Shift + M** | Open or focus the floating player with audio or video loaded, even while nabnab is minimized. |
 | **Alt + mouse wheel** | Browse the audio queue in Quick Skip, even while nabnab is minimized. Release **Alt** to play the selected track or press **Esc** to cancel. |
 
-The two desktop shortcuts are listed in **Settings → General → Desktop playback**. [Playback controls](docs/playback.md) · [Audio mini player](docs/playback/mini-audio.png) · [Video mini player](docs/playback/mini-video.png) · [Quick Skip](docs/playback/quick-skip-desktop.png)
+The shortcuts are listed in **Settings → General → Desktop shortcuts**. [Playback controls](docs/playback.md) · [Audio mini player](docs/playback/mini-audio.png) · [Video mini player](docs/playback/mini-video.png) · [Quick Skip](docs/playback/quick-skip-desktop.png)
 
 ## Sources and courses
 

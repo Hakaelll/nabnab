@@ -12,7 +12,9 @@ const settingIcons: Record<SettingsSection,Icon> = {
 export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, desktop: boolean): string {
   const settings=snapshot.settings;
   const playbackShortcuts = desktop ? `<div class="preference-group">
-    <h3>${t("Reproducción desde el escritorio", "Desktop playback")}</h3>
+    <h3>${t("Atajos del escritorio", "Desktop shortcuts")}</h3>
+    <div class="setting-row"><div><strong>${t("Pegar un enlace", "Paste a link")}</strong>
+      <p>${t("Abre una barra flotante para analizar un enlace, incluso con nabnab minimizado.", "Open a floating bar to analyze a link, even when nabnab is minimized.")}</p></div><kbd>${t("Ctrl + Espacio", "Ctrl + Space")}</kbd></div>
     <div class="setting-row"><div><strong>${t("Abrir minirreproductor", "Open mini player")}</strong>
       <p>${t("Abre el audio o vídeo cargado, incluso con nabnab minimizado. Si activas el icono de la bandeja, también puedes abrirlo desde su menú.", "Open the loaded audio or video, even when nabnab is minimized. If the tray icon is enabled, you can also open it from its menu.")}</p></div><kbd>${t("Ctrl + Mayús + M", "Ctrl + Shift + M")}</kbd></div>
     <div class="setting-row"><div><strong>${t("Salto rápido", "Quick skip")}</strong>

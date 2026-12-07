@@ -8,6 +8,7 @@ pub struct Shortcut {
 impl Shortcut {
     pub fn replay(callback: impl Fn() + Send + 'static) -> Result<Self, String> {
         Self::register(
+            true,
             &[(0x77, "Ctrl+Shift+F8"), (0x78, "Ctrl+Shift+F9"), (0x79, "Ctrl+Shift+F10")],
             "The replay shortcut is in use by another app. Save from the visible capture control or release Ctrl+Shift+F8, F9 or F10.",
             callback,
@@ -16,6 +17,7 @@ impl Shortcut {
 
     #[cfg(windows)]
     pub fn register(
+        shift: bool,
         keys: &'static [(u32, &str)],
         unavailable: &'static str,
         callback: impl Fn() + Send + 'static,
@@ -27,7 +29,8 @@ impl Shortcut {
             unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE); }
             let mut label = None;
             for &(key, name) in keys {
-                if unsafe { RegisterHotKey(std::ptr::null_mut(), 0x4e42, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, key) } != 0 {
+                let modifiers = MOD_CONTROL | MOD_NOREPEAT | if shift { MOD_SHIFT } else { 0 };
+                if unsafe { RegisterHotKey(std::ptr::null_mut(), 0x4e42, modifiers, key) } != 0 {
                     label = Some(name.to_owned());
                     break;
                 }
@@ -47,6 +50,7 @@ impl Shortcut {
     }
     #[cfg(not(windows))]
     fn register(
+        _shift: bool,
         _keys: &'static [(u32, &str)],
         _unavailable: &'static str,
         _callback: impl Fn() + Send + 'static,
