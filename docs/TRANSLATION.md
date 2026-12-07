@@ -40,7 +40,7 @@ Abre **Herramientas → Subtítulos → Crear doblaje** o búscalo con **Ctrl + 
 
 **Escuchar muestra** compara la duración de la voz con el tiempo disponible. Si necesita acelerarse, reproduce el mismo ajuste que usa el WAV. El panel muestra el tiempo original, la duración ajustada y el intervalo disponible. Si la frase sigue siendo demasiado larga, **Editar este segmento** abre la traducción correspondiente.
 
-Durante la preparación de la muestra o la revisión de las pistas de vídeo, **Cancelar** detiene la operación y devuelve el foco a su botón para que puedas reintentarla con el teclado.
+Durante la preparación de la muestra o la revisión de las pistas de vídeo, **Cancelar** solicita detener la operación y devuelve el foco a su botón. Puedes reintentar de inmediato. Una respuesta tardía de la operación cancelada se descarta.
 
 ![Muestra de 1,70 segundos ajustada a 1,41 segundos para un intervalo de 1,45 segundos](dubbing-adjusted-preview.png)
 

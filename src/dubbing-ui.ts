@@ -37,7 +37,8 @@ const pending = (job: Job | undefined) => job && (activeStates.includes(job.stat
 
 export function createDubbing(hooks: Hooks) {
   const { t } = hooks;
-  let status: VoiceStatus | null = null, busy = false, error = "";
+  let status: VoiceStatus | null = null, error = "";
+  let operation: symbol | null = null;
   let voiceId = "", rate = 0, volume = 100, videoId = "", sampleCue = 0;
   let mode: DubVideoOptions["mode"] = "alternate";
   let audioReview: { videoId: string; tracks: OriginalAudio[]; reviewedFailure?: { id: string; runId: number } } | null = null;
@@ -45,6 +46,7 @@ export function createDubbing(hooks: Hooks) {
   let instrumentalId = "";
   let player: HTMLAudioElement | null = null, sampleUrl = "", sampleText = "";
   let inspection: { id: number; command: LocalInspection } | null = null;
+  let lastInspectionId = 0;
   let sampleTiming: Omit<TimedSample, "wav" | "segmentText"> | null = null;
   let focusControl: "dub-play-sample" | "dub-review-audio" | "dub-original-audio" | null = null;
   let observed = "";
@@ -147,7 +149,7 @@ export function createDubbing(hooks: Hooks) {
       <div class="dub-timing-head"><h3 id="dub-timing-title">${heading}</h3><span class="field-note">WAV</span></div>
       <p class="field-note">${t("Abre un segmento para acortarlo en el editor.", "Open a cue to shorten it in the editor.")}</p>
       <ol>${issues.map(index => `<li>
-        ${action("dub-edit-cue", `${t("Editar segmento", "Edit cue")} ${index + 1}`, "document", "quiet", `data-index="${index}" aria-describedby="dub-time-${index}" ${busy ? "disabled" : ""}`)}
+        ${action("dub-edit-cue", `${t("Editar segmento", "Edit cue")} ${index + 1}`, "document", "quiet", `data-index="${index}" aria-describedby="dub-time-${index}" ${operation ? "disabled" : ""}`)}
         <time id="dub-time-${index}">${h(hooks.cueTiming(index))}</time>
       </li>`).join("")}</ol>
     </section>`;
@@ -161,12 +163,14 @@ export function createDubbing(hooks: Hooks) {
     if (inspection) {
       const { id } = inspection;
       inspection = null;
+      operation = null;
       void hooks.command("cancel_voice_request", { requestId: id }).catch(() => {});
     }
   }
 
   async function inspectLocal<T>(command: LocalInspection, args: Record<string, unknown>, apply: (result: T) => void) {
-    const request = { command, id: Date.now() * 1000 + (command === "dub_sample" ? 917 : 918) };
+    lastInspectionId = Math.max(Date.now() * 1000 + 917, lastInspectionId + 1000);
+    const request = { command, id: lastInspectionId };
     inspection = request;
     hooks.render();
     try {
@@ -268,6 +272,7 @@ export function createDubbing(hooks: Hooks) {
     const audio = publishedTranslationFile(wav, library);
     const video = publishedTranslationFile(mux, library);
     const issues = timingIssues(job);
+    const busy = operation !== null;
     const disabled = busy || hooks.hasEdits();
     const paused = job?.state === "paused";
     const voiceInProgress = !audio && job && pending(job);
@@ -310,11 +315,19 @@ export function createDubbing(hooks: Hooks) {
   }
 
   async function run(task: () => Promise<void>) {
-    if (busy) return;
-    busy = true; error = ""; hooks.render();
+    if (operation) return;
+    const current = Symbol();
+    operation = current;
+    error = "";
+    hooks.render();
     try { await task(); }
-    catch (cause) { if (!isCancelled(cause)) error = String(cause).slice(0, 600); }
-    finally { busy = false; hooks.render(); }
+    catch (cause) { if (operation === current && !isCancelled(cause)) error = String(cause).slice(0, 600); }
+    finally {
+      if (operation === current) {
+        operation = null;
+        hooks.render();
+      }
+    }
   }
 
   async function load() {
@@ -348,16 +361,16 @@ export function createDubbing(hooks: Hooks) {
     }
     if (actionName === "dub-edit-cue") {
       const index = Number(button.dataset.index);
-      if (!busy && timingIssues().includes(index)) await hooks.focusCue(index);
+      if (!operation && timingIssues().includes(index)) await hooks.focusCue(index);
       return true;
     }
     if (actionName === "dub-edit-sample") {
-      if (!busy && sampleTiming?.fit === "tooLong") await hooks.focusCue(sampleCue);
+      if (!operation && sampleTiming?.fit === "tooLong") await hooks.focusCue(sampleCue);
       return true;
     }
     if (actionName === "dub-review-audio") {
       const videoId = videoChoice();
-      if (!videoId || mode !== "mix" || busy || hooks.hasEdits()) return true;
+      if (!videoId || mode !== "mix" || operation || hooks.hasEdits()) return true;
       const previousId = originalAudioId;
       const previousJob = videoJob();
       await run(async () => {
@@ -378,7 +391,7 @@ export function createDubbing(hooks: Hooks) {
     }
     if (actionName !== "dub-sample" && actionName !== "dub-queue-voice" && actionName !== "dub-queue-video") return false;
     const choice = selection(), draft = hooks.draft();
-    if (!choice || !draft || hooks.hasEdits() || busy) return true;
+    if (!choice || !draft || hooks.hasEdits() || operation) return true;
     await run(async () => {
       if (actionName === "dub-sample") {
         stopSample();
@@ -386,10 +399,13 @@ export function createDubbing(hooks: Hooks) {
           sampleUrl = URL.createObjectURL(audioBlob(sample.wav)); sampleText = sample.segmentText;
           const { fit, speechSeconds, availableSeconds, duration, truncated } = sample;
           sampleTiming = { fit, speechSeconds, availableSeconds, duration, truncated };
-          player = document.createElement("audio"); player.controls = true; player.src = sampleUrl;
-          player.setAttribute("aria-label", t("Muestra de la voz traducida", "Translated voice sample"));
+          const samplePlayer = document.createElement("audio");
+          samplePlayer.controls = true;
+          samplePlayer.src = sampleUrl;
+          samplePlayer.setAttribute("aria-label", t("Muestra de la voz traducida", "Translated voice sample"));
+          player = samplePlayer;
           hooks.render();
-          requestAnimationFrame(() => { if (sampleUrl) void player?.play().catch(() => {}); });
+          requestAnimationFrame(() => { if (player === samplePlayer) void samplePlayer.play().catch(() => {}); });
         });
       } else if (actionName === "dub-queue-voice") {
         const previous = matchingVoices()[0];

@@ -1556,15 +1556,19 @@ try {
   await dubSample.click();
   await page.waitForFunction(() => Boolean(fixture.dubSample));
   await page.getByText("Preparando muestra de voz…", {exact: true}).waitFor();
+  await page.evaluate(() => { fixture.cancelledDubSample = fixture.dubSample; });
   await page.locator('[data-action="dub-cancel"]').click();
-  const cancellationId = await page.evaluate(() => fixture.dubSample.requestId);
+  const cancellationId = await page.evaluate(() => fixture.cancelledDubSample.requestId);
   await page.waitForFunction(id => fixture.calls.some(call => call.cmd === "cancel_voice_request" && call.args.requestId === id), cancellationId);
-  await page.evaluate(() => fixture.dubSample.reject("Late sample failure"));
   await page.locator("#dub-play-sample:enabled").waitFor();
   assert.equal(await page.locator(".dub-expanded [role=alert]").count(), 0);
   await page.waitForFunction(() => document.activeElement.id === "dub-play-sample");
   await dubSample.press("Enter");
   await page.waitForFunction(id => fixture.dubSample.requestId !== id, cancellationId);
+  await page.evaluate(() => fixture.cancelledDubSample.reject("Late sample failure"));
+  await page.getByText("Preparando muestra de voz…", {exact: true}).waitFor();
+  assert.equal(await dubSample.isDisabled(), true);
+  assert.equal(await page.locator(".dub-expanded [role=alert]").count(), 0);
   await page.evaluate(() => fixture.dubSample.resolve({
     wav: [82,73,70,70,38,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,2,0,0,0,0,0],
     duration: 5, segmentText: "Texto previo", truncated: false, fit: "tooLong", speechSeconds: 5, availableSeconds: 3.5,
@@ -1574,12 +1578,15 @@ try {
   await page.locator("#dub-mode").selectOption("mix");
   await page.locator("#dub-review-audio").click();
   await page.getByText("Revisando pistas del vídeo…", {exact: true}).waitFor();
+  await page.evaluate(() => { fixture.cancelledDubTracks = fixture.dubTracks; });
   await page.locator('[data-action="dub-cancel"]').click();
-  await page.evaluate(() => fixture.dubTracks.reject("Late track failure"));
   await page.waitForFunction(() => document.activeElement.id === "dub-review-audio");
   assert.equal(await page.locator(".dub-expanded [role=alert]").count(), 0);
   await page.locator("#dub-review-audio").press("Enter");
   await page.waitForFunction(() => fixture.calls.filter(call => call.cmd === "inspect_dub_video_audio").length === 2);
+  await page.evaluate(() => fixture.cancelledDubTracks.resolve([{id: "stale", title: "Stale audio", language: "es", codec: "aac"}]));
+  await page.getByText("Revisando pistas del vídeo…", {exact: true}).waitFor();
+  assert.equal(await page.locator("#dub-original-audio").count(), 0);
   await page.evaluate(() => fixture.dubTracks.reject("Active track failure"));
   await page.locator(".dub-expanded [role=alert]").getByText("Active track failure", {exact: true}).waitFor();
 
