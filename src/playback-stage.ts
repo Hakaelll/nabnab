@@ -496,14 +496,22 @@ export function createPlaybackStage(host: HTMLElement, media: HTMLVideoElement, 
       ${music ? `<section class="stage-panel stage-options music-track" id="stage-panel-track" data-stage-panel="track" aria-label="${t("Información de la pista", "Track information")}" hidden></section>
         <section class="stage-panel music-queue" id="stage-panel-queue" data-stage-panel="queue" aria-label="${t("Cola de reproducción", "Playback queue")}" hidden></section>
         <section class="stage-panel music-scenes" id="stage-panel-scenes" data-stage-panel="scenes" aria-label="${t("Escenas", "Scenes")}" hidden><div id="music-scene-controls"></div></section>` : ""}
-      <div class="stage-panel stage-options" id="stage-panel-options" data-stage-panel="options" hidden>
-        <label for="stage-rate">${t("Velocidad", "Speed")}<select id="stage-rate">${playbackRates.map(rate => option(String(rate), `${rate}×`, String(preferences.rate))).join("")}</select></label>
-        ${music ? `<label class="toggle"><input type="checkbox" id="audio-resume-music" ${preferences.resumeMusic ? "checked" : ""}>${t("Reanudar pistas de música", "Resume music tracks")}</label>` : `<label for="stage-fit">${t("Imagen", "Picture")}<select id="stage-fit">${option("contain", t("Ajustar", "Fit"), preferences.fill ? "cover" : "contain")}${option("cover", t("Rellenar · recorta la imagen", "Fill · crops the image"), preferences.fill ? "cover" : "contain")}</select></label>`}
-        ${music ? "" : '<div id="stage-audio-options" hidden></div>'}
-        ${chapterOptions.length ? `<div class="stage-chapter-picker"><label for="stage-chapter">${t("Capítulos", "Chapters")}</label>
-          <select id="stage-chapter">${option("", t("Ir a un capítulo", "Go to a chapter"), "")}${chapterOptions.join("")}</select></div>` : ""}
-        <label class="toggle"><input type="checkbox" id="stage-autoplay" ${preferences.autoplay ? "checked" : ""}>${t("Reproducir el siguiente archivo", "Play next file")}</label>
-      </div>
+      <section class="stage-panel stage-options" id="stage-panel-options" data-stage-panel="options" aria-labelledby="stage-options-heading" hidden>
+        <h2 class="stage-options-heading" id="stage-options-heading">${icon("settings")}${t("Opciones de reproducción", "Playback options")}</h2>
+        <div class="stage-option-group" role="group" aria-labelledby="stage-current-heading">
+          <h3 id="stage-current-heading">${music ? t("Pista actual", "Current track") : t("Vídeo actual", "Current video")}</h3>
+          <label class="stage-option-row" for="stage-rate">${t("Velocidad", "Speed")}<select id="stage-rate">${playbackRates.map(rate => option(String(rate), `${rate}×`, String(preferences.rate))).join("")}</select></label>
+          ${music ? "" : `<label class="stage-option-row" for="stage-fit">${t("Encuadre", "Framing")}<select id="stage-fit">${option("contain", t("Ajustar", "Fit"), preferences.fill ? "cover" : "contain")}${option("cover", t("Rellenar (recorta bordes)", "Fill (crops edges)"), preferences.fill ? "cover" : "contain")}</select></label>
+            <div id="stage-audio-options" hidden></div>`}
+          ${chapterOptions.length ? `<label class="stage-chapter-picker" for="stage-chapter">${t("Capítulos", "Chapters")}
+            <select id="stage-chapter">${option("", t("Ir a un capítulo", "Go to a chapter"), "")}${chapterOptions.join("")}</select></label>` : ""}
+        </div>
+        <div class="stage-option-group" role="group" aria-labelledby="stage-continuity-heading">
+          <h3 id="stage-continuity-heading">${t("Continuidad", "Playback continuity")}</h3>
+          <label class="stage-option-row">${t("Reproducir el siguiente archivo", "Play next file")}<input type="checkbox" id="stage-autoplay" ${preferences.autoplay ? "checked" : ""}></label>
+          ${music ? `<label class="stage-option-row">${t("Reanudar pistas de música", "Resume music tracks")}<input type="checkbox" id="audio-resume-music" ${preferences.resumeMusic ? "checked" : ""}></label>` : ""}
+        </div>
+      </section>
       ${progress ? `<section class="stage-prompt" aria-label="${t("Posición guardada", "Saved position")}">
         <strong>${t("Posición guardada", "Saved position")} · ${durationLabel(progress)}</strong><div class="button-group">
         ${button("resume", t("Continuar", "Continue"), undefined, 'id="stage-resume"')}

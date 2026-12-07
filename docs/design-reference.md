@@ -8,6 +8,8 @@ Los controles compartidos distinguen la acción principal con plata sólida, las
 
 [Navegación de Biblioteca a 900 píxeles](refined-library-controls.webp) · [Controles de Eliminar fondo a 1180 píxeles](refined-image-controls.webp)
 
+El panel del reproductor separa los ajustes del archivo actual de los que afectan a la continuidad. Las etiquetas se alinean a la izquierda y los valores a la derecha. Desde el botón de opciones, Intro lleva a Velocidad y Esc devuelve el foco al botón. [Opciones de reproducción](playback-options.webp) · [Controles del monitor de Kdenlive](https://docs.kdenlive.org/en/user_interface/monitors/clip_monitor.html)
+
 La marca actual dibuja una **N** con dos planos plegados. Las diagonales siguen una pendiente 3:4 y el hueco entre las piezas conserva un píxel a 16 px. Usa plata `#E9EBEF` sobre grafito `#090A0C`. Windows, la extensión y el favicon usan el monograma sobre una placa oscura. Inicio usa la versión de partículas y repite la sólida junto al campo de entrada. Las portadas de GitHub llevan el nombre en Segoe UI y trasladan el ángulo del monograma a tres planos de grafito. Para regenerarlas, ejecuta `python scripts/prepare-artwork.py --brand-font-dir C:/Windows/Fonts`. [Banner del README](brand/github-banner.webp) · [Vista previa social de GitHub](brand/github-social-preview.jpg) · [Inicio](brand/home.webp)
 
 En **Descargas**, la cabecera **En curso** suma la velocidad de recepción de los trabajos que coinciden con la búsqueda y el filtro. Cuando alguna descarga todavía no informa de su velocidad, la cabecera muestra **Velocidad medida**. [Vista compacta con dos descargas](download-speed.png)
