@@ -148,6 +148,10 @@ La cola acepta documentos, imágenes y archivos comprimidos desde el CDN oficial
 
 Desde **Materiales**, pulsa **Ver en Descargas** para abrir el trabajo de ese adjunto. Si falla, allí puedes consultar el error y reintentar el mismo trabajo. **Volver al material** recupera la lección y devuelve el foco a su adjunto.
 
+Antes de pulsar **Añadir a la cola**, abre **Revisar selección** para ver todos los archivos marcados, agrupados por unidad y lección. Puedes quitar un archivo desde esa lista y enviar hasta 200 materiales en una operación.
+
+![Selección de dos archivos de lecciones distintas con datos de prueba](course-queue-selection.webp)
+
 ![Detalle de una descarga de curso fallida con datos de prueba](course-attachment-download.png)
 
 Las pruebas usan enlaces y archivos sintéticos. Rust comprueba la selección persistente y la conservación de notas, y la interfaz en Edge comprueba la revisión y el envío selectivo a la cola a 900 y 1180 px. Queda por verificar la transferencia contra el CDN de Skillshare desde una clase autorizada.

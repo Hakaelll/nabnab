@@ -93,7 +93,10 @@ const fixture = `
         {...lesson("second", "Second lesson"), assets: [material("map-a", "Mapa geodésico.pdf"), material("map-b", "Guía geodésica.pdf")]},
         {...lesson("unit-resources-unit", "Attachments"), learned: true},
       ]),
-      {...course("course-b", "Edición de sonido", [lesson("first", "Other course lesson")]),
+      {...course("course-b", "Edición de sonido", [
+        {...lesson("first", "Other course lesson"), assets: [{...material("brief", "Guía de mezcla.pdf"), status: "downloadable"}]},
+        {...lesson("mix", "Mezcla final"), assets: [{...material("review", "Lista de revisión.pdf"), status: "downloadable"}]},
+      ]),
         provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
     ];
     state.courses = fixture.courses;
@@ -371,6 +374,7 @@ const fixture = `
     if (cmd === "inspect_gallery") return {id: "images", title: "Images", provider: "X / Twitter",
       assets: [], offset: 0, hasMore: false, warnings: []};
     if (cmd === "list_courses") return fixture.courses ?? [];
+    if (cmd === "queue_course_assets" && location.search === "?course-notes") return [];
     if (cmd === "save_course_note") return new Promise(resolve => {
       fixture.finishNote = () => {
         const course = fixture.courses.find(course => course.id === args.courseId);
@@ -1399,6 +1403,21 @@ try {
   await searchCourse("sonido skillshare", "Edición de sonido", "Skillshare");
   assert.equal(await noteText.inputValue(), "");
   assert.equal(await noteTime.inputValue(), "");
+  const queueSelection = page.getByRole("region", {name: "Selección de descargas"});
+  const guide = page.getByRole("checkbox", {name: "Seleccionar Guía de mezcla.pdf"});
+  await guide.press("Space");
+  await selectLesson("mix");
+  await page.getByRole("checkbox", {name: "Seleccionar Lista de revisión.pdf"}).press("Space");
+  const queueReview = queueSelection.locator("summary");
+  await queueReview.press("Enter");
+  assert.deepEqual(await queueSelection.getByRole("heading").allTextContents(), ["UnitOther course lesson", "UnitMezcla final"]);
+  await queueSelection.getByRole("button", {name: "Quitar Guía de mezcla.pdf", exact: true}).press("Enter");
+  assert.equal(await queueReview.evaluate(element => element === document.activeElement && element.parentElement.open), true);
+  assert.equal(await queueSelection.getByText("Guía de mezcla.pdf", {exact: true}).count(), 0);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_course_assets").length), 0);
+  await queueSelection.getByRole("button", {name: "Añadir a la cola"}).click();
+  await queueSelection.getByText("0 materiales seleccionados", {exact: true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => fixture.calls.find(call => call.cmd === "queue_course_assets").args.assetIds), ["review"]);
   await backToCourses.click();
   await openCourse("course-a");
   assert.equal(await noteText.inputValue(), "First draft");

@@ -137,6 +137,34 @@ export function createCoursesController(hooks: CourseHooks) {
     return jobs.sort((a, b) => Number(active(b)) - Number(active(a)) || b.createdAt - a.createdAt)[0];
   }
   const available = (asset: CourseAsset, job = downloadFor(asset)) => asset.status === "downloadable" && !local(asset) && (!job || !active(job));
+  const queueLimit = 200;
+  function selectedMaterials(course: Course) {
+    return course.sections.flatMap(section => section.lessons.flatMap(lesson => {
+      const assets = lesson.assets.filter(asset => selected.has(asset.id) && available(asset));
+      return assets.length ? [{ section, lesson, assets }] : [];
+    }));
+  }
+
+  function queueSelection(course: Course) {
+    const groups = selectedMaterials(course);
+    const count = groups.reduce((total, group) => total + group.assets.length, 0);
+    const countLabel = count === 1 ? t("1 material seleccionado", "1 material selected")
+      : t(`${count} materiales seleccionados`, `${count} materials selected`);
+    return `<section class="course-queue-selection" aria-label="${t("Selección de descargas", "Download selection")}">
+      <div class="selection-toolbar"><span>${countLabel}</span>
+        <div class="button-group">${count ? action("course-clear", t("Quitar selección", "Clear selection"), undefined, "quiet") : ""}
+        ${action("course-queue", t("Añadir a la cola", "Add to queue"), "add", "primary", busy || !count || count > queueLimit ? "disabled" : "")}</div>
+      </div>
+      ${count > queueLimit ? `<p class="field-note">${t("Elige hasta 200 materiales por envío.", "Choose up to 200 materials per submission.")}</p>` : ""}
+      ${count ? `<details id="course-queue-review"><summary id="course-queue-summary">${t("Revisar selección", "Review selection")}</summary>
+        <div class="course-queue-groups">${groups.map(({ section, lesson, assets }) => `<div class="course-queue-group">
+          <h3><span>${h(section.title)}</span>${h(lessonTitle(lesson))}</h3>
+          <ul>${assets.map(asset => `<li><span>${h(asset.title)}</span>
+            ${action("course-unselect-material", t("Quitar", "Remove"), "close", "quiet", `data-id="${h(asset.id)}" aria-label="${h(t("Quitar ", "Remove ") + asset.title)}" ${busy ? "disabled" : ""}`)}</li>`).join("")}</ul>
+        </div>`).join("")}</div></details>` : ""}
+    </section>`;
+  }
+
   function status(asset: CourseAsset, item: LibraryItem | undefined, job?: Job) {
     if (item && !item.missing) return t("Guardado", "Saved");
     if (job?.state === "paused") return t("Descarga pausada", "Download paused");
@@ -687,12 +715,11 @@ export function createCoursesController(hooks: CourseHooks) {
     const manualUnit = lesson ? editableUnit(course, lesson) : undefined;
     const canLinkRecording = browserAssisted && !resourceLesson && !item && lesson && !lesson.assets.some(asset =>
       asset.status === "local" && (asset.kind === "audio" || asset.kind === "video"));
-    const queueable = course.sections.flatMap(section => section.lessons).flatMap(lesson => lesson.assets).filter(asset => selected.has(asset.id) && available(asset));
     return `<div class="page-heading"><div>${action("course-back", t("Todos los cursos", "All courses"), undefined, "quiet")}<h1 id="course-heading" tabindex="-1">${h(course.title)}</h1><p>${h(course.provider === "local" ? t("Archivos locales", "Local files") : courseProviderName(course.provider))} · ${courseCounts}</p></div>${browserAssisted ? `<div class="button-group">${action("course-browser-open", t("Abrir curso en el navegador", "Open course in browser"), "arrow", "quiet", busy ? "disabled" : "")}${action("course-add-folder", t("Añadir carpeta", "Add folder"), "folder", "secondary", `id="course-add-folder" ${busy ? "disabled" : ""}`)}${action("course-add-materials", t("Añadir archivos guardados", "Add saved files"), "add", "primary", `id="course-add-materials" ${busy ? "disabled" : ""}`)}</div>` : course.url ? action("course-refresh", t("Actualizar materiales", "Refresh materials"), "retry", "quiet", busy ? "disabled" : "") : ""}</div>
       ${courseResume(course)}
       ${course.provider === "skillshare" ? skillshareEntry(course) : course.provider === "coursera" ? courseraForm(course) : ""}
       ${hasManualOutline(course.provider) ? outlineForm(course) : ""}
-      ${!showQueue ? "" : `<div class="selection-toolbar"><span>${queueable.length === 1 ? t("1 material seleccionado", "1 material selected") : `${queueable.length} ${t("materiales seleccionados", "materials selected")}`}</span>${action("course-queue", t("Añadir a la cola", "Add to queue"), "add", "primary", busy || !queueable.length ? "disabled" : "")}${action("course-clear", t("Quitar selección", "Clear selection"), undefined, "quiet")}</div>`}
+      ${showQueue ? queueSelection(course) : ""}
       <div class="course-layout${browserAssisted ? " course-layout--browser" : ""}">${renderCourseTree(course, localStudy, Boolean(resourceCount))}<section class="course-study">${lesson ? `<div class="page-heading"><h2 id="course-study-title" tabindex="-1">${h(lessonTitle(lesson))}</h2>${action("course-learned", resourceLesson ? (lesson.learned ? t("Marcar pendiente", "Mark as pending") : t("Marcar revisado", "Mark as reviewed")) : (lesson.learned ? t("Marcar pendiente de aprender", "Mark as not learned") : t("Marcar aprendida", "Mark as learned")), "check", "quiet", `aria-pressed="${lesson.learned}" ${busy ? "disabled" : ""}`)}</div>
       ${lesson && manualUnit ? lessonTitles(course, lesson, manualUnit) : ""}
       ${item ? lessonPlayback(item) : ""}
@@ -1028,9 +1055,26 @@ export function createCoursesController(hooks: CourseHooks) {
         (material || document.getElementById("course-study-title"))?.focus();
         return true;
       }
-      case "course-clear": selected.clear(); break;
+      case "course-clear":
+        selected.clear(); hooks.render();
+        document.getElementById("course-materials-heading")?.focus({ preventScroll: true });
+        return true;
+      case "course-unselect-material":
+        selected.delete(element.dataset.id ?? ""); hooks.render();
+        (document.getElementById("course-queue-summary") ?? document.getElementById("course-materials-heading"))?.focus({ preventScroll: true });
+        return true;
       case "course-select-section": if (course) for (const asset of course.sections.find(section => section.id === element.dataset.id)?.lessons.flatMap(lesson => lesson.assets) ?? []) if (available(asset)) selected.add(asset.id); break;
-      case "course-queue": if (course) await perform(async () => { await hooks.command("queue_course_assets", { courseId: course.id, assetIds: [...selected], clientRequest: crypto.randomUUID() }); selected.clear(); hooks.notify(t("Materiales añadidos a la cola.", "Materials added to queue."), "success"); }); break;
+      case "course-queue": {
+        if (!course) return true;
+        const assetIds = selectedMaterials(course).flatMap(group => group.assets.map(asset => asset.id));
+        if (!assetIds.length || assetIds.length > queueLimit) return true;
+        await perform(async () => {
+          await hooks.command("queue_course_assets", { courseId: course.id, assetIds, clientRequest: crypto.randomUUID() });
+          selected.clear();
+          hooks.notify(t("Materiales añadidos a la cola.", "Materials added to queue."), "success");
+        });
+        return true;
+      }
       case "course-refresh": if (course?.url) await perform(async () => { if (course.provider === "udemy") await hooks.command("inspect_course", { url: course.url, limit }); else await hooks.command("inspect_member_course", { provider: course.provider, url: course.url, productId: course.id.replace(/^(hotmart|kiwify)-/, ""), slug: course.slug ?? "", limit }); }); break;
       case "course-learned": if (course && lesson) await perform(async () => { await hooks.command("course_learned", { courseId: course.id, lessonId: lesson.id, learned: !lesson.learned }); }); break;
       case "course-open-file": if (element.dataset.id) hooks.openLibrary(element.dataset.id); return true;
