@@ -168,7 +168,7 @@ export function createCoursesController(hooks: CourseHooks) {
     const job = downloadFor(asset);
     const titleId = `course-material-title-${asset.id}`;
     const fileAttributes = item ? `id="course-file-${h(asset.id)}" data-id="${h(item.id)}" aria-describedby="${h(titleId)}"` : "";
-    return `<article class="source-item">
+    return `<article class="source-item" id="course-material-${h(asset.id)}" tabindex="-1" aria-labelledby="${h(titleId)}">
       ${localStudy && asset.status !== "downloadable" ? "" : `<label><input type="checkbox" data-course-asset="${h(asset.id)}"
         ${selected.has(asset.id) ? "checked" : ""} ${available(asset, job) ? "" : "disabled"} aria-label="${h(t("Seleccionar ", "Select ") + asset.title)}"></label>`}
       <div class="source-item-main"><strong id="${h(titleId)}">${h(asset.title)}</strong>
@@ -585,11 +585,12 @@ export function createCoursesController(hooks: CourseHooks) {
   const lessonTitle = (lesson: CourseLesson) => isUnitResource(lesson) ? unitResourcesTitle() : lesson.title;
   const sectionTitle = (section: CourseSection) => section.id === skillshareResourceSection ? t("Recursos de Skillshare", "Skillshare resources") : section.title;
 
-  function lessonRow(lesson: CourseLesson, material?: string) {
+  function lessonRow(lesson: CourseLesson, material?: CourseAsset) {
     const resource = isUnitResource(lesson);
-    return `<li><button type="button" class="course-lesson${resource ? " course-unit-resources" : ""}" data-action="course-lesson" data-id="${h(lesson.id)}" ${lesson.id === lessonId ? 'aria-current="true"' : ""}>
-      <span>${resource ? icon("folder") : ""}${h(lessonTitle(lesson))}</span>${material ? `<small>${h(material)}</small>` : ""}
-      ${lesson.learned ? `<small>${resource ? t("Revisados", "Reviewed") : t("Aprendida", "Learned")}</small>` : ""}</button></li>`;
+    return `<li><button type="button" class="course-lesson${resource && !material ? " course-unit-resources" : ""}" data-action="course-lesson" data-id="${h(lesson.id)}"
+      ${material ? `data-material-id="${h(material.id)}"` : lesson.id === lessonId ? 'aria-current="true"' : ""}>
+      ${material ? `<span>${h(material.title)}</span><small>${h(lessonTitle(lesson))}</small>`
+        : `<span>${resource ? icon("folder") : ""}${h(lessonTitle(lesson))}</span>${lesson.learned ? `<small>${resource ? t("Revisados", "Reviewed") : t("Aprendida", "Learned")}</small>` : ""}`}</button></li>`;
   }
 
   function renderCourseTree(course: Course, localStudy: boolean, hasResources: boolean) {
@@ -604,9 +605,9 @@ export function createCoursesController(hooks: CourseHooks) {
         const title = sectionTitle(section);
         const unitMatches = searchKey(title).includes(filter);
         const rows = section.lessons.flatMap(lesson => {
-          if (unitMatches || searchKey(lessonTitle(lesson)).includes(filter)) return [lessonRow(lesson)];
-          const match = lesson.assets.find(asset => searchKey(asset.title).includes(filter));
-          return match ? [lessonRow(lesson, match.title)] : [];
+          const matches = lesson.assets.filter(asset => searchKey(asset.title).includes(filter)).map(asset => lessonRow(lesson, asset));
+          if (unitMatches || searchKey(lessonTitle(lesson)).includes(filter)) matches.unshift(lessonRow(lesson));
+          return matches;
         });
         count += rows.length;
         return rows.length ? `<section class="course-search-group"><h3>${h(title)}</h3><ul>${rows.join("")}</ul></section>` : "";
@@ -1023,7 +1024,8 @@ export function createCoursesController(hooks: CourseHooks) {
         const section = course?.sections.find(section => section.lessons.some(lesson => lesson.id === lessonId));
         if (section) expansionBeforeSearch.set(`course-section-${section.id}`, true);
         hooks.render();
-        document.getElementById("course-study-title")?.focus();
+        const material = element.dataset.materialId && document.getElementById(`course-material-${element.dataset.materialId}`);
+        (material || document.getElementById("course-study-title"))?.focus();
         return true;
       }
       case "course-clear": selected.clear(); break;

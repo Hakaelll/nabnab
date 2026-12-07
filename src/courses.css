@@ -46,6 +46,7 @@
 .course-materials-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 24px; }
 .course-materials-heading h3 { margin: 0; }
 .course-study .source-items article { align-items: center; }
+.course-study .source-item:focus-visible { border-radius: 8px; }
 .course-study .source-item-main { flex: 1; }
 .course-study .source-item:has([data-course-download]) { flex-wrap: wrap; }
 .course-study .source-item:has([data-course-download]) .source-item-main { flex-basis: 12rem; }

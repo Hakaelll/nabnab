@@ -8,9 +8,11 @@ Desde cualquier sección, pulsa **Ctrl + K** y escribe el título de un curso gu
 
 ![Cursos guardados y progreso de cada curso con datos de prueba](course-library.png)
 
-Dentro de un curso, busca por unidad, título de lección o nombre del adjunto. La búsqueda admite texto con o sin tildes y agrupa las coincidencias por unidad, incluidas las que estaban cerradas. Pulsa **Intro** sobre un resultado para abrirlo. Al borrar el texto se recupera la expansión anterior y queda abierta la unidad de la lección elegida.
+Dentro de un curso, busca por unidad, título de lección o nombre del adjunto. La búsqueda admite texto con o sin tildes y agrupa las coincidencias por unidad, incluidas las que estaban cerradas. Cada material que coincide aparece con el nombre de su lección debajo. Pulsa **Intro** sobre un material para llevar el foco a su ficha en **Materiales**. Al borrar el texto se recupera la expansión anterior y queda abierta la unidad de la lección elegida.
 
 ![Una lección encontrada en una unidad cerrada, con datos de prueba](course-search.png)
+
+[Dos adjuntos encontrados y foco en el material elegido, con datos de prueba](course-material-search.webp)
 
 **Reproducir lección** abre el primer vídeo o audio disponible en el reproductor compartido. El vídeo vuelve a la lección en pausa. El audio continúa en la barra compacta mientras consultas materiales y notas, y recupera su posición aunque sea una lección corta. **Usar tiempo actual** toma la posición del archivo de la lección cuando está en el reproductor. Pulsa el tiempo de una nota para volver a ese punto.
 

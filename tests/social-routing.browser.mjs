@@ -82,6 +82,7 @@ const fixture = `
   }
   if (location.search === "?course-notes") {
     const lesson = (id, title) => ({id, title, learned: false, assets: [], notes: []});
+    const material = (id, title) => ({id, title, kind: "attachment", status: "local", libraryId: null, urlRef: null, jobIds: []});
     const course = (id, title, lessons) => ({
       id, title, provider: "local", url: null, createdAt: 1,
       sections: [{id: "unit", title: "Unit", lessons}],
@@ -89,7 +90,7 @@ const fixture = `
     fixture.courses = [
       course("course-a", "Álgebra de campo", [
         {...lesson("first", "First lesson"), learned: true},
-        lesson("second", "Second lesson"),
+        {...lesson("second", "Second lesson"), assets: [material("map-a", "Mapa geodésico.pdf"), material("map-b", "Guía geodésica.pdf")]},
         {...lesson("unit-resources-unit", "Attachments"), learned: true},
       ]),
       {...course("course-b", "Edición de sonido", [lesson("first", "Other course lesson")]),
@@ -1284,6 +1285,16 @@ try {
   assert.equal(await courseList.getByText("1 de 2 aprendidas", {exact: true}).count(), 1);
   await openCourse("course-a");
   assert.equal(await page.evaluate(() => document.activeElement.id), "course-heading");
+  const lessonSearch = page.locator("#course-search");
+  await lessonSearch.fill("geodes");
+  const matches = page.locator(".course-search-group .course-lesson");
+  assert.deepEqual(await matches.locator("span").allTextContents(), ["Mapa geodésico.pdf", "Guía geodésica.pdf"]);
+  await page.getByRole("button", {name: "Guía geodésica.pdf Second lesson", exact: true}).press("Enter");
+  const matchingMaterial = page.getByRole("article", {name: "Guía geodésica.pdf"});
+  assert.equal(await matchingMaterial.evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.locator("#course-study-title").innerText(), "Second lesson");
+  await lessonSearch.fill("");
+  await selectLesson("first");
   await noteText.fill("First draft");
   await noteTime.fill("7.5");
   await selectLesson("second");
