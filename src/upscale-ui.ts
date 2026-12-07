@@ -2,7 +2,7 @@ import "./upscale.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type Copy, type LibraryItem, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
-import { createImageToolRequest, nextImageRequestId, type ImageToolOperation } from "./image-tool-request";
+import { createImageToolRequest, imagePreviewStale, imagePreviewStaleMessage, nextImageRequestId, type ImageToolOperation } from "./image-tool-request";
 import { action, icon, option } from "./views-common";
 
 type Model = "photo" | "illustration";
@@ -55,7 +55,10 @@ export function createUpscaleTool(hooks: Hooks) {
   let pan = { x: 0.5, y: 0.5 };
   let split = 50;
   let error: { operation: ImageToolOperation; message: string } | null = null;
-  const request = createImageToolRequest(hooks, (operation, message) => { error = message === null ? null : { operation, message }; });
+  const request = createImageToolRequest(hooks, (operation, message) => {
+    if (message === imagePreviewStale) preview = null;
+    error = message === null ? null : { operation, message };
+  });
   const ready = () => component?.installed && component.enabled && component.available;
   const disabled = () => request.busy ? "disabled" : "";
   const images = () => hooks.snapshot().library.filter(item => item.kind === "image" && !item.missing && /\.(png|jpe?g|webp)$/i.test(item.name));
@@ -194,6 +197,7 @@ export function createUpscaleTool(hooks: Hooks) {
   }
 
   function comparison() {
+    if (error?.message === imagePreviewStale) return `<div class="upscale-empty asset-error" role="alert">${imagePreviewStaleMessage(t)}</div>`;
     const d = batch.find(image => image.id === sampleId);
     if (!preview || !d) return `<div class="upscale-empty">${t("Genera una muestra para comparar los detalles del mismo recorte.", "Generate a preview to compare details in the same crop.")}</div>`;
     const original = t("Original · bicúbico", "Original · bicubic");
@@ -247,7 +251,7 @@ export function createUpscaleTool(hooks: Hooks) {
             ${request.busy === "preview" && request.requestId ? action("upscale-cancel", t("Cancelar muestra", "Cancel preview"), "close", "quiet") : ""}</div></div>
           ${ids.length ? cropSelector() : ""}${comparison()}
           ${request.busy && request.busy !== "inspect" ? `<p role="status" class="field-note">${request.busy === "preview" ? t("Procesando la muestra en este equipo…", "Processing the preview on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
-          ${error && error.operation !== "inspect" ? `<p role="alert" class="asset-error">${h(error.message)}</p>` : ""}
+          ${error && error.operation !== "inspect" && error.message !== imagePreviewStale ? `<p role="alert" class="asset-error">${h(error.message)}</p>` : ""}
         </section>
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
@@ -361,6 +365,7 @@ export function createUpscaleTool(hooks: Hooks) {
         await hooks.refresh();
         hooks.notify(t("Lote de ampliación añadido a Descargas.", "Upscale batch added to Downloads."));
       });
+      if (error?.message === imagePreviewStale) document.querySelector<HTMLElement>('[data-action="upscale-preview"]')?.focus();
     }
     return true;
   }

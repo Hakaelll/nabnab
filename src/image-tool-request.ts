@@ -1,4 +1,11 @@
 import { isCancelled } from "./presentation";
+import type { Copy } from "./contracts";
+
+export const imagePreviewStale = "IMAGE_PREVIEW_STALE";
+export const imagePreviewStaleMessage = (t: Copy) => t(
+  "La muestra ha caducado o ya no coincide. Genera otra muestra para exportar.",
+  "The preview expired or no longer matches. Generate another preview to export.",
+);
 
 export type ImageToolOperation = "inspect" | "preview" | "queue";
 interface Hooks {

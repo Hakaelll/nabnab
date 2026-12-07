@@ -150,7 +150,7 @@ pub fn queue_background(
                 && approval.selection.library_id == library_id
                 && approval.selection.options == options
         })
-        .ok_or("Preview the current background settings before adding the export to the queue.")?;
+        .ok_or(file_operations::IMAGE_PREVIEW_STALE)?;
     super::component::enabled_model(&crate::components::root(&app)?)?;
     let jobs = queue::enqueue_tasks(
         repo,

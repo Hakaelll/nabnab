@@ -325,11 +325,15 @@ const fixture = `
       ctx.fillStyle = "#efc779";
       ctx.fillRect(80, 0, 80, 80);
       const pixels = Array.from(atob(canvas.toDataURL().split(",")[1]), char => char.charCodeAt(0));
-      const preview = cmd === "background_preview" ? { result: pixels, mask: pixels, original: pixels,
-        dimensions: { width: 160, height: 160 } } : {before: pixels, after: pixels, cropWidth: 160, cropHeight: 160, cropX: 80, cropY: 40,
+      const preview = cmd === "background_preview" ? { previewId: args.requestId, result: pixels, mask: pixels, original: pixels,
+        dimensions: { width: 160, height: 160 } } : {previewId: args.requestId, before: pixels, after: pixels, cropWidth: 160, cropHeight: 160, cropX: 80, cropY: 40,
         batch: [{id: "image", width: 320, height: 240, outputWidth: 1280, outputHeight: 960, rgbaBytes: 4915200}]};
       if (fixture.imagePreviews) return new Promise(resolve => fixture.imagePreviews.push({args, finish: () => resolve(preview)}));
       return preview;
+    }
+    if (cmd === "queue_upscale" || cmd === "queue_background") {
+      if (fixture.imageQueueExpired) { fixture.imageQueueExpired = false; throw "IMAGE_PREVIEW_STALE"; }
+      return [];
     }
     if (cmd === "document_info" && fixture.arxiv) return {pages: 3, copy: true, assemble: true, print: true};
     if (cmd === "document_page" && fixture.arxiv) return {page: args.page, pages: 3,
@@ -784,6 +788,7 @@ try {
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="upscale"]').click();
   await page.getByRole("button", { name: "Elegir imágenes", exact: true }).click();
   await page.getByRole("checkbox", { name: "fixture.png", exact: true }).check();
+  await page.getByRole("button", { name: "Cerrar lista", exact: true }).click();
   await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
   const zoom = page.getByRole("button", { name: "Ampliar ambas 2×", exact: true });
   await zoom.press("Enter");
@@ -808,6 +813,25 @@ try {
   await page.getByRole("button", { name: "Lado a lado", exact: true }).press("Enter");
   assert.ok(await original.evaluate(frame => frame.scrollTop > 0 && frame.scrollWidth > frame.clientWidth));
   assert.equal(await page.locator(".upscale-pair").evaluate(element => element.scrollWidth > element.clientWidth + 1), false);
+
+  const checkExpiredImagePreview = async (label, preview, command) => {
+    const exportButton = page.getByRole("button", {name: label, exact: true});
+    const generatePreview = page.getByRole("button", {name: "Generar muestra", exact: true});
+    await page.evaluate(() => { fixture.imageQueueExpired = true; });
+    await exportButton.press("Enter");
+    await page.getByRole("alert").filter({hasText: "La muestra ha caducado o ya no coincide."}).waitFor();
+    assert.equal(await preview.count(), 0);
+    assert.equal(await exportButton.isDisabled(), true);
+    assert.equal(await generatePreview.evaluate(button => button === document.activeElement), true);
+    await generatePreview.press("Enter");
+    await preview.waitFor();
+    await exportButton.press("Enter");
+    await preview.waitFor({state: "detached"});
+    const approvals = await page.evaluate(name => fixture.calls.filter(call => call.cmd === name).map(call => call.args.previewId), command);
+    assert.equal(approvals.length, 2);
+    assert.ok(approvals[0] > 0 && approvals[1] > approvals[0]);
+  };
+  await checkExpiredImagePreview("Ampliar en la cola", page.locator("#upscale-before"), "queue_upscale");
   await page.setViewportSize({ width: 1180, height: 780 });
   await page.locator("#local-tool-background").click();
   await page.getByRole("button", { name: "Elegir imagen", exact: true }).click();
@@ -821,6 +845,7 @@ try {
     const mask = document.getElementById("background-mask");
     return mask.scrollTop < previousTop && mask.scrollTop === document.getElementById("background-result").scrollTop;
   }, previousTop);
+  await checkExpiredImagePreview("Exportar en la cola", mask, "queue_background");
   await page.evaluate(() => { fixture.imagePreviews = []; });
   await page.locator("#local-tool-upscale").click();
   assert.equal(await page.locator("#upscale-before").count(), 0);

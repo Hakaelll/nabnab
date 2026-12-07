@@ -2,7 +2,7 @@ import "./background.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type BackgroundFill, type Copy, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
-import { createImageToolRequest } from "./image-tool-request";
+import { createImageToolRequest, imagePreviewStale, imagePreviewStaleMessage } from "./image-tool-request";
 import { action, icon, option } from "./views-common";
 
 type Format = "png" | "webp";
@@ -37,7 +37,10 @@ export function createBackgroundTool(hooks: Hooks) {
   let pan = { x: 0.5, y: 0.5 };
   let preview: (Pick<Preview, "previewId" | "dimensions"> & Record<"result" | "mask" | "original", string>) | null = null;
   let error = "";
-  const request = createImageToolRequest(hooks, (_, message) => { error = message ?? ""; });
+  const request = createImageToolRequest(hooks, (_, message) => {
+    if (message === imagePreviewStale) preview = null;
+    error = message ?? "";
+  });
   const images = () => hooks.snapshot().library.filter(item => item.kind === "image" && !item.missing && /\.(png|jpe?g|webp)$/i.test(item.name));
   const selected = () => images().find(item => item.id === libraryId);
   const ready = () => component?.installed && component.enabled && component.available;
@@ -81,10 +84,13 @@ export function createBackgroundTool(hooks: Hooks) {
   function settings() {
     return `<fieldset class="asset-settings background-settings" ${disabled()}><legend>${t("Bordes y salida", "Edges and output")}</legend>
       <div class="background-fields">
-        <label for="background-edge">${t("Contraer / expandir", "Contract / expand")} · ${edge > 0 ? "+" : ""}${edge} px
-          <input type="range" id="background-edge" min="-8" max="8" step="1" value="${edge}"></label>
-        <label for="background-softness">${t("Suavizado", "Smoothing")} · ${softness}
-          <input type="range" id="background-softness" min="0" max="4" step="1" value="${softness}"></label>
+        <label class="background-range" for="background-edge"><span>${t("Contraer / expandir", "Contract / expand")}</span>
+          <output for="background-edge" aria-hidden="true">${edge > 0 ? "+" : ""}${edge} px</output>
+          <input type="range" id="background-edge" min="-8" max="8" step="1" value="${edge}"
+            aria-valuetext="${edge} px" style="--range-start:${Math.min(50, (edge + 8) * 6.25)}%;--range-end:${Math.max(50, (edge + 8) * 6.25)}%"></label>
+        <label class="background-range" for="background-softness"><span>${t("Suavizado", "Smoothing")}</span>
+          <output for="background-softness" aria-hidden="true">${softness}</output>
+          <input type="range" id="background-softness" min="0" max="4" step="1" value="${softness}" style="--range-start:0%;--range-end:${softness * 25}%"></label>
       </div>
       <div class="background-fields">
         <label for="background-fill">${t("Fondo de salida", "Output background")}<select id="background-fill">
@@ -99,6 +105,7 @@ export function createBackgroundTool(hooks: Hooks) {
   }
 
   function comparison() {
+    if (error === imagePreviewStale) return `<p class="background-empty asset-error" role="alert">${imagePreviewStaleMessage(t)}</p>`;
     if (!preview) return `<p class="background-empty">${t("Genera una muestra para revisar el recorte y su máscara.", "Generate a preview to review the cutout and its mask.")}</p>`;
     const { width, height } = preview.dimensions;
     const overlay = view === "overlay";
@@ -154,7 +161,7 @@ export function createBackgroundTool(hooks: Hooks) {
           </div>` : ""}
           ${comparison()}
           ${request.busy ? `<p role="status" class="field-note">${request.requestId ? t("Separando el sujeto en este equipo…", "Isolating the subject on this device…") : t("Añadiendo a la cola…", "Adding to the queue…")}</p>` : ""}
-          ${error ? `<p role="alert" class="asset-error">${h(error)}</p>` : ""}
+          ${error && error !== imagePreviewStale ? `<p role="alert" class="asset-error">${h(error)}</p>` : ""}
         </section>
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
@@ -226,6 +233,7 @@ export function createBackgroundTool(hooks: Hooks) {
         preview = null; await hooks.refresh();
         hooks.notify(t("Recorte añadido a Descargas.", "Cutout added to Downloads."));
       });
+      if (error === imagePreviewStale) document.querySelector<HTMLElement>('[data-action="background-preview"]')?.focus();
     }
     return true;
   }

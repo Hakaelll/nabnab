@@ -82,12 +82,12 @@ body:not([data-page="home"]) #page-content .page-heading { margin-bottom: 26px; 
 body:not([data-page="home"]) #page-content .page-heading h1 { font-size: clamp(30px, 3vw, 38px); line-height: 1.12; letter-spacing: -.03em; font-weight: 620; }
 body:not([data-page="home"]) #page-content .page-heading p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-top: 8px; max-width: 65ch; }
 body:not([data-page="home"]) #page-content :is(.button,input,select,textarea) { border-radius: 10px; }
-body:not([data-page="home"]) #page-content .button { min-height: 39px; }
+body:not([data-page="home"]) #page-content .button { min-height: 36px; }
 body:not([data-page="home"]) #page-content .button.quiet { border-color: transparent; }
-body:not([data-page="home"]) #page-content :is(input,select,textarea) { background-color: #0b0c0f; border-color: #ffffff16; }
-body:not([data-page="home"]) #page-content .filter-tabs { gap: 3px; padding: 4px; border-radius: 12px; background: #ffffff04; }
-body:not([data-page="home"]) #page-content .filter-tabs button { min-height: 34px; height: auto; border-radius: 9px; padding: 7px 12px; }
-body:not([data-page="home"]) #page-content .filter-tabs :is([aria-pressed="true"],[aria-current="page"]) { background: var(--surface); box-shadow: none; color: var(--text); }
+body:not([data-page="home"]) #page-content :is(input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea) { background-color: #0b0c0f; border-color: #ffffff16; }
+body:not([data-page="home"]) #page-content .filter-tabs { gap: 3px; padding: 3px; border-radius: 10px; background: #ffffff04; }
+body:not([data-page="home"]) #page-content .filter-tabs button { min-height: 33px; height: auto; border: 1px solid transparent; border-radius: 7px; padding: 6px 11px; }
+body:not([data-page="home"]) #page-content .filter-tabs :is([aria-pressed="true"],[aria-current="page"]) { background: var(--surface); border-color: var(--edge-quiet); box-shadow: none; color: var(--text); }
 body:not([data-page="home"]) #page-content .selection-toolbar { border-radius: 12px; padding: 10px 14px; gap: 10px; }
 body:not([data-page="home"]) #page-content .search-control { border-radius: 11px; background: #0e0f12; border-color: #ffffff14; min-height: 40px; }
 body:not([data-page="home"]) #page-content .search-control input { background: transparent; }
@@ -99,6 +99,7 @@ body:not([data-page="home"]) #page-content .empty-state h2 { font-size: 19px; le
 /* Downloads are an activity list; the running operation carries the strongest surface. */
 body[data-page="downloads"] .queue-view-toolbar { padding: 5px; border: 1px solid var(--section-edge); border-radius: 15px; background: var(--secondary); gap: 8px; }
 body[data-page="downloads"] #page-content .queue-view-toolbar .filter-tabs { background: transparent; }
+body[data-page="downloads"] .queue-view-toolbar .filter-tabs button > span { min-width: 1.65em; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
 body[data-page="downloads"] #page-content .queue-view-toolbar .search-control { border: 0; background: transparent; flex: 1 1 140px; min-width: 130px; }
 body[data-page="downloads"] .job-list { display: grid; gap: 5px; margin-top: 22px; border: 0; }
 body[data-page="downloads"] .job-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 13px 12px 3px; }
@@ -339,7 +340,15 @@ body[data-page="settings"] .engine-list li { padding-block: 17px; border-color: 
 }
 
 /* A file keeps its title, format and collection legible in both library views. */
-body[data-page="library"] .library-navigation { margin-bottom: 24px; }
+body[data-page="library"] #page-content .library-navigation {
+  width: 100%; margin-bottom: 24px; gap: 2px 6px; padding: 0; border-radius: 0;
+  border-bottom: 1px solid var(--section-edge); background: transparent; overflow: visible;
+}
+body[data-page="library"] #page-content .library-navigation button { position: relative; border-color: transparent; min-height: 37px; }
+body[data-page="library"] #page-content .library-navigation [aria-current="page"] { border-color: transparent; background: transparent; }
+body[data-page="library"] #page-content .library-navigation [aria-current="page"]::after {
+  content: ""; position: absolute; inset: auto 11px -1px; height: 2px; border-radius: 2px; background: currentColor;
+}
 body[data-page="library"] .media-grid { grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 22px 18px; }
 body[data-page="library"] .media-grid .media-item { padding: 6px; border: 1px solid transparent; border-radius: 18px; outline-offset: 2px; }
 body[data-page="library"] .media-grid .media-poster { position: relative; height: auto; aspect-ratio: 16 / 10; border: 1px solid var(--section-edge); border-radius: 13px; background: var(--secondary); }
@@ -376,6 +385,7 @@ body:not([data-page="home"]) :is(#page-content,.inspector,.detail-dialog) :is(in
 body:not([data-page="home"]) :is(#page-content,.inspector,.detail-dialog) input::placeholder,
 body:not([data-page="home"]) :is(#page-content,.inspector,.detail-dialog) textarea::placeholder { color: #969ba5; opacity: 1; }
 body:not([data-page="home"]) :is(#page-content,.inspector,.detail-dialog) :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+#page-content :is(.library-navigation, .tool-directory .tool-navigation, .settings-navigation, .platform-filters) button:focus-visible { outline-width: 1px; outline-offset: -2px; }
 body:not([data-page="home"]) :is(#page-content,.inspector,.detail-dialog) :is(button,input,select,textarea):disabled { cursor: not-allowed; }
 body:not([data-page="home"]) .inspector {
   height: calc(100dvh - var(--work-top) - var(--work-gutter) - var(--audio-player-height, 0px));

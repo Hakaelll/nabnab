@@ -4,6 +4,10 @@ La dirección vigente conserva el carácter de la interfaz anterior a partir de 
 
 La app es una herramienta de escritorio monocromática. Su entrada y el emblema geométrico son el foco de Inicio. Descargas utiliza filas compactas; Biblioteca, una cuadrícula o lista e inspector; Herramientas comparte selección, opciones, destino y cola.
 
+Los controles compartidos distinguen la acción principal con plata sólida, las acciones secundarias con un borde fino y las auxiliares con fondo al pasar el cursor. Las vistas de Biblioteca se leen sobre una línea continua. Los filtros y las opciones de vista siguen agrupados. Los selectores conservan el menú nativo y usan una flecha común. En Eliminar fondo, el valor se lee junto a la etiqueta y el carril del borde marca el cero. [Sistema de componentes de Penpot](https://help.penpot.app/technical-guide/developer/ui/) · [Controles de darktable](https://docs.darktable.org/usermanual/development/en/darkroom/processing-modules/module-controls/)
+
+[Navegación de Biblioteca a 900 píxeles](refined-library-controls.webp) · [Controles de Eliminar fondo a 1180 píxeles](refined-image-controls.webp)
+
 La marca actual dibuja una **N** con dos planos plegados. Las diagonales siguen una pendiente 3:4 y el hueco entre las piezas conserva un píxel a 16 px. Usa plata `#E9EBEF` sobre grafito `#090A0C`. Windows, la extensión y el favicon usan el monograma sobre una placa oscura. Inicio usa la versión de partículas y repite la sólida junto al campo de entrada. Las portadas de GitHub llevan el nombre en Segoe UI y trasladan el ángulo del monograma a tres planos de grafito. Para regenerarlas, ejecuta `python scripts/prepare-artwork.py --brand-font-dir C:/Windows/Fonts`. [Banner del README](brand/github-banner.webp) · [Vista previa social de GitHub](brand/github-social-preview.jpg) · [Inicio](brand/home.webp)
 
 En **Descargas**, la cabecera **En curso** suma la velocidad de recepción de los trabajos que coinciden con la búsqueda y el filtro. Cuando alguna descarga todavía no informa de su velocidad, la cabecera muestra **Velocidad medida**. [Vista compacta con dos descargas](download-speed.png)

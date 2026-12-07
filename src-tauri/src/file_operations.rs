@@ -12,6 +12,8 @@ use std::{
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
+pub(crate) const IMAGE_PREVIEW_STALE: &str = "IMAGE_PREVIEW_STALE";
+
 #[derive(Default)]
 pub struct PreviewState {
     images: Mutex<HashMap<String, ImageApproval>>,

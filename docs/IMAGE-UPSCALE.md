@@ -31,6 +31,8 @@ The memory estimate covers uncompressed input and output RGBA pixels. Additional
 
 Review the destination and select **Queue upscale**. The queue checks the source fingerprint again and publishes a new PNG linked to each original in Library. Jobs process stored pixel orientation and accept inputs up to 64 MiB. The output limit is 8192 pixels per side and 24 million pixels total. Cancelling a preview or job stops its local processes. Leaving the tool cancels its pending review or preview and releases the preview images. The selection, options, and queued jobs are kept.
 
+An approved preview is valid for ten minutes. If it expires or no longer matches, the tool clears it and focuses **Generate preview**. Your batch and settings are kept.
+
 The optional engine uses the pinned upstream Windows build from April 24, 2022. The runtime code is MIT, the Real-ESRGAN project that publishes the weights is BSD-3-Clause, and the Windows binary includes Microsoft's OpenMP runtime. Inference runs locally with the verified files, using Vulkan and the bundled FFmpeg for image preparation. [Pinned upstream package](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0) · [Runtime license](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/blob/v0.2.0/LICENSE) · [Real-ESRGAN license](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE)
 
 `node tests/native-upscale.browser.mjs --overview-only` verifies the crop selector with an EXIF-rotated JPEG, reviews output dimensions at two scales, and identifies an oversized PNG by name in WebView2. This mode uses the bundled media tools. The Edge test checks the batch review and keyboard and pointer placement at 900 and 1180 pixels using a simulated comparison.

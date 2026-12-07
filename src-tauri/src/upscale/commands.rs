@@ -228,7 +228,7 @@ pub fn queue_upscale(
                     &selection.library_id == id && selection.options == options
                 })
         })
-        .ok_or("Generate a new upscale preview for this batch and its current settings.")?;
+        .ok_or(file_operations::IMAGE_PREVIEW_STALE)?;
     let status = super::component::status(&crate::components::root(&app)?);
     if !status.installed || !status.enabled {
         return Err("Install and enable Real-ESRGAN before starting the batch.".into());
