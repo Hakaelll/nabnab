@@ -88,8 +88,7 @@ const library: LibraryView = { query: "", filter: "all", sort: "newest", layout:
 type LocalToolModule = ReturnType<typeof localToolGroups>[number]["items"][number][0];
 let localToolModule: "media" | LocalToolModule = "media";
 const tools: ToolsView = { kind: "convert", ids: new Set(), options: defaultToolOptions("convert"), picking: false };
-const preferences: SettingsView = { section: "general", engines: null, sessions: null, bridge: null, pairing: null, cache: null, voiceCache: null, clearingCache: null, working: false };
-let cacheStatusRevision = 0;
+const preferences: SettingsView = { section: "general", engines: null, sessions: null, bridge: null, pairing: null, cache: null, voiceCache: null, refreshingCache: false, clearingCache: null, working: false };
 const t: Copy = (spanish, english) => snapshot.settings.language === "es" ? spanish : english;
 let librarySection:'files'|'collections'|'sources'|'later'|'references'|'audio'|'archives'='files';
 let quickPreset='';
@@ -976,23 +975,31 @@ async function importMedia(folders: boolean, intoTools=false): Promise<void> {
 }
 async function importUrlFile(path?: string): Promise<void> {const urls=await command<string[]>("import_url_file",path?{path}:undefined);if(urls.length){if(page!=='home')navigate('home');updateSourceInput(urls.join("\n"));}}
 async function actOnJobs(ids: string[], action: "cancel"|"retry"|"pause"|"discard-partial"): Promise<void> {if(ids.length)applySnapshot(await command<Snapshot>("job_action",{ids,action}));}
+async function refreshCacheUsage(): Promise<void> {
+  if (!desktop || preferences.refreshingCache || preferences.clearingCache) return;
+  const renderStorage = () => { if (page === "settings" && preferences.section === "sessions") renderCurrent(); };
+  preferences.refreshingCache = true;
+  renderStorage();
+  try {
+    [preferences.cache, preferences.voiceCache] = await Promise.all([
+      command<CacheStatus>("cache_status").catch(() => "unavailable" as const),
+      command<CacheStatus>("voice_cache_status").catch(() => "unavailable" as const),
+    ]);
+  } finally {
+    preferences.refreshingCache = false;
+    renderStorage();
+  }
+}
 async function loadSettingsSection(): Promise<void> {
   if(!desktop)return;const section=preferences.section;
   if(section==='engines'){await platforms.loadComponents();preferences.engines=await command<EngineStatus[]>("engine_status");enginesReady=preferences.engines.length>=4&&preferences.engines.every(engine=>engine.status==='installed');}
   else if(section==='automation')await automation.open();
   else if(section==='connections')await Promise.all([fileSources.loadConnections(),personalServers.load()]);
   else if(section==='sessions'){
-    const revision = ++cacheStatusRevision;
-    const [sessions,cache,voiceCache]=await Promise.all([
-      command<SessionStatus[]>("sessions_status"),
-      command<CacheStatus>("cache_status").catch(()=>"unavailable" as const),
-      command<CacheStatus>("voice_cache_status").catch(()=>"unavailable" as const),
+    await Promise.all([
+      command<SessionStatus[]>("sessions_status").then(sessions => { preferences.sessions = sessions; }),
+      refreshCacheUsage(),
     ]);
-    preferences.sessions=sessions;
-    if (!preferences.clearingCache && cacheStatusRevision === revision) {
-      preferences.cache=cache;
-      preferences.voiceCache=voiceCache;
-    }
   }
   else if(section==='browser')preferences.bridge=await command<BridgeStatus>("bridge_status");
   if(page==='settings'&&section===preferences.section)renderCurrent();
@@ -1362,6 +1369,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'rollback-engine-update':await engineOperation('rollback');break;
     case 'rollback-engines':await command('rollback_engines');await loadSettingsSection();notify(t("Conjunto anterior de motores restaurado.", "Previous engine set restored."),'success');break;
     case 'export-diagnostics':{const path=await command<string|null>('export_diagnostics');if(path)notify(t("Diagnóstico sanitizado exportado.", "Sanitized diagnostic exported."),'success');break;}
+    case 'refresh-cache-usage':await refreshCacheUsage();break;
     case 'clear-cache':{
       required<HTMLDialogElement>("#thumbnail-cache-confirm").showModal();
       break;
@@ -1372,7 +1380,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     }
     case 'confirm-clear-cache':
     case 'confirm-clear-voice-cache':{
-      if (preferences.clearingCache) break;
+      if (preferences.clearingCache || preferences.refreshingCache) break;
       const voice = action === 'confirm-clear-voice-cache';
       const key = voice ? "voiceCache" : "cache";
       const id = voice ? "voice-cache" : "thumbnail-cache";
@@ -1387,7 +1395,6 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
         preferences[key] = await command<CacheStatus>(voice ? "voice_cache_status" : "cache_status").catch(() => "unavailable" as const);
         throw error;
       } finally {
-        cacheStatusRevision++;
         preferences.clearingCache = null;
         if (page === "settings" && preferences.section === "sessions") preserveFocus(renderCurrent);
       }

@@ -388,8 +388,11 @@ const fixture = `
     if (cmd === "bridge_status") return {enabled: false, clients: []};
     if (cmd === "telegram_status") return {installed: false, accounts: []};
     if (cmd === "torrent_status") return {installed: false, enabled: false};
-    if (cmd === "cache_status") return fixture.thumbnailCache ?? {bytes: 0, files: 0};
-    if (cmd === "voice_cache_status") return {bytes: 0, files: 0};
+    if (cmd === "cache_status") {
+      if (fixture.cacheUsageFailure) throw "Cache directory temporarily unavailable.";
+      return fixture.thumbnailCache ?? {bytes: 0, files: 0};
+    }
+    if (cmd === "voice_cache_status") return fixture.voiceCache ?? {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
     if (cmd === "personal_archive_list") return fixture.archives ?? [];
     if (cmd === "personal_archive_records" && args.id === "private-fixture") {
@@ -1064,6 +1067,23 @@ try {
   assert.equal(await clearThumbnails.isDisabled(), true);
   assert.equal(await page.evaluate(() => document.activeElement.id), "thumbnail-cache-heading");
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "clear_cache").length), 2);
+  const refreshStorage = page.getByRole("button", {name: "Actualizar tamaños"});
+  const voiceCache = page.getByRole("region", {name: "Caché de voz"});
+  await page.evaluate(() => {
+    fixture.cacheUsageFailure = true;
+    fixture.voiceCache = {bytes: 1048576, files: 2};
+  });
+  await refreshStorage.press("Enter");
+  await thumbnails.getByRole("status").getByText("No se pudo consultar la caché.").waitFor();
+  await voiceCache.getByRole("status").getByText("1.0 MB en uso", {exact: true}).waitFor();
+  assert.equal(await refreshStorage.evaluate(button => button === document.activeElement), true);
+  await page.evaluate(() => {
+    fixture.cacheUsageFailure = false;
+    fixture.thumbnailCache = {bytes: 8192, files: 3};
+  });
+  await refreshStorage.press("Enter");
+  await thumbnails.getByText(/3 miniaturas$/).waitFor();
+  assert.equal(await clearThumbnails.isEnabled(), true);
 
   await page.locator('button[data-page="library"]').click();
   await page.locator('[data-action="library-section"][data-section="archives"]').click();
