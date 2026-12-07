@@ -71,6 +71,10 @@ fn component_directory(root: &Path) -> PathBuf {
 pub fn installed(root: &Path) -> bool {
     component_directory(root).join("inventory.json").is_file()
 }
+pub fn installed_size(root: &Path) -> Option<u64> {
+    let directory = crate::library::authorized_path(&component_directory(root)).ok()?;
+    crate::components::inventoried_bytes(&directory, &directory.join("inventory.json"), 100, safe_relative)
+}
 pub fn models_directory(root: &Path) -> PathBuf {
     root.join("ocr-models")
 }

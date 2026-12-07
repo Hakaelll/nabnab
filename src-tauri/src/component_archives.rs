@@ -12,6 +12,24 @@ pub const PACKAGES:[Package;4]=[
 ];
 #[derive(Serialize,Deserialize)]struct Inventory{files:Vec<(String,String)>}
 pub fn installed(root:&Path,id:&str)->bool {PACKAGES.iter().find(|p|p.id==id).is_some_and(|p|root.join(format!("{}-{}",p.id,p.version)).join("inventory.json").is_file()||root.join(format!("{id}.inventory.json")).is_file())}
+pub fn installed_size(root: &Path, package: &Package) -> Option<u64> {
+    let version = root.join(format!("{}-{}", package.id, package.version));
+    let dedicated = version.is_dir();
+    let directory = crate::library::authorized_path(if dedicated { &version } else { root }).ok()?;
+    let receipt = directory.join(if dedicated { "inventory.json".to_owned() } else { format!("{}.inventory.json", package.id) });
+    let size = crate::components::inventoried_bytes(&directory, &receipt, 50, |name| {
+        !name.contains('/') && !name.eq_ignore_ascii_case("package.zip") && crate::portable_zip::validate_name(name).is_ok()
+    })?;
+    if dedicated {
+        let archive = directory.join("package.zip");
+        match fs::symlink_metadata(&archive) {
+            Ok(_) => return size.checked_add(crate::portable_zip::regular_file(&archive).ok()?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(size)
+}
 fn digest(path:&Path)->Result<String,String>{Ok(format!("{:x}",Sha256::digest(fs::read(path).map_err(|e|e.to_string())?)))}
 pub fn verify(root:&Path,id:&str)->Result<PathBuf,String>{
     let p=PACKAGES.iter().find(|p|p.id==id).ok_or("Unknown archive component.")?;
@@ -132,4 +150,11 @@ async fn archive_activation_cleans_the_zip_and_failed_staging() {
     assert_eq!(fs::read(&executable).unwrap(), b"synthetic component");
     assert!(!executable.with_file_name("package.zip").exists());
     assert!(root.join("documents.enabled").is_file());
+    let inventory_size = fs::metadata(executable.with_file_name("inventory.json")).unwrap().len();
+    let installed_bytes = b"synthetic component".len() as u64 + inventory_size;
+    assert_eq!(installed_size(&root, &package), Some(installed_bytes));
+    fs::write(executable.with_file_name("package.zip"), b"legacy archive").unwrap();
+    assert_eq!(installed_size(&root, &package), Some(installed_bytes + 14));
+    fs::write(executable.with_file_name("inventory.json"), br#"{"files":[["../outside.exe",""]]}"#).unwrap();
+    assert_eq!(installed_size(&root, &package), None);
 }

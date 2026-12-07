@@ -1,6 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fs, path::PathBuf};
+use std::{collections::HashSet, fs, io::Read, path::{Path, PathBuf}};
 use tauri::{AppHandle, Manager};
 use std::sync::Arc;
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons};
@@ -27,6 +27,31 @@ pub struct Component {
 const GALLERY_HASH: &str = "aaeae0e65f056efe3ff8a6ea8ffe4d39ccfef712f14ac7ab8bbf04a61ed50202";
 const GALLERY_URL: &str =
     "https://github.com/mikf/gallery-dl/releases/download/v1.31.10/gallery-dl.exe";
+
+pub(crate) fn inventoried_bytes(
+    directory: &Path,
+    receipt: &Path,
+    max_files: usize,
+    valid_name: impl Fn(&str) -> bool,
+) -> Option<u64> {
+    #[derive(Deserialize)]
+    struct Inventory { files: Vec<(String, String)> }
+
+    let receipt_bytes = crate::portable_zip::regular_file(receipt).ok()?;
+    if receipt_bytes > 65_536 { return None; }
+    let mut bytes = Vec::new();
+    fs::File::open(receipt).ok()?.take(65_537).read_to_end(&mut bytes).ok()?;
+    if bytes.len() > 65_536 { return None; }
+    let inventory: Inventory = serde_json::from_slice(&bytes).ok()?;
+    if inventory.files.is_empty() || inventory.files.len() > max_files { return None; }
+    let mut seen = HashSet::new();
+    inventory.files.into_iter().try_fold(receipt_bytes, |total, (name, _)| {
+        if !valid_name(&name) || !seen.insert(name.to_ascii_lowercase()) { return None; }
+        let file = crate::library::authorized_path(&directory.join(name)).ok()?;
+        if !file.starts_with(directory) || file == receipt { return None; }
+        total.checked_add(crate::portable_zip::regular_file(&file).ok()?)
+    })
+}
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(root) = crate::test_data_dir() {
         return Ok(root.join("components"));
@@ -107,7 +132,8 @@ pub fn optional_components(app: AppHandle) -> Result<Vec<Component>, String> {
         name: "Galerías · gallery-dl",
         version: "1.31.10",
         size: 22_482_737,
-        installed_size: None,
+        installed_size: crate::library::authorized_path(&root.join("gallery-dl.exe"))
+            .ok().and_then(|path| crate::portable_zip::regular_file(&path).ok()),
         shared_translation_size: None,
         license: "GPL-2.0",
         source: GALLERY_URL,
@@ -116,8 +142,8 @@ pub fn optional_components(app: AppHandle) -> Result<Vec<Component>, String> {
         available: cfg!(target_os = "windows") && cfg!(target_arch = "x86_64"),
         note: None,
     }];
-    entries.extend(crate::component_archives::PACKAGES.iter().map(|p|{let id=if p.id=="torrent"{"files"}else{p.id};Component{id,name:p.name,version:p.version,size:p.bytes as u64,installed_size:None,shared_translation_size:None,license:p.license,source:p.url,installed:crate::component_archives::installed(&root,p.id),enabled:root.join(format!("{id}.enabled")).exists(),available:cfg!(target_os="windows")&&cfg!(target_arch="x86_64"),note:if p.id=="torrent"{Some("Instalar Archivos no activa BitTorrent; P2P requiere consentimiento en su selector.")}else if p.id=="telegram"{Some("Paquete tdlib.native de ForNeVeR en NuGet. Requiere Microsoft Visual C++ Redistributable 2019 o posterior; no inicia sesión.")}else{None}}}));
-    entries.push(Component{id:"ocr",name:"OCR local · Tesseract",version:crate::ocr_component::VERSION,size:crate::ocr_component::DOWNLOAD_BYTES,installed_size:None,shared_translation_size:None,license:crate::ocr_component::LICENSE,source:crate::ocr_component::SOURCE,installed:crate::ocr_component::installed(&root),enabled:root.join("ocr.enabled").is_file(),available:cfg!(all(target_os="windows",target_arch="x86_64")),note:Some("Motor local opcional. Modelos español/inglés por separado, con consentimiento y tamaño visible.")});
+    entries.extend(crate::component_archives::PACKAGES.iter().map(|p|{let id=if p.id=="torrent"{"files"}else{p.id};Component{id,name:p.name,version:p.version,size:p.bytes as u64,installed_size:crate::component_archives::installed_size(&root,p),shared_translation_size:None,license:p.license,source:p.url,installed:crate::component_archives::installed(&root,p.id),enabled:root.join(format!("{id}.enabled")).exists(),available:cfg!(target_os="windows")&&cfg!(target_arch="x86_64"),note:if p.id=="torrent"{Some("Instalar Archivos no activa BitTorrent; P2P requiere consentimiento en su selector.")}else if p.id=="telegram"{Some("Paquete tdlib.native de ForNeVeR en NuGet. Requiere Microsoft Visual C++ Redistributable 2019 o posterior; no inicia sesión.")}else{None}}}));
+    entries.push(Component{id:"ocr",name:"OCR local · Tesseract",version:crate::ocr_component::VERSION,size:crate::ocr_component::DOWNLOAD_BYTES,installed_size:crate::ocr_component::installed_size(&root),shared_translation_size:None,license:crate::ocr_component::LICENSE,source:crate::ocr_component::SOURCE,installed:crate::ocr_component::installed(&root),enabled:root.join("ocr.enabled").is_file(),available:cfg!(all(target_os="windows",target_arch="x86_64")),note:Some("Motor local opcional. Modelos español/inglés por separado, con consentimiento y tamaño visible.")});
     entries.push(Component{id:"voice",name:"Voz local · Windows Desktop",version:"System.Speech / SAPI",size:0,installed_size:None,shared_translation_size:None,license:"Microsoft Windows terms",source:"https://learn.microsoft.com/dotnet/api/system.speech.synthesis.speechsynthesizer",installed:cfg!(windows),enabled:root.join("voice.enabled").is_file(),available:cfg!(windows),note:Some("Usa voces Microsoft Desktop ya instaladas y compatibles con uso offline. No descarga modelos ni utiliza Edge TTS. Las voces e idiomas se gestionan en Windows; nabnab solo activa esta función.")});
     entries.push(Component{id:"capture",name:"Captura local · Pantalla y repetición",version:"FFmpeg / WASAPI",size:0,installed_size:None,shared_translation_size:None,license:"FFmpeg LGPL; WASAPI binding MIT",source:"https://ffmpeg.org/ffmpeg-devices.html#gdigrab",installed:crate::dependencies::engine_root(&app).is_ok(),enabled:root.join("capture.enabled").is_file(),available:cfg!(windows),note:Some("Utiliza el FFmpeg existente y las APIs de Windows. Activar el componente no inicia capturas. Pantalla, audio y micrófono requieren selección explícita en la herramienta.")});
     entries.push(crate::upscale::component::status(&root));

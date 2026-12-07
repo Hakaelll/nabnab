@@ -177,6 +177,12 @@ const fixture = `
       name: index === 0 ? "Bergamot · ES → EN" : "Bergamot · EN → ES", version: "fixture", license: "MPL-2.0",
       source: "https://example.org/models", size: 15000000, installedSize: index === 0 ? 21001643 : 20487859,
       sharedTranslationSize: 6097422, installed: true, enabled: true, available: true}));
+    fixture.otherComponents = [
+      {id: "documents", name: "Documentos · MuPDF", version: "fixture", license: "AGPL-3.0", source: "https://example.org/mupdf",
+        size: 94371840, installedSize: 46137344, installed: true, enabled: true, available: true},
+      {id: "ocr", name: "OCR local · Tesseract", version: "fixture", license: "Apache-2.0", source: "https://example.org/ocr",
+        size: 12582912, installed: true, enabled: true, available: true},
+    ];
   }
   if (location.search === "?thumbnail") {
     const output = "C:/Downloads/clip.mp4";
@@ -315,7 +321,7 @@ const fixture = `
     if (cmd === "optional_components" && ["?upscale", "?stems-listening"].includes(location.search)) {
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
-    if (cmd === "optional_components" && fixture.translationComponents) return fixture.translationComponents;
+    if (cmd === "optional_components" && fixture.translationComponents) return [...fixture.translationComponents, ...fixture.otherComponents];
     if (cmd === "remove_component" && fixture.translationComponents) {
       fixture.translationComponents = fixture.translationComponents.map(item => item.id === args.id ? {...item, installed: false, enabled: false} : item);
       if (!fixture.translationComponents.some(item => item.installed)) {
@@ -1400,6 +1406,11 @@ try {
   assert.equal(await sharedTranslation.count(), 1);
   const firstTranslation = optional.getByRole("article", {name: "Bergamot · ES → EN"});
   const secondTranslation = optional.getByRole("article", {name: "Bergamot · EN → ES"});
+  const installedDocuments = optional.getByRole("article", {name: "Documentos · MuPDF"});
+  await installedDocuments.getByText("44.0 MiB en disco", {exact: true}).waitFor();
+  assert.equal(await installedDocuments.getByText(/de descarga/).count(), 0);
+  const unmeasuredOcr = optional.getByRole("article", {name: "OCR local · Tesseract"});
+  await unmeasuredOcr.getByText("Tamaño instalado no disponible", {exact: true}).waitFor();
   await firstTranslation.getByText("20.0 MiB en disco", {exact: true}).waitFor();
   await secondTranslation.getByText("19.5 MiB en disco", {exact: true}).waitFor();
   await firstTranslation.getByRole("button", {name: "Eliminar"}).click();

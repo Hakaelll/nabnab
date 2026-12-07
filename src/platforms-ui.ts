@@ -132,6 +132,7 @@ export function createPlatformsController(hooks:Hooks){
         : t("No instalado", "Not installed");
       const size = component.installed && component.installedSize != null
         ? t(`${mib(component.installedSize)} en disco`, `${mib(component.installedSize)} on disk`)
+        : component.installed && component.size > 0 ? t("Tamaño instalado no disponible", "Installed size unavailable")
         : component.size > 0 ? t(`${mib(component.size)} de descarga`, `${mib(component.size)} download`) : "";
       const estimate = !component.installed && component.installedSize != null
         ? t(`${mib(component.installedSize)} tras instalar`, `${mib(component.installedSize)} after installation`) : "";
