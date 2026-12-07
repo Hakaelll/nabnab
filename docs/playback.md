@@ -59,6 +59,10 @@ Pulsa **Abrir visualización** o la portada en la barra compacta. El transporte 
 
 Abre **Ajustes** desde la cabecera para cambiar el color, la intensidad, la calidad o la rotación. Al activar **Cambio automático**, el intervalo inicial es de 45 segundos. Al cumplirse, la rotación espera hasta dos segundos a que la señal del audio marque un nuevo ataque. Pasado ese plazo, cambia de escena aunque la música sea ambiental. El selector mantiene el foco y el valor que estés editando durante el cambio. El fundido gráfico dura 3,6 segundos y conserva el audio.
 
+Activa **Solo escenas favoritas** para limitar la rotación automática, incluido el orden aleatorio, a las escenas que has marcado. Si no queda ninguna favorita, se mantiene la escena actual. Puedes seguir explorando toda la galería.
+
+[Galería de escenas en una ventana de 900 píxeles](playback/music-scene-gallery.webp)
+
 La vista de música conecta el elemento de la sesión a un solo `AudioContext`. La forma de onda, la energía por bandas y los ataques se leen antes de la ganancia de salida. Volver a la biblioteca mantiene la misma pista y detiene el dibujo. Al abrir la vista se comprueba enseguida si la ventana está visible. Las respuestas de una vista anterior se descartan. Un fallo gráfico conserva el audio y muestra la imagen local de la escena.
 
 Las escenas usan un shader propio en `src/music-scenes.glsl`, con una función por escena y dos texturas para realimentar el fotograma anterior. Si eliges otra escena durante un fundido, una textura temporal conserva la composición visible y la usa como inicio del nuevo fundido. La copia permanece en la GPU y se libera cuando termina la transición o se oculta el visualizador. El orden de las funciones debe corresponder a la tabla `scenes` de `src/music-visualizer.ts`. Las miniaturas de 384 × 216 se generan con el mismo renderizador en WebView2 mediante `NABNAB_RENDER_SCENES=1` al ejecutar `tests/native-playback.browser.mjs`. El script escribe los WebP en `artifacts/playback/previews`. Revisa los dos tratamientos antes de copiarlos a `public/playback`.

@@ -1351,7 +1351,18 @@ async function verifySceneRotation() {
       const interrupted = distance(before, pixels());
       for (let frame = 0; frame < 36; frame++) step(100, 0);
       const completed = distance(before, pixels());
-      return {staleAttack, nextAttack, ambient, resumed, locked, interrupted, completed, glError: gl.getError()};
+      host.querySelector("#scene-favorite-4").click();
+      host.querySelector("#scene-favorite-7").click();
+      host.querySelector("#scene-rotate-favorites").click();
+      host.querySelector("#scene-lock").click();
+      const favorites = [step(17_100, 0), step(17_100, 0)];
+      host.querySelector("#scene-shuffle").click();
+      favorites.push(step(17_100, 0));
+      host.querySelector("#scene-favorite-4").click();
+      favorites.push(step(17_100, 0));
+      host.querySelector("#scene-favorite-7").click();
+      favorites.push(step(17_100, 0));
+      return {staleAttack, nextAttack, ambient, resumed, locked, favorites, interrupted, completed, glError: gl.getError()};
     } finally {
       controls.release();
       window.requestAnimationFrame = raf;
@@ -1362,7 +1373,7 @@ async function verifySceneRotation() {
     }
   });
   const { interrupted, completed, glError, ...rotation } = scenesAtCheckpoints;
-  assert.deepEqual(rotation, {staleAttack: [0, 0], nextAttack: 1, ambient: [1, 2], resumed: 2, locked: 2});
+  assert.deepEqual(rotation, {staleAttack: [0, 0], nextAttack: 1, ambient: [1, 2], resumed: 2, locked: 2, favorites: [4, 7, 4, 7, 7]});
   assert.equal(glError, 0, "Scene transitions must not leave the renderer in a WebGL error state");
   assert.ok(interrupted < 1 && completed > 2, `Frame distance immediately after interruption: ${interrupted.toFixed(2)}. After the fade: ${completed.toFixed(2)}.`);
   console.log("Native scene rotation waited for a new attack, advanced after two quiet seconds, and respected scene lock.");

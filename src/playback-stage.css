@@ -258,21 +258,21 @@
 .music-panel-head, .music-queue header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .music-panel-head h2, .music-track h2 { font-size: 16px; margin: 0; }
 .music-panel-head span { color: var(--muted); font-size: 12px; }
-.music-scene-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.music-scene-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .music-scene-grid > p { grid-column: 1 / -1; }
 .music-scene-tile { position: relative; min-width: 0; }
-.music-scene-pick { width: 100%; min-height: 72px; padding: 0; display: grid; text-align: start; background: var(--background); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; color: var(--text); cursor: pointer; }
+.music-scene-pick { width: 100%; min-height: 72px; padding: 0; display: grid; text-align: start; background: var(--background); border: 1px solid var(--border); border-radius: 11px; overflow: hidden; color: var(--text); cursor: pointer; }
 .music-scene-pick img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #050607; }
 .music-scene-pick span { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-height: 29px; font-size: 12px; padding: 5px 7px; }
 .music-scene-pick span svg { width: 12px; height: 12px; flex: none; stroke: currentColor; }
 .music-scene-pick[aria-pressed="false"] svg { display: none; }
 .music-scene-pick[aria-pressed="true"] { border-color: var(--action); background: var(--hover); font-weight: 600; }
 .music-scene-pick:hover { border-color: var(--muted); }
-.music-scene-favorite { position: absolute; top: 2px; right: 2px; min-width: 36px; min-height: 36px; padding: 0; background: rgb(0 0 0 / 72%); }
+.music-scene-favorite { position: absolute; top: 4px; right: 4px; min-width: 36px; min-height: 36px; padding: 0; background: rgb(0 0 0 / 72%); }
 .music-scene-favorite svg { width: 15px; height: 15px; }
 .music-scene-favorite[aria-pressed="true"] svg { fill: currentColor; }
 .music-scene-options { margin: 9px 0 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-.music-scene-rotation { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.music-scene-rotation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
 .music-scene-options label, .music-scene-rotation label { font-size: 12px; }
 .music-scene-options :is(input, select) { min-height: 34px; accent-color: var(--action); }
 .music-scene-rotation .toggle { display: flex; flex-direction: row; align-items: center; gap: 5px; min-height: 30px; }

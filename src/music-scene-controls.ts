@@ -6,6 +6,7 @@ import { icon, option } from "./views-common";
 interface SceneSettings extends VisualSettings {
   favorites: number[];
   automatic: boolean;
+  favoriteRotation: boolean;
   locked: boolean;
   shuffled: boolean;
   interval: number;
@@ -14,14 +15,15 @@ interface SceneSettings extends VisualSettings {
 const key = "nabnab.music-scenes.v1";
 const rotationMaxWait = 2;
 const attackThreshold = 0.35;
+const allScenes = scenes.map((_, index) => index);
 const sceneIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < scenes.length;
 
 function read(): SceneSettings {
-  const defaults: SceneSettings = { scene: 0, color: false, intensity: 0.78, quality: "auto", favorites: [], automatic: false, locked: false, shuffled: false, interval: 45 };
+  const defaults: SceneSettings = { scene: 0, color: false, intensity: 0.78, quality: "auto", favorites: [], automatic: false, favoriteRotation: false, locked: false, shuffled: false, interval: 45 };
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (!saved || typeof saved !== "object") return defaults;
-    for (const flag of ["color", "automatic", "locked", "shuffled"] as const) if (typeof saved[flag] === "boolean") defaults[flag] = saved[flag];
+    for (const flag of ["color", "automatic", "favoriteRotation", "locked", "shuffled"] as const) if (typeof saved[flag] === "boolean") defaults[flag] = saved[flag];
     if (sceneIndex(saved.scene)) defaults.scene = saved.scene;
     if (saved.quality === "high" || saved.quality === "low" || saved.quality === "off") defaults.quality = saved.quality;
     if (Number.isFinite(saved.intensity)) defaults.intensity = Math.min(1, Math.max(0.15, saved.intensity));
@@ -61,10 +63,11 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const isStrong = attack >= attackThreshold;
     const newAttack = isStrong && !strongAttack;
     strongAttack = isStrong;
-    if (!settings.automatic || settings.locked) return;
+    const rotation = settings.favoriteRotation ? settings.favorites : allScenes;
+    if (!settings.automatic || settings.locked || !rotation.some(scene => scene !== settings.scene)) return;
     seconds += elapsed;
     if (seconds >= settings.interval && (newAttack || seconds >= settings.interval + rotationMaxWait)) {
-      move(1, settings.shuffled);
+      move(1, rotation, settings.shuffled);
     }
   });
 
@@ -89,19 +92,17 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     apply("selection");
   }
 
-  function move(direction: -1 | 1, random = false) {
-    const distance = random ? 1 + Math.floor(Math.random() * (scenes.length - 1)) : direction;
-    selectScene((settings.scene + scenes.length + distance) % scenes.length);
-  }
-
-  function moveInGallery(direction: -1 | 1) {
-    if (view !== "gallery" || !showFavorites) { move(direction); return; }
-    const { favorites } = settings;
-    if (!favorites.length) return;
-    const index = favorites.indexOf(settings.scene);
-    const next = index < 0 ? (direction === 1 ? 0 : favorites.length - 1)
-      : (index + direction + favorites.length) % favorites.length;
-    selectScene(favorites[next]);
+  function move(direction: -1 | 1, indices: readonly number[], random = false) {
+    if (!indices.length) return;
+    if (random) {
+      const candidates = indices.filter(index => index !== settings.scene);
+      if (candidates.length) selectScene(candidates[Math.floor(Math.random() * candidates.length)]);
+      return;
+    }
+    const index = indices.indexOf(settings.scene);
+    const next = index < 0 ? (direction === 1 ? 0 : indices.length - 1)
+      : (index + direction + indices.length) % indices.length;
+    selectScene(indices[next]);
   }
 
   function updateSelection() {
@@ -123,7 +124,7 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const drawer = root.parentElement;
     const position = drawer?.scrollTop ?? 0;
-    const indices = showFavorites ? settings.favorites : scenes.map((_, index) => index);
+    const indices = showFavorites ? settings.favorites : allScenes;
     const navigationDisabled = view === "gallery" && showFavorites && !indices.length ? "disabled" : "";
     const checkbox = (id: string, text: string, checked: boolean) => `<label class="toggle"><input id="${id}" type="checkbox" ${checked ? "checked" : ""}>${text}</label>`;
     root.innerHTML = `<header class="music-scene-header"><div class="music-panel-head"><div><h2>${t("Escenas", "Scenes")}</h2><span role="status">${t("En escena", "On stage")} · <span data-scene-title>${label(settings.scene)}</span></span></div>
@@ -148,9 +149,10 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
         <label for="scene-interval">${t("Intervalo (s)", "Interval (s)")}<input id="scene-interval" type="number" min="15" max="180" value="${settings.interval}"></label>
       </div><div class="music-scene-rotation">
         ${checkbox("scene-auto", t("Cambio automático", "Auto change"), settings.automatic)}
+        ${checkbox("scene-rotate-favorites", t("Solo escenas favoritas", "Favorite scenes only"), settings.favoriteRotation)}
         ${checkbox("scene-shuffle", t("Orden aleatorio", "Shuffle scenes"), settings.shuffled)}
         ${checkbox("scene-lock", t("Fijar escena actual", "Lock current scene"), settings.locked)}
-      </div></div>`;
+      </div>${settings.automatic && settings.favoriteRotation && !settings.favorites.length ? `<p class="field-note" role="status">${t("Marca una escena como favorita para iniciar la rotación.", "Mark a scene as a favorite to start rotation.")}</p>` : ""}</div>`;
     if (drawer) drawer.scrollTop = position;
     if (focused?.id) (root.querySelector<HTMLElement>(`#${CSS.escape(focused.id)}`) ?? root.querySelector<HTMLElement>("#scene-filter"))?.focus({ preventScroll: true });
   }
@@ -169,12 +171,16 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
       }
       return;
     }
-    if (control.id === "scene-previous" || control.id === "scene-next") { moveInGallery(control.id === "scene-next" ? 1 : -1); return; }
+    if (control.id === "scene-previous" || control.id === "scene-next") {
+      move(control.id === "scene-next" ? 1 : -1, view === "gallery" && showFavorites ? settings.favorites : allScenes);
+      return;
+    }
     if (control.id === "scene-filter") { showFavorites = !showFavorites; render(); return; }
     const pick = Number(control.dataset.scene), favorite = Number(control.dataset.sceneFavorite);
     if (sceneIndex(pick)) selectScene(pick);
     else if (sceneIndex(favorite)) {
       settings.favorites = settings.favorites.includes(favorite) ? settings.favorites.filter(index => index !== favorite) : [...settings.favorites, favorite];
+      if (settings.favoriteRotation) seconds = 0;
       apply();
     }
   });
@@ -187,6 +193,7 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
       case "scene-intensity": settings.intensity = Number(control.value); break;
       case "scene-interval": settings.interval = Math.round(Math.min(180, Math.max(15, Number(control.value)))); seconds = 0; break;
       case "scene-auto": settings.automatic = control instanceof HTMLInputElement && control.checked; seconds = 0; break;
+      case "scene-rotate-favorites": settings.favoriteRotation = control instanceof HTMLInputElement && control.checked; seconds = 0; break;
       case "scene-shuffle": settings.shuffled = control instanceof HTMLInputElement && control.checked; break;
       case "scene-lock": settings.locked = control instanceof HTMLInputElement && control.checked; seconds = 0; break;
       default: return;
