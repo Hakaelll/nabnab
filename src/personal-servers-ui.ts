@@ -68,6 +68,7 @@ export function createPersonalServers(hooks: Hooks) {
   const folderError = () => !cancelled && error?.operation === "read" ? error.message : null;
   const selectionError = () => entries && selected.size && reviewing?.kind !== "copy"
     && (error?.operation === "index" || error?.operation === "copy") ? error : null;
+  const copyReviewExpired = () => reviewing?.kind === "copy" && error?.operation === "copy" && staleListingErrors.has(error.message);
   const disabled = () => busy ? "disabled" : "";
   const label = (value: string[]) => value.join("/");
   const sameStamp = (left: Stamp, right: Stamp) => left.size === right.size && left.modified === right.modified && left.etag === right.etag;
@@ -257,11 +258,13 @@ export function createPersonalServers(hooks: Hooks) {
     if (!reviewing) return "";
     const fromCopy = reviewing.kind === "copy";
     const stored = reviewing.selection.stamp;
-    const current = entries?.[reviewedIndex()]?.stamp;
+    const expired = copyReviewExpired();
+    const current = expired ? undefined : entries?.[reviewedIndex()]?.stamp;
     const different = current && !sameStamp(stored, current);
     const changedVersion = current?.etag && stored.etag && current.etag !== stored.etag;
     const message = fromCopy && copyQueued ? t("Copia añadida a Descargas.", "Copy added to Downloads.")
       : busy === "read" ? t("Consultando la carpeta…", "Reading the folder…")
+      : expired ? t("La carpeta cambió después de la revisión. Vuelve a consultar la versión antes de copiar.", "The folder changed after review. Check the version again before copying.")
       : !server && !error ? t("La conexión ya no está configurada.", "The connection is no longer configured.")
       : folderError() ? t("La comparación sigue pendiente.", "The comparison is still pending.")
       : !entries ? t("Actualiza la carpeta para volver a consultar este archivo.", "Refresh the folder to check this file again.")
@@ -282,6 +285,7 @@ export function createPersonalServers(hooks: Hooks) {
         ${fromCopy ? action("personal-back-download", t("Volver a Descargas", "Back to Downloads"), undefined, "quiet", disabled())
           : action("personal-references", t("Volver a referencias", "Back to references"), "link", "quiet", disabled())}</header>
       <p role="status" id="personal-review-status" tabindex="-1">${message}</p>
+      ${expired ? action("personal-reload", t("Volver a revisar", "Review again"), "retry", "secondary", 'id="personal-review-copy-again"') : ""}
       ${current ? `<dl><div><dt>${fromCopy ? t("Versión solicitada", "Requested version") : t("Referencia guardada", "Saved reference")}</dt><dd>${describe(stored)}</dd></div>
         <div><dt>${t("Archivo en el servidor", "File on server")}</dt><dd>${describe(current)}</dd></div></dl>` : ""}
       ${fromCopy && current && !copyQueued ? `<div class="personal-copy-actions">
@@ -371,9 +375,9 @@ export function createPersonalServers(hooks: Hooks) {
     return `<section class="personal-servers">${reviewing ? "" : `<div class="page-heading"><div><h2>${t("Servidores personales", "Personal servers")}</h2>
       <p>${t("Explora una raíz autorizada. Guarda referencias remotas o copia archivos a Biblioteca.", "Browse an authorized root. Save remote references or copy files to Library.")}</p></div>
       ${action("personal-references", t("Referencias guardadas", "Saved references"), "link", "quiet", disabled())}</div>
-      ${setup()}${serverList(false)}`}${feedback(Boolean(failure || server && selectionError()))}
+      ${setup()}${serverList(false)}`}${feedback(Boolean(failure || copyReviewExpired() || server && selectionError()))}
       ${server ? `<div class="file-source-results"><div class="file-source-result-heading"><div><span class="file-source-eyebrow">${t("Origen remoto", "Remote source")}</span><h2>${h(server.name)}</h2><p class="path">${h(server.location)}</p></div>
-        <div class="button-group">${failure || copyQueued && reviewing?.kind === "copy" ? "" : action("personal-reload", t("Actualizar", "Refresh"), "retry", "quiet", `id="personal-reload" ${disabled()}`)}</div></div>
+        <div class="button-group">${failure || copyReviewExpired() || copyQueued && reviewing?.kind === "copy" ? "" : action("personal-reload", t("Actualizar", "Refresh"), "retry", "quiet", `id="personal-reload" ${disabled()}`)}</div></div>
         ${reviewing?.kind === "copy" ? path.length ? `<p class="field-note">${t("Carpeta", "Folder")} · ${h(label(path))}</p>` : "" : folderTrail()}
         ${referenceReview(server)}${selectionReview()}
         ${failure ? unavailableFolder(failure) : reviewing?.kind === "copy" ? "" : folderContents()}
@@ -562,6 +566,7 @@ export function createPersonalServers(hooks: Hooks) {
         await browse(serverId, path, reviewing, true);
         const summary = document.getElementById("personal-selection-review-title");
         if (summary) summary.focus();
+        else if (reviewing?.kind === "copy" && !folderError()) document.getElementById("personal-review-status")?.focus({ preventScroll: true });
         else document.getElementById("personal-reload")?.focus({ preventScroll: true });
       } break;
       case "personal-folder": {
@@ -613,7 +618,7 @@ export function createPersonalServers(hooks: Hooks) {
         const useReference = name === "personal-copy-reference";
         if (useReference && reference && referenceIssue(reference)) break;
         const recovering = name === "personal-copy-version";
-        const reviewed = recovering && reviewing?.kind === "copy" && !copyQueued ? entries?.[reviewedIndex()] : undefined;
+        const reviewed = recovering && reviewing?.kind === "copy" && !copyQueued && !copyReviewExpired() ? entries?.[reviewedIndex()] : undefined;
         const files = recovering ? reviewed ? [{ serverId, path: reviewed.path, stamp: reviewed.stamp }] : []
           : useReference ? reference ? [reference.selection] : [] : selections;
         if (files.length) await run("copy", async () => {
@@ -627,6 +632,7 @@ export function createPersonalServers(hooks: Hooks) {
           if (!recovering) hooks.notify(t("Copia añadida a Descargas.", "Copy added to Downloads."), "success");
         });
         if (recovering && copyQueued) document.getElementById("personal-review-status")?.focus();
+        else if (recovering && copyReviewExpired()) document.getElementById("personal-review-copy-again")?.focus();
       } break;
       default: return false;
     }

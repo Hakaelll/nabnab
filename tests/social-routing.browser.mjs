@@ -120,6 +120,9 @@ const fixture = `
       stamp: {size: 4096, modified: null, etag: '"first"'}};
     fixture.server = {servers: [{id: selection.serverId, name: "WebDAV fixture", kind: "webdav", location: "https://example.org/dav/"}],
       references: [{id: "reference", serverName: "WebDAV fixture", contentId: "personal:proof", selection}]};
+    state.jobs.push({id: "changed-personal-copy", runId: 1, title: "example.pdf", provider: "WebDAV", state: "error", updatedAt: 1,
+      source: {kind: "personalFile", selection}, outputs: [], folder: state.settings.folder,
+      error: {code: "webdav_changed", message: "The remote file changed.", technical: ""}});
     state.library.push({id: "local", path: "C:/Downloads/example.pdf", kind: "document", name: "example.pdf",
       duration: null, size: 4096, collections: [], details: {contentId: "personal:proof"}});
   }
@@ -276,7 +279,8 @@ const fixture = `
       if (fixture.serverMode === "offline") throw "Folder unavailable in fixture";
       if (fixture.serverMode === "missing") return [];
       const {path, stamp} = fixture.server.references[0].selection;
-      return [{path, directory: false, stamp: {...stamp, etag: fixture.serverMode === "changed" ? '"second"' : stamp.etag}}];
+      const etag = fixture.serverMode === "changed-again" ? '"third"' : fixture.serverMode === "changed" ? '"second"' : stamp.etag;
+      return [{path, directory: false, stamp: {...stamp, etag}}];
     }
     if (cmd === "personal_server_copy") {
       if (fixture.staleServerSelection) throw "The server listing changed. Refresh the folder and review your selection.";
@@ -1196,6 +1200,28 @@ try {
   const nestedFolder = ["Research & audio", "Capítulos-" + "extensos".repeat(24)];
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_browse").slice(-7).map(call => call.args.path)),
     [[], ["Research & audio"], nestedFolder, nestedFolder, nestedFolder, ["Research & audio"], []]);
+
+  await page.evaluate(() => { fixture.serverMode = "changed"; });
+  await page.locator('button[data-page="downloads"]').click();
+  await page.getByRole("button", {name: "Revisar versión", exact: true}).press("Enter");
+  const copyVersion = page.getByRole("button", {name: "Copiar versión actual"});
+  const copyStatus = page.locator("#personal-review-status");
+  await copyVersion.press("Enter");
+  await copyStatus.getByText("La carpeta cambió después de la revisión. Vuelve a consultar la versión antes de copiar.", {exact: true}).waitFor();
+  assert.equal(await copyVersion.count(), 0);
+  const rereview = page.getByRole("button", {name: "Volver a revisar", exact: true});
+  assert.equal(await rereview.evaluate(button => button === document.activeElement), true);
+  await page.evaluate(() => { fixture.serverMode = "changed-again"; fixture.staleServerSelection = false; });
+  await rereview.press("Enter");
+  await copyVersion.waitFor();
+  assert.equal(await copyStatus.evaluate(status => status === document.activeElement), true);
+  await copyVersion.press("Enter");
+  await copyStatus.getByText("Copia añadida a Descargas.", {exact: true}).waitFor();
+  const retryVersions = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy")
+    .slice(-2).map(call => call.args.selections[0].stamp.etag));
+  assert.deepEqual(retryVersions, ['"second"', '"third"']);
+  await page.getByRole("button", {name: "Volver a Descargas", exact: true}).press("Enter");
+  await page.locator('[data-action="review-personal-copy"][data-id="changed-personal-copy"]').last().waitFor();
 
   await page.goto(base + "?audiobook");
   await page.locator('button[data-page="library"]').click();
