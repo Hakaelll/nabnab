@@ -145,6 +145,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let query = "";
   let publicSelectionReview = false;
   let zenodoReviewStale = false;
+  let zenodoReviewUpdate: { kept: number; total: number } | null = null;
   let busy: "inspect" | "verify" | "queue" | "connect" | "configure" | "revoke" | null = null;
   let checkedCopy: { id: string; matches: boolean } | null = null;
   let arxivDetails: { id: string; page: PublicPage } | null = null;
@@ -156,7 +157,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   const publicSelected = new Map<string, PublicAsset>();
   const cloudSelected = new Map<string, CloudEntry>();
   const exports = new Map<string, string>();
-  function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; zenodoReviewStale = false; checkedCopy = null; arxivDetails = null; }
+  function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; zenodoReviewStale = false; zenodoReviewUpdate = null; checkedCopy = null; arxivDetails = null; }
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
   function focusPublicResult() {
     (document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']")
@@ -219,6 +220,32 @@ export function createFileSources(hooks: FileSourceHooks) {
       }
       url = page.sourceUrl;
     });
+  }
+
+  async function refreshZenodoSelection() {
+    if (publicPage?.provider !== "zenodo") return;
+    const sourceUrl = publicPage.sourceUrl;
+    const previous = new Map(publicSelected);
+    await perform("inspect", async requestId => {
+      const page = await hooks.command<PublicPage>("public_source_inspect", { url: sourceUrl, cursor: null, requestId });
+      if (activeRequest !== requestId) return;
+      publicPage = page;
+      url = page.sourceUrl;
+      clearPublicSelection();
+      if (page.provider !== "zenodo" || page.sourceUrl !== sourceUrl) return;
+      for (const asset of page.assets) {
+        const old = previous.get(asset.id);
+        if (old?.checksum && asset.checksum === old.checksum
+          && asset.filename === old.filename && asset.version === old.version && asset.size === old.size) {
+          publicSelected.set(asset.id, asset);
+        }
+      }
+      query = "";
+      localCopyFilter = "all";
+      zenodoReviewUpdate = { kept: publicSelected.size, total: previous.size };
+    });
+    if (zenodoReviewStale) document.querySelector<HTMLElement>('[data-action="file-source-queue"]')?.focus();
+    else focusPublicResult();
   }
   async function browseCloud(cursor: string | null = null) {
     if (tab === "public") return;
@@ -422,7 +449,10 @@ export function createFileSources(hooks: FileSourceHooks) {
       <div class="file-source-destination"><span>${t("Destino", "Destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>
         ${hooks.chooseFolder ? action("file-source-destination", t("Cambiar", "Change"), "folder", "quiet", busy ? "disabled" : "") : ""}
       </div>
-      ${stale ? `<p class="field-note" role="alert">${t("La selección ya no coincide con la ficha guardada. Actualiza la lista y vuelve a elegir los archivos.", "The selection no longer matches the saved record. Refresh the list and choose the files again.")}</p>` : ""}
+      ${stale ? `<p class="field-note" role="alert">${t("La selección ya no coincide con la ficha guardada. Actualiza la lista para revisar qué archivos siguen siendo los mismos.", "The selection no longer matches the saved record. Refresh the list to check which files are unchanged.")}</p>`
+        : zenodoReviewUpdate ? `<p class="field-note" role="status">${t(
+          `Selección actualizada · ${zenodoReviewUpdate.kept} de ${zenodoReviewUpdate.total} marcas conservadas`,
+          `Selection refreshed · ${zenodoReviewUpdate.kept} of ${zenodoReviewUpdate.total} selections kept`)}</p>` : ""}
       ${action("file-source-queue", queueLabel, stale ? "retry" : review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length && !stale ? "disabled" : "")}
     </div>`;
   }
@@ -712,9 +742,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       case "file-source-queue": {
         if (busy) break;
         if (tab === "public" && zenodoReviewStale && publicPage) {
-          url = publicPage.sourceUrl;
-          await inspectPublic();
-          (document.querySelector<HTMLElement>(".file-source-result-heading h2") ?? document.getElementById("file-source-url"))?.focus();
+          await refreshZenodoSelection();
           break;
         }
         if (tab === "public" && publicPage?.provider === "zenodo" && !publicSelectionReview

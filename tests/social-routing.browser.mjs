@@ -354,11 +354,13 @@ const fixture = `
       text: "Saved version one", textAvailable: true};
     if (cmd === "public_source_inspect") {
       if (fixture.arxiv) return fixture.arxiv;
+      if (fixture.zenodoRefreshFails) throw "Zenodo is temporarily unavailable.";
       const sourceUrl = "https://zenodo.org/records/123";
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
         assets: [["large", 1610612736], ["unknown", null], ["small", 100]].map(([id, size]) => ({
           id, size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
-          version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e" : null,
+          version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e"
+            : id === "small" ? "md5:" + (fixture.changedZenodoChecksum ? "2" : "1").repeat(32) : null,
         }))};
     }
     if (cmd === "verify_zenodo_copy") return new Promise(resolve => fixture.copyChecks.push({resolve, requestId: args.requestId}));
@@ -771,11 +773,12 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 0);
   await page.getByRole("button", {name: "Solo seleccionados"}).press("Enter");
   await file("unknown").check();
+  await file("small").check();
   await page.locator("#file-source-query").fill("large");
   assert.equal(await files.count(), 1);
   assert.match(await summary.innerText(), /1\.50 GiB \+ 1 archivo sin tamaño publicado/);
   await page.getByRole("button", {name: "Revisar descarga", exact: true}).press("Enter");
-  assert.equal(await files.count(), 2);
+  assert.equal(await files.count(), 3);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 0);
   assert.equal(await page.locator(".file-sources").evaluate(element => element.scrollWidth > element.clientWidth + 1), false);
   if (process.env.NABNAB_ZENODO_REVIEW_CAPTURE) {
@@ -786,17 +789,28 @@ try {
   await page.getByRole("button", {name: "Confirmar descarga", exact: true}).press("Enter");
   const queued = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files"));
   assert.equal(queued.length, 1);
-  assert.deepEqual(queued[0].args.assetIds, ["large", "unknown"]);
+  assert.deepEqual(queued[0].args.assetIds, ["large", "unknown", "small"]);
   assert.deepEqual(queued[0].args.reviewedFiles, {
     large: { filename: "large.csv", size: 1610612736, version: "v1", checksum: "md5:d41d8cd98f00b204e9800998ecf8427e" },
     unknown: { filename: "unknown.csv", size: null, version: "v1", checksum: null },
+    small: { filename: "small.csv", size: 100, version: "v1", checksum: "md5:" + "1".repeat(32) },
   });
   assert.match(await page.locator(".file-source-selection").getByRole("alert").innerText(), /Actualiza la lista/);
   const refreshFiles = page.getByRole("button", {name: "Actualizar archivos", exact: true});
   assert.equal(await refreshFiles.evaluate(button => document.activeElement === button), true);
+  await page.evaluate(() => { fixture.zenodoRefreshFails = true; });
   await page.keyboard.press("Enter");
+  await page.getByText("Zenodo is temporarily unavailable.", {exact: true}).waitFor();
+  assert.equal(await refreshFiles.evaluate(button => document.activeElement === button), true);
+  assert.equal(await page.locator("[data-file-source-select]:checked").count(), 3);
+  await page.evaluate(() => { fixture.zenodoRefreshFails = false; fixture.changedZenodoChecksum = true; });
+  await refreshFiles.press("Enter");
+  await page.getByRole("status").getByText("Selección actualizada · 1 de 3 marcas conservadas", {exact: true}).waitFor();
   await file("large").waitFor();
-  assert.equal(await page.locator("[data-file-source-select]:checked").count(), 0);
+  assert.equal(await file("large").isChecked(), true);
+  assert.equal(await file("small").isChecked(), false);
+  assert.equal(await file("unknown").isChecked(), false);
+  assert.equal(await page.getByRole("button", {name: "Revisar descarga", exact: true}).isEnabled(), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
 
   await page.goto(base + "?upscale");
