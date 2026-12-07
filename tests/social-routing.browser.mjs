@@ -78,6 +78,12 @@ const fixture = `
     fixture.archivePlaylist = {kind: "list", name: "Evening songs", rows: [{
       entry: {kind: "remote", url: "https://open.spotify.com/track/fixture", title: "Song"},
       artist: "Fixture Artist", duration: 180, version: null, candidates,
+    }, ...Array.from({length: 40}, (_, index) => ({
+      entry: {kind: "local", id: "studio", title: "Known recording " + index},
+      artist: "Fixture Artist", duration: 180, version: null, candidates: [],
+    })), {
+      entry: {kind: "missing", title: "Última grabación", locator: "ultima-grabacion.mp3"},
+      artist: "Otro artista", duration: null, version: "En directo", candidates: [],
     }]};
   }
   if (location.search === "?course-notes") {
@@ -1542,9 +1548,22 @@ try {
   assert.equal(await archivePlaylist.evaluate(button => button === document.activeElement), true);
   assert.equal(await page.locator("#archive-query").inputValue(), "Evening");
   await archivePlaylist.press("Enter");
+  const importQuery = page.getByRole("searchbox", {name: "Buscar en la lista"});
+  const references = page.getByRole("checkbox", {name: "Solo referencias"});
+  const importRows = page.locator(".audio-import-rows > li");
+  await importQuery.fill("ultima directo");
+  assert.equal(await importRows.count(), 1);
+  assert.equal(await importRows.first().getAttribute("value"), "42");
+  await importQuery.fill("");
+  await references.press("Space");
+  assert.deepEqual(await importRows.evaluateAll(rows => rows.map(row => row.value)), [1, 42]);
   await page.locator("#audio-match-summary-0").click();
   assert.equal(await page.locator("#audio-match-0-original").isChecked(), true);
   await page.locator("#audio-match-0-file-live").check();
+  await importQuery.fill("otro artista");
+  assert.equal(await importRows.first().getAttribute("value"), "42");
+  await importQuery.fill("sin coincidencia");
+  await page.getByText("No hay entradas con este filtro.", {exact: true}).waitFor();
   await page.locator('[data-action="audio-import-review"]').click();
   await page.locator(".audio-list-entries").getByText("Song (live)", {exact: true}).waitFor();
   await backToArchive.press("Enter");

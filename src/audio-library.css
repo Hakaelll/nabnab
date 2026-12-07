@@ -131,6 +131,10 @@
 .audio-import-map > button { justify-self: start; }
 .audio-ms { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 body:not([data-page="home"]) #page-content .audio-import-editor > .page-heading { margin-bottom: 0; }
+.audio-import-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.audio-import-filters .search-control { flex: 1 1 240px; min-width: 0; }
+.audio-import-filters .audio-import-references { display: flex; flex-direction: row; align-items: center; gap: 7px; cursor: pointer; }
+.audio-import-references input[type="checkbox"] { margin: 0; }
 .audio-import-rows .audio-playlist-entry { grid-template-columns: 24px minmax(0, 1fr); }
 .audio-import-rows .audio-playlist-entry > .field-note { grid-column: 2; }
 .audio-match { grid-column: 2; min-width: 0; }

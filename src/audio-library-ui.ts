@@ -157,6 +157,8 @@ export function createAudioLibrary(hooks: Hooks) {
   let mapping: Partial<Record<Column, number>> = {};
   let milliseconds = false;
   let importPage = 0;
+  let importQuery = "";
+  let referencesOnly = false;
   let reviewOrigin: string | null = null;
   let archivePlaylistBack: (() => void) | null = null;
   const resolutions = new Map<number, string>();
@@ -175,6 +177,8 @@ export function createAudioLibrary(hooks: Hooks) {
     resolutions.clear();
     matchQueries.clear();
     importPage = 0;
+    importQuery = "";
+    referencesOnly = false;
     reviewOrigin = null;
   }
 
@@ -593,20 +597,37 @@ export function createAudioLibrary(hooks: Hooks) {
         <label class="audio-ms"><input type="checkbox" id="audio-csv-ms" ${milliseconds ? "checked" : ""} ${disabled()}> ${t("La duración numérica está en milisegundos", "Numeric duration is in milliseconds")}</label>
         <button class="button primary" type="submit" ${busy || mapping.id === undefined && mapping.title === undefined && mapping.locator === undefined ? "disabled" : ""}>${t("Buscar coincidencias locales", "Find local matches")}</button></form></section>`;
     }
-    const start = importPage * importPageSize;
     const localFiles = new Map(items().filter(item => !item.missing).map(item => [item.id, item]));
-    const reviewRows = preview.rows.map((row, index) => ({row, index, local: row.entry.kind === "local" && localFiles.has(row.entry.id)}))
-      .filter(({local}) => !rematching || !local);
-    const unresolved = reviewRows.filter(({index, local}) => !local && !localFiles.has(resolutions.get(index) ?? "")).length;
+    const indexedRows = preview.rows.map((row, index) => ({row, index, local: row.entry.kind === "local" && localFiles.has(row.entry.id)}));
+    const terms = searchKey(importQuery).trim().split(/\s+/).filter(Boolean);
+    const reviewRows = indexedRows.filter(({row, local}) => {
+      if ((rematching || referencesOnly) && local) return false;
+      if (!terms.length) return true;
+      const text = searchKey([row.entry.title, row.artist, row.version].join(" "));
+      return terms.every(term => text.includes(term));
+    });
+    importPage = Math.min(importPage, Math.max(0, Math.ceil(reviewRows.length / importPageSize) - 1));
+    const start = importPage * importPageSize;
+    const unresolved = indexedRows.filter(({index, local}) => !local && !localFiles.has(resolutions.get(index) ?? "")).length;
     const count = preview.rows.length === 1 ? t("1 entrada", "1 entry") : t(`${preview.rows.length} entradas`, `${preview.rows.length} entries`);
     const pending = unresolved === 1 ? t("1 referencia remota o ausente", "1 remote or missing reference")
       : t(`${unresolved} referencias remotas o ausentes`, `${unresolved} remote or missing references`);
     const playing = audition && player.comparison() && player.current()?.id === audition.id ? audition : null;
-    return `<section class="audio-editor audio-import-editor">${header}<p class="field-note" role="status">${count} · ${pending}</p>
+    const filtered = Boolean(terms.length || referencesOnly);
+    const shown = filtered ? t(`${reviewRows.length} de ${count}`, `${reviewRows.length} of ${count}`) : count;
+    const searchLabel = t("Buscar en la lista", "Find in playlist");
+    const empty = filtered ? t("No hay entradas con este filtro.", "No entries match this filter.")
+      : t("Todas las grabaciones de esta lista están disponibles.", "All recordings in this playlist are available.");
+    return `<section class="audio-editor audio-import-editor">${header}
+      <div class="audio-import-filters">
+        <label class="search-control">${icon("search")}<input type="search" id="audio-import-query" value="${h(importQuery)}" placeholder="${searchLabel}" aria-label="${searchLabel}" maxlength="180" ${disabled()}></label>
+        ${rematching ? "" : `<label class="audio-import-references"><input type="checkbox" id="audio-import-references" ${referencesOnly ? "checked" : ""} ${disabled()}>${t("Solo referencias", "References only")}</label>`}
+      </div>
+      <p class="field-note" role="status">${shown} · ${pending}</p>
       ${playing ? `<div class="audio-audition" role="group" aria-label="${t("Escucha de comparación", "Comparison playback")}">
         <div>${icon("audio")}<span>${t("Escuchando para comparar", "Listening to compare")}<strong>${h(playing.title)}</strong></span></div>
         ${action("audio-end-audition", t("Terminar escucha", "End preview"), "close", "quiet")}</div>` : ""}
-      ${reviewRows.length ? "" : `<p class="field-note">${t("Todas las grabaciones de esta lista están disponibles.", "All recordings in this playlist are available.")}</p>`}
+      ${reviewRows.length ? "" : `<p class="field-note">${empty}</p>`}
       <ol class="audio-rows audio-import-rows" start="${start + 1}">${reviewRows.slice(start, start + importPageSize).map(({row, index, local}) => {
         const selected = resolutions.get(index);
         const chosenFile = selected ? localFiles.get(selected) : undefined;
@@ -1110,6 +1131,13 @@ export function createAudioLibrary(hooks: Hooks) {
     const view = views[category];
     const { selected, tags } = view;
     if (element instanceof HTMLInputElement) {
+      if (element.id === "audio-import-query" || element.id === "audio-import-references") {
+        if (element.id === "audio-import-query") importQuery = element.value;
+        else referencesOnly = element.checked;
+        importPage = 0;
+        hooks.render();
+        return true;
+      }
       if (element.dataset.matchQuery !== undefined) {
         matchQueries.set(Number(element.dataset.matchQuery), element.value);
         hooks.render();

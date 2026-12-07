@@ -48,6 +48,10 @@ Desde la pista actual, **Elegir portada** permite asociar un JPEG, PNG o WebP lo
 
 En **Listas → Importar lista** puedes abrir M3U, M3U8, PLS o CSV en UTF-8. En CSV, confirma las columnas y la unidad de duración. nabnab reconoce identificadores y rutas de archivos que ya están en Biblioteca. Abre las sugerencias de una entrada para comparar la duración y la ruta completa de las grabaciones. El indicador de versión compara el texto con el nombre del archivo o del álbum. La referencia remota o ausente queda seleccionada al empezar. Puedes elegir una grabación local y preparar la lista conservando su orden.
 
+**Buscar en la lista** localiza entradas por título, artista o versión. **Solo referencias** oculta las entradas que ya correspondían a un archivo local al importar. Conserva los números de la lista original y las elecciones hechas, incluso si una búsqueda las oculta. **Preparar lista** incluye todas las entradas.
+
+![Dos referencias de una lista de 42 entradas con una grabación local elegida, con datos de prueba](audio-playlist-reference-filter.webp)
+
 Pulsa **Escuchar** debajo de una grabación para reproducirla desde el inicio en la barra compartida. La elección sigue en su radio correspondiente. **Terminar escucha**, salir de Audio o llegar al final vuelve a la pista anterior, con su punto de reproducción y estado de pausa. También puedes escuchar los resultados de búsqueda en **Revisar referencias**.
 
 ![Comparación de dos grabaciones locales con una escucha activa](audio-playlist-audition.png)
