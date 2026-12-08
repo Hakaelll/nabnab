@@ -4,7 +4,7 @@ En **Herramientas → Audio y voz → Separar pistas**, elige un audio o vídeo 
 
 ![Selección de un tramo de ocho segundos en un audio de prueba](stems-sample-window.png)
 
-Puedes reproducir la muestra, buscar una posición y cambiar entre Original, Voz e Instrumental sobre el mismo reloj de reproducción.
+Puedes reproducir la muestra, buscar una posición y cambiar entre Original, Voz e Instrumental sobre el mismo reloj de reproducción. Al cambiar de pista mientras suena, los niveles se cruzan brevemente para suavizar el corte. [Transiciones de ganancia en Web Audio](https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime)
 
 Las tres formas de onda usan la misma escala y comparten un cursor. Puedes ver dónde aparece señal en cada pista y pulsar su fila para escucharla desde el mismo punto. La barra inferior permite buscar con el ratón o las flechas del teclado.
 

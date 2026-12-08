@@ -350,12 +350,21 @@ export function createStemsTool(hooks: Hooks) {
           document.querySelector<HTMLElement>('[data-action="stems-preview"]')?.focus({ preventScroll: true });
         }
         return true;
-      case "stems-track":
-        chosen = Number(button.dataset.index);
-        for (const [index, gain] of gains.entries()) gain.gain.value = index === chosen ? 1 : 0;
-        hooks.render();
-        document.querySelector<HTMLElement>(`[data-action="stems-track"][data-index="${chosen}"]`)?.focus({ preventScroll: true });
+      case "stems-track": {
+        const next = Number(button.dataset.index);
+        if (!buffers[next] || next === chosen) return true;
+        chosen = next;
+        if (context && gains.length) {
+          const now = context.currentTime;
+          for (const [index, gain] of gains.entries()) {
+            gain.gain.setTargetAtTime(index === chosen ? 1 : 0, now, 0.005);
+          }
+        }
+        for (const lane of document.querySelectorAll<HTMLButtonElement>("#stems-lanes .stems-lane")) {
+          lane.setAttribute("aria-pressed", String(Number(lane.dataset.index) === chosen));
+        }
         return true;
+      }
       case "stems-play":
         if (nodes.length) stop();
         else if (context) {

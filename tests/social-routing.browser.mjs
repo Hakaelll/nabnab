@@ -9,6 +9,14 @@ page.setDefaultTimeout(15_000);
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 await page.addInitScript(() => {
+  if (location.search === "?stems-listening") {
+    window.stemFades = [];
+    const setTargetAtTime = AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setTargetAtTime = function (target, time, constant) {
+      window.stemFades.push({target, time, constant});
+      return setTargetAtTime.call(this, target, time, constant);
+    };
+  }
   if (location.search !== "?home-motion") return;
   window.homeFrames = 0;
   window.homeRendererStarts = 0;
@@ -1806,9 +1814,20 @@ try {
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
   const samplePosition = Number(await sampleCursor.inputValue());
   const vocalLane = page.locator('.stems-lane[data-index="1"]');
+  const vocalLaneElement = await vocalLane.elementHandle();
+  const fadeStart = await page.evaluate(() => window.stemFades.length);
   await vocalLane.press("Enter");
   assert.equal(await vocalLane.getAttribute("aria-pressed"), "true");
+  assert.equal(await vocalLaneElement.evaluate(lane => lane === document.activeElement), true);
   assert.ok(Number(await sampleCursor.inputValue()) >= samplePosition);
+  const instrumentalLane = page.locator('.stems-lane[data-index="2"]');
+  await instrumentalLane.press("Enter");
+  assert.equal(await vocalLane.getAttribute("aria-pressed"), "false");
+  assert.equal(await instrumentalLane.getAttribute("aria-pressed"), "true");
+  const fades = await page.evaluate(start => window.stemFades.slice(start), fadeStart);
+  assert.deepEqual(fades.map(fade => fade.target), [0, 1, 0, 0, 0, 1]);
+  assert.ok(fades.every(fade => fade.constant === 0.005));
+  for (const group of [fades.slice(0, 3), fades.slice(3)]) assert.equal(new Set(group.map(fade => fade.time)).size, 1);
   const scrub = await sampleCursor.boundingBox();
   assert.ok(scrub);
   await sampleCursor.click({position: {x: scrub.width / 2, y: scrub.height / 2}});
