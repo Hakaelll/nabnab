@@ -339,7 +339,12 @@ const fixture = `
       fixture.translation.revision++;
       return fixture.translation;
     }
-    if (cmd === "queue_translation_export") return [];
+    if (cmd === "queue_translation_export") {
+      const job = {id: "caption-export", title: "Export fixture", state: "pending", outputs: [], folder: state.settings.folder,
+        createdAt: 3, updatedAt: 3, runId: 1, groupId: null, source: {kind: "captionTranslationExport", options: args.options}};
+      state.jobs.push(job);
+      return [job];
+    }
     if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
       devices: fixture.phoneOffline ? [] : [{id: "paired-phone", name: "Test phone"}]};
     if (cmd === "device_share_prepare") {
@@ -1037,11 +1042,35 @@ try {
   assert.equal(await cue.inputValue(), "Texto corregido");
   assert.equal(await remove.count(), 0);
   assert.equal(await page.locator(".translation-time time").innerText(), "00:00:12.250 – 00:00:15.750");
-  await page.locator("#translation-export-button").click();
+  const exportButton = page.locator("#translation-export-button");
+  await exportButton.press("Enter");
+  const exportForm = page.locator("#translation-export");
+  await exportForm.getByRole("status").filter({hasText: "Pendiente"}).waitFor();
+  assert.equal(await exportButton.isDisabled(), true);
+  const exportJob = exportForm.getByRole("button", {name: "Ver en Descargas"});
+  assert.equal(await exportJob.evaluate(button => button === document.activeElement), true);
+  await page.locator("#translation-format").selectOption("srt");
+  assert.equal(await exportButton.isEnabled(), true);
+  await page.locator("#translation-format").selectOption("vtt");
+  await cue.fill("Edición temporal");
+  await cue.fill("Texto corregido");
+  assert.equal(await exportButton.isDisabled(), true);
   const editCalls = await page.evaluate(() => fixture.calls);
   assert.deepEqual(editCalls.find(call => call.cmd === "translation_edit").args.edits, [{index: 0, text: "Texto corregido"}]);
   assert.equal(editCalls.find(call => call.cmd === "queue_translation_export").args.options.revision, 2);
   assert.ok(!editCalls.some(call => call.cmd === "translation_remove"));
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const job = fixture.state.jobs.find(job => job.id === "caption-export");
+    Object.assign(job, {state: "error", updatedAt: 4, error: {code: "fixture", message: "Export fixture failed."}});
+    await emit("job-update", job);
+  });
+  await exportForm.getByText("Export fixture failed.").waitFor();
+  assert.equal(await exportButton.isEnabled(), true);
+  await exportJob.press("Enter");
+  const closeExportDetails = page.locator('[data-action="close-inspector"]');
+  await closeExportDetails.waitFor();
+  assert.equal(await closeExportDetails.evaluate(button => button === document.activeElement), true);
   await page.locator('button[data-page="library"]').click();
   await page.locator('.media-play[data-id="translation-video"]').click();
   const stageOptionsButton = page.locator("#stage-options");

@@ -10,6 +10,10 @@ Para retomar una traducción desde Biblioteca, selecciona su pista original y pu
 
 Cuando la exportación está lista, **Última exportación** muestra el archivo de la revisión, formato y variante elegidos. Pulsa **Enviar a dispositivo** en esa fila para revisar su nombre y tamaño antes de confirmar con KDE Connect. [Envío a un dispositivo](DEVICE-SHARE.md)
 
+Mientras se exporta una revisión, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. Puedes cambiar de formato o de variante mientras se completa la exportación en curso. Si falla, el formulario muestra el motivo junto al acceso a Descargas.
+
+![Exportación VTT pendiente y acceso a Descargas, con datos de prueba](translation-export-status.webp)
+
 Si tradujiste una pista del vídeo desde Biblioteca, abre ese vídeo y elige **Subtítulos → Traducciones guardadas**. El selector muestra el idioma, el formato y la revisión de cada exportación disponible, e indica cuáles son bilingües. Al elegir una, el reproductor la identifica como **Traducción automática**.
 
 ![Una exportación bilingüe seleccionada en el reproductor con un vídeo de prueba](playback/video-saved-translation.webp)
@@ -76,7 +80,7 @@ Si el vídeo cambió desde la separación, exporta un instrumental de la versió
 
 El recorrido nativo de Windows instaló las dos direcciones desde Ajustes, con un único runtime y vocabulario. Tradujo un VTT local, conservó cuatro identificadores y sus tiempos, y mantuvo la cursiva. Se guardó una corrección, se reabrió el borrador y se verificaron el VTT bilingüe y el SRT traducido. El original quedó idéntico y los directorios temporales quedaron vacíos. La comparación se comprobó a 1180 y 900 px. [Comparación y aviso de longitud](translation-preview.png)
 
-`tests/native-dubbing.browser.mjs` parte de un borrador sintético y utiliza SAPI y FFmpeg reales. Abre la herramienta desde el catálogo y Ctrl + K, comprueba el foco del selector y conserva las ediciones sin guardar al cambiar de herramienta. También verifica la decodificación de la muestra, el acceso directo a dos avisos de síntesis, la reutilización de una frase al editar las otras dos y los silencios del WAV. Verifica las tres copias MKV con FFprobe, la diferencia entre mezclar y sustituir el audio, el reintento de un trabajo fallido y la integridad del WAV y del vídeo original. El panel se revisó a 1180 y 900 px. Un ejecutable de prueba de KDE Connect registra la ruta de cada VTT, WAV y MKV después de la confirmación explícita desde el panel.
+El ensayo nativo de Windows partió de un borrador sintético y utilizó SAPI y FFmpeg reales. Abre la herramienta desde el catálogo y Ctrl + K, comprueba el foco del selector y conserva las ediciones sin guardar al cambiar de herramienta. También verifica la decodificación de la muestra, el acceso directo a dos avisos de síntesis, la reutilización de una frase al editar las otras dos y los silencios del WAV. Verifica las tres copias MKV con FFprobe, la diferencia entre mezclar y sustituir el audio, el reintento de un trabajo fallido y la integridad del WAV y del vídeo original. El panel se revisó a 1180 y 900 px. Un ejecutable de prueba de KDE Connect registra la ruta de cada VTT, WAV y MKV después de la confirmación explícita desde el panel.
 
 El vídeo de prueba lleva tonos distintos en cada pista. El MKV mezclado contiene el tono de la segunda pista durante una pausa del doblaje. La prueba también solicita una pista que ya no coincide con el vídeo y comprueba que se conserva el WAV publicado.
 

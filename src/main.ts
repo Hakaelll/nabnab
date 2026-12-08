@@ -1178,7 +1178,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       downloads.detailId=id;
       if(page==='downloads')renderCurrent();
       else {downloads.filter='all';downloads.query='';navigate('downloads');}
-      if(courseControl)inspectorBody.querySelector<HTMLElement>('[data-action="close-inspector"]')?.focus();
+      if(courseControl||button.hasAttribute('data-translation-export'))inspectorBody.querySelector<HTMLElement>('[data-action="close-inspector"]')?.focus();
       break;
     }
     case 'return-to-course': {

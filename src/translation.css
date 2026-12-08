@@ -34,6 +34,7 @@
 #translation-export > .translation-fields { margin-top: 10px; }
 #translation-export .toggle { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 38px; }
 #translation-export .toggle input { margin: 0; }
+#translation-export > .translation-output { margin-top: 12px; }
 .translation-output { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-block: 12px; border-top: 1px solid var(--edge-quiet); }
 .translation-output > div:first-child { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; }
 .translation-output p.field-note { margin: 0 0 4px; }

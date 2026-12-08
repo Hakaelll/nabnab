@@ -59,6 +59,10 @@ function lengthWarning(text: string, cue: Cue) {
   return longest > lineLimit || rate > readingLimit ? { longest, rate } : null;
 }
 
+function exportInProgress(job: Job) {
+  return job.state !== "completed" && job.state !== "error" && job.state !== "cancelled";
+}
+
 export function createTranslationTool(hooks: Hooks) {
   const { t } = hooks;
   let components: Component[] | null = null;
@@ -206,6 +210,10 @@ export function createTranslationTool(hooks: Hooks) {
       }
       return;
     }
+    if (draft && matchesExport(job, draft)) {
+      hooks.render();
+      return;
+    }
     if (job.id !== workingId) return;
     if (job.state === "completed" && !edits.size && !busy) {
       workingId = "";
@@ -318,13 +326,18 @@ export function createTranslationTool(hooks: Hooks) {
     </section>`;
   }
 
+  function matchesExport(job: Job, current: Draft) {
+    return job.source.kind === "captionTranslationExport"
+      && job.source.options.draftId === current.id && job.source.options.revision === current.revision
+      && job.source.options.format === format && job.source.options.bilingual === bilingual;
+  }
+
   function exportForm(current: Draft) {
     const snapshot = hooks.snapshot();
-    const exported = snapshot.jobs.filter(job => job.source.kind === "captionTranslationExport"
-      && job.source.options.draftId === current.id && job.source.options.revision === current.revision
-      && job.source.options.format === format && job.source.options.bilingual === bilingual)
-      .sort((left, right) => right.createdAt - left.createdAt)
-      .map(job => publishedTranslationFile(job, snapshot.library)).find(Boolean);
+    const jobs = snapshot.jobs.filter(job => matchesExport(job, current)).sort((left, right) => right.createdAt - left.createdAt);
+    const activeExport = jobs.find(exportInProgress);
+    const latest = activeExport ?? jobs[0];
+    const exported = jobs.map(job => publishedTranslationFile(job, snapshot.library)).find(Boolean);
     return `<form id="translation-export" aria-labelledby="translation-export-title">
       <h3 id="translation-export-title">${t("Exportar borrador completo", "Export full draft")}</h3>
       <div class="translation-fields">
@@ -338,8 +351,15 @@ export function createTranslationTool(hooks: Hooks) {
         ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", busy ? "disabled" : "")}</div>
       <div class="asset-submit">
         ${action("translation-confirm-remove", t("Retirar borrador", "Remove draft"), undefined, "quiet", `id="translation-confirm-remove" ${busy || edits.size ? "disabled" : ""}`)}
-        <button id="translation-export-button" class="button primary" type="submit" ${busy || edits.size ? "disabled" : ""}>${t("Exportar subtítulos", "Export subtitles")}</button>
+        <button id="translation-export-button" class="button primary" type="submit" ${busy || edits.size || activeExport ? "disabled" : ""}>${t("Exportar subtítulos", "Export subtitles")}</button>
       </div>
+      ${latest && (latest.state !== "completed" || !exported) ? `<div class="translation-output">
+        <div><p class="field-note">${t("Trabajo de exportación", "Export job")} · ${h(latest.folder)}</p>
+        <strong role="status">${stateLabel(latest.state, t)}</strong>
+        ${latest.error ? `<p class="field-note">${h(latest.error.message)}</p>` : ""}</div>
+        ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "secondary",
+          `id="translation-export-job" data-id="${h(latest.id)}" data-translation-export`)}
+      </div>` : ""}
     </form>${exported ? translationOutput(exported, t("Última exportación", "Latest export"), t) : ""}`;
   }
 
@@ -466,11 +486,16 @@ export function createTranslationTool(hooks: Hooks) {
       hint.textContent = details ? warning(details) : "";
     }
     const locked = busy || edits.size > 0;
-    for (const id of ["translation-export-button", "translation-draft", "translation-confirm-remove", "translation-remove", "dub-open"]) {
+    for (const id of ["translation-draft", "translation-confirm-remove", "translation-remove", "dub-open"]) {
       const control = document.getElementById(id);
       if (control instanceof HTMLButtonElement || control instanceof HTMLSelectElement) {
         control.disabled = locked;
       }
+    }
+    const exportButton = document.getElementById("translation-export-button");
+    if (exportButton instanceof HTMLButtonElement) {
+      const current = draft;
+      exportButton.disabled = locked || hooks.snapshot().jobs.some(job => exportInProgress(job) && matchesExport(job, current));
     }
     const save = document.getElementById("translation-save");
     if (save instanceof HTMLButtonElement) save.disabled = busy || !edits.size;
@@ -538,13 +563,18 @@ export function createTranslationTool(hooks: Hooks) {
       return true;
     }
     if (form.id !== "translation-export") return false;
-    if (draft && !edits.size) {
-      const options = { draftId: draft.id, revision: draft.revision, format, bilingual };
+    const current = draft;
+    if (current && !edits.size && !hooks.snapshot().jobs.some(job => exportInProgress(job) && matchesExport(job, current))) {
+      const focused = document.activeElement?.id === "translation-export-button";
+      const options = { draftId: current.id, revision: current.revision, format, bilingual };
       await run(async () => {
         await hooks.command("queue_translation_export", { options, clientRequest: crypto.randomUUID() });
         await hooks.refresh();
         hooks.notify(t("Exportación añadida a Descargas.", "Export added to Downloads."));
       });
+      if (focused && document.activeElement === document.body) {
+        (document.getElementById("translation-export-job") ?? document.getElementById("translation-export-button"))?.focus({ preventScroll: true });
+      }
     }
     return true;
   }
