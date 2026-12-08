@@ -392,6 +392,15 @@ const fixture = `
     }
     if (cmd === "queue_upscale" || cmd === "queue_background") {
       if (fixture.imageQueueExpired) { fixture.imageQueueExpired = false; throw "IMAGE_PREVIEW_STALE"; }
+      if (cmd === "queue_upscale" && location.search === "?upscale") {
+        const path = "C:/Downloads/fixture.upscaled.png";
+        const job = {id: "saved-upscale", runId: 1, title: "Upscale fixture", state: "completed", createdAt: 1, updatedAt: 1,
+          folder: state.settings.folder, outputs: [path], source: {kind: "upscale", selection: {libraryId: args.ids[0], options: args.options}}};
+        state.jobs.push(job);
+        state.library.push({id: "upscale-output", path, kind: "image", name: "fixture.upscaled.png", width: 1280, height: 960,
+          size: 4096, parentId: args.ids[0], collections: [], tags: []});
+        return [job];
+      }
       return [];
     }
     if (cmd === "document_info" && fixture.arxiv) return {pages: 3, copy: true, assemble: true, print: true};
@@ -980,6 +989,24 @@ try {
   assert.deepEqual(cancelledImages, [1, 1]);
   assert.equal(await page.getByRole("button", {name: "Exportar en la cola", exact: true}).isDisabled(), true);
   assert.equal(await page.getByRole("button", {name: "Generar muestra", exact: true}).isEnabled(), true);
+  const cutoutShortcut = page.getByRole("button", {name: "Eliminar fondo · fixture.upscaled.png"});
+  const cutoutSource = page.locator(".background-source");
+  await page.setViewportSize({width: 900, height: 620});
+  await page.locator("#local-tool-upscale").click();
+  await cutoutShortcut.press("Enter");
+  await cutoutSource.getByText("fixture.upscaled.png", {exact: true}).waitFor();
+  assert.equal(await page.getByRole("heading", {name: "Eliminar fondo", exact: true})
+    .evaluate(heading => heading === document.activeElement), true);
+  assert.equal(await page.getByRole("button", {name: "Exportar en la cola", exact: true}).isDisabled(), true);
+  await page.locator('button[data-page="downloads"]').click();
+  await page.locator('[data-action="inspect-job"][data-id="saved-upscale"]').press("Enter");
+  await cutoutShortcut.press("Enter");
+  await cutoutSource.getByText("fixture.upscaled.png", {exact: true}).waitFor();
+  await page.evaluate(() => { delete fixture.imagePreviews; });
+  await page.getByRole("button", {name: "Generar muestra", exact: true}).press("Enter");
+  await mask.waitFor();
+  assert.equal(await page.evaluate(() => fixture.calls.findLast(call => call.cmd === "background_preview").args.libraryId), "upscale-output");
+  await page.setViewportSize({width: 1180, height: 780});
   await page.getByRole("button", { name: "Ver categorías", exact: true }).click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();

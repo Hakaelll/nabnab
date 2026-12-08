@@ -66,6 +66,16 @@ export function createBackgroundTool(hooks: Hooks) {
     error = "";
   }
 
+  function selectInput(id: string) {
+    if (request.busy || !images().some(item => item.id === id)) return false;
+    if (libraryId !== id) { zoomed = false; pan = { x: 0.5, y: 0.5 }; }
+    libraryId = id;
+    picking = false;
+    preview = null;
+    error = "";
+    return true;
+  }
+
   function sources() {
     const matches = images().filter(item => item.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
     return `<section class="background-inputs">
@@ -241,8 +251,11 @@ export function createBackgroundTool(hooks: Hooks) {
     if (target.id === "background-query") { query = target.value; hooks.render(); return true; }
     if (target.id === "background-surface") { surface = target.value as Surface; hooks.render(); return true; }
     if (target.name === "background-input") {
-      if (libraryId !== target.value) { zoomed = false; pan = { x: 0.5, y: 0.5 }; }
-      libraryId = target.value; picking = false;
+      if (selectInput(target.value)) {
+        hooks.render();
+        document.getElementById("background-edge")?.focus({ preventScroll: true });
+      }
+      return true;
     }
     else switch (target.id) {
       case "background-fill": transparent = target.value === "transparent"; break;
@@ -251,7 +264,6 @@ export function createBackgroundTool(hooks: Hooks) {
       default: return false;
     }
     preview = null; error = ""; hooks.render();
-    if (target.name === "background-input") document.getElementById("background-edge")?.focus({ preventScroll: true });
     return true;
   }
 
@@ -269,5 +281,5 @@ export function createBackgroundTool(hooks: Hooks) {
     return true;
   }
 
-  return { render, bind, load, click, input, adjustEdge, submit, leave };
+  return { render, bind, load, selectInput, click, input, adjustEdge, submit, leave };
 }

@@ -11,10 +11,16 @@ export function publishedImageOutput(job: Job, library: LibraryItem[]): LibraryI
   return library.find(item => !item.missing && item.path === job.outputs[0] && item.parentId === source.selection.libraryId);
 }
 
-export function createStickerAction(job: Job, item: LibraryItem | undefined, t: Copy): string {
-  if (job.source.kind !== "background" || job.source.selection.options.fill?.kind !== "transparent" || item?.kind !== "image") return "";
-  const label = t("Crear sticker", "Create sticker");
-  return action("sticker-from-cutout", label, "image", "secondary", `data-id="${h(item.id)}" aria-label="${h(`${label} · ${item.name}`)}"`);
+export function nextImageAction(job: Job, item: LibraryItem | undefined, t: Copy): string {
+  if (item?.kind !== "image") return "";
+  const { source } = job;
+  const next = source.kind === "upscale" && /\.png$/i.test(item.name)
+    ? { action: "background-from-upscale", label: t("Eliminar fondo", "Remove background") }
+    : source.kind === "background" && source.selection.options.fill?.kind === "transparent"
+      ? { action: "sticker-from-cutout", label: t("Crear sticker", "Create sticker") }
+      : null;
+  return next ? action(next.action, next.label, "image", "secondary",
+    `data-id="${h(item.id)}" aria-label="${h(`${next.label} · ${item.name}`)}"`) : "";
 }
 
 export function imageExports(snapshot: Snapshot, kind: ImageExportSource["kind"], t: Copy): string {
@@ -34,10 +40,10 @@ export function imageExports(snapshot: Snapshot, kind: ImageExportSource["kind"]
     <ul class="asset-export-files">${files.map(({ job, item }) => {
       const id = h(item.id);
       const dimensions = item.width && item.height ? `${item.width} × ${item.height} px · ` : "";
-      const sticker = createStickerAction(job, item, t);
+      const next = nextImageAction(job, item, t);
       return `<li><div class="asset-export-file">${icon(item.kind === "video" ? "video" : "image")}
         <span><strong>${h(item.name)}</strong><small>${dimensions}${bytesLabel(item.size)}</small></span></div>
-        <div class="button-group">${sticker}${action("share-file", share, "arrow", sticker ? "quiet" : "secondary",
+        <div class="button-group">${next}${action("share-file", share, "arrow", next ? "quiet" : "secondary",
           `id="asset-export-share-${id}" data-id="${id}" aria-label="${h(`${share} · ${item.name}`)}"`)}</div>
       </li>`;
     }).join("")}</ul>

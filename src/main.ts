@@ -1086,6 +1086,11 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   }
   if(action==='share-open'){deviceShare.open();return;}
   if(action==='share-file'){deviceShare.open({ids:[id]});return;}
+  if(action==='background-from-upscale'){
+    if(backgroundTool.selectInput(id))await openToolDestination(()=>openLocalTool('background'),'image');
+    else notify(t('La copia ampliada no está disponible o Eliminar fondo está ocupado.','The upscaled copy is unavailable or Remove background is busy.'));
+    return;
+  }
   if(action==='sticker-from-cutout'){
     if(stickerTool.selectInput(id))await openToolDestination(()=>openLocalTool('stickers'),'image');
     else notify(t('El recorte no está disponible o Stickers está ocupado.','The cutout is unavailable or Stickers is busy.'));
