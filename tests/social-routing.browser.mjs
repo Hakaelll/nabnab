@@ -95,6 +95,12 @@ const fixture = `
     }]};
   }
   if (location.search === "?course-notes") {
+    const remote = (id, title, jobIds = []) => ({id, title, kind: "attachment", status: "downloadable", libraryId: null, urlRef: null, jobIds});
+    for (const [id, status, date] of [["failed-guidelines", "error", 2], ["failed-layout", "error", 2],
+      ["failed-paused", "error", 1], ["paused-layout", "paused", 2]]) {
+      state.jobs.push({id, title: id, state: status, createdAt: date, updatedAt: date, outputs: [],
+        folder: state.settings.folder, source: {kind: "advancedFile", url: "https://example.org/material.pdf"}});
+    }
     const lesson = (id, title) => ({id, title, learned: false, assets: [], notes: []});
     const material = (id, title) => ({id, title, kind: "attachment", status: "local", libraryId: null, urlRef: null, jobIds: []});
     const course = (id, title, lessons) => ({
@@ -108,8 +114,11 @@ const fixture = `
         {...lesson("unit-resources-unit", "Attachments"), learned: true},
       ]),
       {...course("course-b", "Edición de sonido", [
-        {...lesson("first", "Other course lesson"), assets: [{...material("brief", "Guía de mezcla.pdf"), status: "downloadable"}]},
-        {...lesson("mix", "Mezcla final"), assets: [{...material("review", "Lista de revisión.pdf"), status: "downloadable"}]},
+        {...lesson("first", "Other course lesson"), assets: [
+          remote("brief", "Guía de mezcla.pdf"), remote("layout", "Diseño de pistas.pdf", ["failed-layout"])]},
+        {...lesson("mix", "Mezcla final"), assets: [
+          remote("review", "Lista de revisión.pdf", ["failed-guidelines"]),
+          remote("paused", "Plantilla pausada.pdf", ["failed-paused", "paused-layout"])]},
       ]),
         provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
     ];
@@ -1669,10 +1678,17 @@ try {
   assert.equal(await noteTime.inputValue(), "");
   const queueSelection = page.getByRole("region", {name: "Selección de descargas"});
   const guide = page.getByRole("checkbox", {name: "Seleccionar Guía de mezcla.pdf"});
+  const queueReview = queueSelection.locator("summary");
+  await guide.press("Space");
+  await queueSelection.getByRole("button", {name: "Seleccionar descargas fallidas (2)"}).press("Enter");
+  assert.equal(await queueReview.evaluate(element => element === document.activeElement && element.parentElement.open), true);
+  assert.deepEqual(await queueSelection.locator("li > span").allTextContents(),
+    ["Guía de mezcla.pdf", "Diseño de pistas.pdf", "Lista de revisión.pdf"]);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_course_assets").length), 0);
+  await queueSelection.getByRole("button", {name: "Quitar selección"}).press("Enter");
   await guide.press("Space");
   await selectLesson("mix");
   await page.getByRole("checkbox", {name: "Seleccionar Lista de revisión.pdf"}).press("Space");
-  const queueReview = queueSelection.locator("summary");
   await queueReview.press("Enter");
   assert.deepEqual(await queueSelection.getByRole("heading").allTextContents(), ["UnitOther course lesson", "UnitMezcla final"]);
   await queueSelection.getByRole("button", {name: "Quitar Guía de mezcla.pdf", exact: true}).press("Enter");

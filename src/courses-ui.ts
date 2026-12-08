@@ -138,6 +138,24 @@ export function createCoursesController(hooks: CourseHooks) {
   }
   const available = (asset: CourseAsset, job = downloadFor(asset)) => asset.status === "downloadable" && !local(asset) && (!job || !active(job));
   const queueLimit = 200;
+  function unselectedFailures(course: Course, capacity: number) {
+    const failed = new Set<string>();
+    if (capacity <= 0) return failed;
+    const failedJobs = new Set(hooks.getSnapshot().jobs.filter(job => job.state === "error").map(job => job.id));
+    if (!failedJobs.size) return failed;
+    for (const section of course.sections) {
+      for (const lesson of section.lessons) {
+        for (const asset of lesson.assets) {
+          if (selected.has(asset.id) || !asset.jobIds.some(id => failedJobs.has(id))) continue;
+          const job = downloadFor(asset);
+          if (job?.state === "error" && available(asset, job)) failed.add(asset.id);
+          if (failed.size === capacity) return failed;
+        }
+      }
+    }
+    return failed;
+  }
+
   function selectedMaterials(course: Course) {
     return course.sections.flatMap(section => section.lessons.flatMap(lesson => {
       const assets = lesson.assets.filter(asset => selected.has(asset.id) && available(asset));
@@ -148,11 +166,14 @@ export function createCoursesController(hooks: CourseHooks) {
   function queueSelection(course: Course) {
     const groups = selectedMaterials(course);
     const count = groups.reduce((total, group) => total + group.assets.length, 0);
+    const failures = unselectedFailures(course, queueLimit - count).size;
     const countLabel = count === 1 ? t("1 material seleccionado", "1 material selected")
       : t(`${count} materiales seleccionados`, `${count} materials selected`);
     return `<section class="course-queue-selection" aria-label="${t("Selección de descargas", "Download selection")}">
       <div class="selection-toolbar"><span>${countLabel}</span>
-        <div class="button-group">${count ? action("course-clear", t("Quitar selección", "Clear selection"), undefined, "quiet") : ""}
+        <div class="button-group">${failures ? action("course-select-failed", t(`Seleccionar descargas fallidas (${failures})`, `Select failed downloads (${failures})`),
+          "retry", "quiet", busy ? "disabled" : "") : ""}
+        ${count ? action("course-clear", t("Quitar selección", "Clear selection"), undefined, "quiet") : ""}
         ${action("course-queue", t("Añadir a la cola", "Add to queue"), "add", "primary", busy || !count || count > queueLimit ? "disabled" : "")}</div>
       </div>
       ${count > queueLimit ? `<p class="field-note">${t("Elige hasta 200 materiales por envío.", "Choose up to 200 materials per submission.")}</p>` : ""}
@@ -1064,6 +1085,18 @@ export function createCoursesController(hooks: CourseHooks) {
         (document.getElementById("course-queue-summary") ?? document.getElementById("course-materials-heading"))?.focus({ preventScroll: true });
         return true;
       case "course-select-section": if (course) for (const asset of course.sections.find(section => section.id === element.dataset.id)?.lessons.flatMap(lesson => lesson.assets) ?? []) if (available(asset)) selected.add(asset.id); break;
+      case "course-select-failed": {
+        if (!course || busy) return true;
+        const count = selectedMaterials(course).reduce((total, group) => total + group.assets.length, 0);
+        const failures = unselectedFailures(course, queueLimit - count);
+        if (!failures.size) return true;
+        for (const id of failures) selected.add(id);
+        hooks.render();
+        const review = document.getElementById("course-queue-review");
+        if (review instanceof HTMLDetailsElement) review.open = true;
+        document.getElementById("course-queue-summary")?.focus();
+        return true;
+      }
       case "course-queue": {
         if (!course) return true;
         const assetIds = selectedMaterials(course).flatMap(group => group.assets.map(asset => asset.id));

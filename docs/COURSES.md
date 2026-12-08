@@ -36,6 +36,10 @@ Cada plataforma conserva una conexión de alumno predeterminada. Los tokens de H
 
 Seleccionar una sección añade sus materiales disponibles a la selección. Añadir a la cola crea trabajos reales en Descargas y deposita los resultados en Biblioteca y en la colección del curso. Se omiten los materiales locales o con un trabajo activo o completado existente. Se puede volver a seleccionar lo que falló. Las carpetas de destino usan identificadores estables de curso y sección; actualizar parte del currículo no renombra archivos guardados.
 
+**Seleccionar descargas fallidas** añade a la selección los materiales autorizados del curso cuyo último trabajo falló y que siguen pendientes de guardar. La revisión se abre agrupada por unidad y lección. Conserva lo que ya habías marcado, excluye las descargas pausadas o en curso y respeta el límite de 200 materiales por envío. Puedes quitar materiales antes de confirmar con **Añadir a la cola**.
+
+![Descargas fallidas de dos lecciones preparadas para revisión, con datos de prueba](course-failed-downloads.webp)
+
 Si el proveedor mueve una lección a otra unidad, nabnab conserva sus notas y el estado aprendido en la nueva ubicación. Una copia ya guardada sigue vinculada aunque el material deje de figurar en la ficha de esa lección.
 
 Los adjuntos PDF/EPUB dependen de la lectura y clasificación documental de la biblioteca. El módulo de cursos no ejecuta adjuntos ni contenido HTML de lecciones. No muestra compras ni catálogos externos, y conectar una sesión no descarga todo el curso.
