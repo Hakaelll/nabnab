@@ -10,9 +10,9 @@ Abre la conexión, navega por carpetas y marca archivos. **Indexar referencia** 
 
 En **Ruta remota**, elige una carpeta anterior o **Raíz autorizada** para volver directamente. Al volver, el foco queda en la subcarpeta de la que venías si sigue disponible. La selección y las referencias guardadas muestran la carpeta remota y el destino local junto a la acción de copiar.
 
-En **Referencias**, busca por nombre de archivo, carpeta o servidor. **Copia local disponible** indica que Biblioteca tiene una copia de la versión guardada. Selecciona la referencia y pulsa **Mostrar carpeta de la copia** para localizarla, incluso si desconectaste el servidor. Otra versión del mismo archivo no cuenta como copia de esa referencia.
+En **Referencias**, busca por nombre de archivo, carpeta o servidor. Combina la búsqueda con **Con copia local** o **Solo referencia remota**. Al seleccionar una referencia con copia, su panel muestra la ruta del archivo guardado. **Abrir copia local** abre los formatos compatibles en la aplicación predeterminada de Windows. **Mostrar carpeta de la copia** localiza cualquier copia en el Explorador. Ambas acciones funcionan con el servidor desconectado. Si falta el archivo local o la copia corresponde a otra versión, la referencia aparece en **Solo referencia remota**.
 
-![Búsqueda y acceso a la copia local de una referencia de prueba](personal-server-local-copy.png)
+![Filtro de disponibilidad y acceso directo a la copia local, con datos de prueba](personal-server-open-copy.webp)
 
 **Buscar en esta carpeta** filtra por nombre, también si escribes sin tildes. El filtro usa el listado que ya está cargado y conserva las marcas de los archivos que oculta. Pulsa **Solo seleccionados** para revisar esas marcas, el tamaño total y el destino antes de copiar. Pulsa el botón otra vez para recuperar la búsqueda.
 

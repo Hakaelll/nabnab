@@ -127,12 +127,21 @@ const fixture = `
     const selection = {serverId: "webdav-fixture", path: ["Folder", "example.pdf"],
       stamp: {size: 4096, modified: null, etag: '"first"'}};
     fixture.server = {servers: [{id: selection.serverId, name: "WebDAV fixture", kind: "webdav", location: "https://example.org/dav/"}],
-      references: [{id: "reference", serverName: "WebDAV fixture", contentId: "personal:proof", selection}]};
+      references: [
+        {id: "reference", serverName: "WebDAV fixture", contentId: "personal:proof", selection},
+        {id: "older-reference", serverName: "WebDAV fixture", contentId: "personal:older",
+          selection: {...selection, stamp: {...selection.stamp, etag: '"older"'}}},
+        {id: "archive-reference", serverName: "WebDAV fixture", contentId: "personal:archive",
+          selection: {...selection, path: ["Folder", "notes.zip"]}}
+      ]};
     state.jobs.push({id: "changed-personal-copy", runId: 1, title: "example.pdf", provider: "WebDAV", state: "error", updatedAt: 1,
       source: {kind: "personalFile", selection}, outputs: [], folder: state.settings.folder,
       error: {code: "webdav_changed", message: "The remote file changed.", technical: ""}});
     state.library.push({id: "local", path: "C:/Downloads/example.pdf", kind: "document", name: "example.pdf",
       duration: null, size: 4096, collections: [], details: {contentId: "personal:proof"}});
+    state.library.push({...state.library.at(-1), id: "missing-local", missing: true, details: {contentId: "personal:older"}});
+    state.library.push({id: "local-archive", path: "C:/Downloads/notes.zip", kind: "file", name: "notes.zip",
+      duration: null, size: 4096, collections: [], details: {contentId: "personal:archive"}});
   }
   if (location.search === "?audiobook") {
     for (const [chapter, playbackPosition, missing] of [[1, 20, false], [2, 45, true]]) {
@@ -1209,6 +1218,19 @@ try {
   await page.locator('button[data-page="library"]').click();
   await page.locator('[data-action="library-section"][data-section="references"]').click();
   const referenceRow = page.locator('[data-action="personal-reference"][data-id="reference"]');
+  const olderReference = page.locator('[data-action="personal-reference"][data-id="older-reference"]');
+  const copyFilter = page.getByRole("combobox", {name: "Disponibilidad de la copia"});
+  await copyFilter.selectOption("remote");
+  await olderReference.waitFor();
+  assert.equal(await referenceRow.count(), 0);
+  await olderReference.click();
+  assert.equal(await page.getByRole("button", {name: "Abrir copia local"}).count(), 0);
+  await copyFilter.selectOption("saved");
+  await referenceRow.waitFor();
+  assert.equal(await olderReference.count(), 0);
+  await page.getByRole("button", {name: /notes\.zip/}).click();
+  assert.equal(await page.getByRole("button", {name: "Abrir copia local"}).count(), 0);
+  assert.equal(await page.getByRole("button", {name: "Mostrar carpeta de la copia"}).isEnabled(), true);
   await referenceRow.click();
   const reviewReference = page.getByRole("button", {name: "Revisar en servidor"});
   const copyReference = page.getByRole("button", {name: "Obtener copia local"});
@@ -1225,6 +1247,11 @@ try {
     await page.waitForFunction(() => document.activeElement?.getAttribute("data-id") === "reference");
     assert.equal(await copyReference.isDisabled(), true);
     assert.equal(await page.getByRole("button", {name: "Mostrar carpeta de la copia"}).isEnabled(), true);
+    if (mode === "offline") {
+      await page.getByRole("button", {name: "Abrir copia local"}).press("Enter");
+      assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "open_media").map(call => call.args)),
+        [{id: "local", folder: false}]);
+    }
   }
   await page.evaluate(() => { fixture.serverMode = "restored"; });
   await reviewReference.click();

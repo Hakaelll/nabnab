@@ -260,6 +260,23 @@ label.file-source-row { cursor: pointer; }
   grid-column: 1 / -1;
   margin: 0;
 }
+.personal-local-copy {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 10px;
+  border-block: 1px solid var(--edge-quiet);
+}
+.personal-local-copy > div:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.personal-local-copy small { color: var(--muted); }
 .personal-selection-error { grid-column: 1 / -1; }
 .personal-transfer-locations {
   display: grid;

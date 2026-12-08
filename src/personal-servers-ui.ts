@@ -1,6 +1,6 @@
 import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
 import { bytesLabel, searchKey } from "./presentation";
-import { action, icon } from "./views-common";
+import { action, icon, option } from "./views-common";
 
 type Kind = "webdav" | "sftp" | "nas";
 const kinds: Kind[] = ["webdav", "sftp", "nas"];
@@ -52,6 +52,7 @@ export function createPersonalServers(hooks: Hooks) {
   let selectionChanges: SelectionChange[] = [];
   let referenceId = "";
   let referenceQuery = "";
+  let referenceCopyFilter: "all" | "saved" | "remote" = "all";
   const referenceIssues = new Map<string, { stamp: Stamp; issue: ReferenceIssue }>();
   let reviewing: Review | null = null;
   let copyQueued = false;
@@ -392,10 +393,17 @@ export function createPersonalServers(hooks: Hooks) {
 
   function renderReferences() {
     const references = status?.references ?? [];
+    const copies = new Map<string, LibraryItem>();
+    for (const item of hooks.library()) {
+      const contentId = item.details?.contentId;
+      if (contentId?.startsWith("personal:") && !item.missing && !copies.has(contentId)) copies.set(contentId, item);
+    }
     const terms = searchKey(referenceQuery).split(/\s+/).filter(Boolean);
     const visible = references.filter(reference => {
       const text = searchKey(`${reference.serverName} ${label(reference.selection.path)}`);
-      return terms.every(term => text.includes(term));
+      const hasCopy = copies.has(reference.contentId);
+      return (referenceCopyFilter === "all" || hasCopy === (referenceCopyFilter === "saved"))
+        && terms.every(term => text.includes(term));
     });
     const chosen = visible.find(reference => reference.id === referenceId);
     const connected = (ref: Reference) => status?.servers.some(server => server.id === ref.selection.serverId);
@@ -409,17 +417,18 @@ export function createPersonalServers(hooks: Hooks) {
       const issue = referenceIssue(ref);
       return issue ? issueLabels[issue] : t("Remota", "Remote");
     };
-    const copies = new Map<string, LibraryItem>();
-    for (const item of hooks.library()) {
-      const contentId = item.details?.contentId;
-      if (contentId?.startsWith("personal:") && !item.missing && !copies.has(contentId)) copies.set(contentId, item);
-    }
     const localCopy = chosen && copies.get(chosen.contentId);
+    const canOpenCopy = localCopy && localCopy.kind !== "file";
     return `<section class="file-sources personal-servers" aria-labelledby="personal-references-title"><div class="page-heading"><div><h1 id="personal-references-title">${t("Referencias remotas", "Remote references")}</h1>
       <p>${t("Guarda una copia local para abrir el archivo sin conexión.", "Save a local copy to open the file offline.")}</p></div>${action("personal-open", t("Abrir servidores", "Open servers"), "folder", "secondary", disabled())}</div>
       ${feedback()}${references.length ? `<div class="file-source-filter personal-folder-filter">
         <label>${icon("search")}<input type="search" id="personal-reference-query" aria-label="${t("Buscar referencias", "Search references")}"
           placeholder="${t("Archivo, carpeta o servidor", "File, folder or server")}" value="${h(referenceQuery)}"></label>
+        <select id="personal-reference-copy-filter" aria-label="${t("Disponibilidad de la copia", "Copy availability")}">
+          ${option("all", t("Todas las referencias", "All references"), referenceCopyFilter)}
+          ${option("saved", t("Con copia local", "With a local copy"), referenceCopyFilter)}
+          ${option("remote", t("Solo referencia remota", "Remote reference only"), referenceCopyFilter)}
+        </select>
         <span role="status">${visible.length} / ${references.length} ${t("referencias", "references")}</span>
       </div>` : ""}
       ${visible.length ? `<div class="file-source-entries">${visible.map(reference => `
@@ -428,17 +437,28 @@ export function createPersonalServers(hooks: Hooks) {
           <span><strong>${h(reference.selection.path.at(-1) ?? "")}</strong><small>${h(reference.serverName)} · ${h(label(reference.selection.path))} · ${h(referenceState(reference))}
             ${copies.has(reference.contentId) ? ` · ${t("Copia local disponible", "Local copy available")}` : ""}</small></span>${icon("link")}</button>
         ${action("personal-remove-reference", t("Quitar referencia", "Remove reference"), undefined, "quiet", `data-id="${h(reference.id)}" ${disabled()}`)}</div>`).join("")}</div>`
-        : !busy ? `<p class="file-source-empty">${references.length ? t("Ninguna referencia coincide con la búsqueda.", "No references match your search.")
+        : !busy ? `<p class="file-source-empty">${references.length ? t("Ninguna referencia coincide con los filtros.", "No references match these filters.")
           : t("Aún no hay referencias guardadas.", "There are no saved references yet.")}</p>` : ""}
       ${chosen ? `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${h(chosen.selection.path.at(-1) ?? "")}</strong><span>${chosen.selection.stamp.size === null ? t("Tamaño desconocido", "Unknown size") : bytesLabel(chosen.selection.stamp.size)}</span></div>
-        ${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
+        ${localCopy ? `<div class="personal-local-copy">
+          <div><strong>${t("Copia local", "Local copy")}</strong><small>${h(localCopy.path)}</small></div>
+          <div class="button-group">${canOpenCopy ? action("open-media", t("Abrir copia local", "Open local copy"), "arrow", "primary", `data-id="${h(localCopy.id)}"`) : ""}
+            ${action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", canOpenCopy ? "quiet" : "primary", `data-id="${h(localCopy.id)}"`)}</div>
+        </div>` : ""}${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
           ${action("personal-review-reference", t("Revisar en servidor", "Review on server"), "folder", "secondary", busy || !connected(chosen) ? "disabled" : "")}
           ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
-          ${localCopy ? action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", "primary", `data-id="${h(localCopy.id)}"`) : ""}
         </div></div>` : ""}</section>`;
   }
 
   function handleInput(element: HTMLElement): boolean {
+    if (element instanceof HTMLSelectElement && element.id === "personal-reference-copy-filter") {
+      const value = element.value;
+      if (value === "all" || value === "saved" || value === "remote") {
+        referenceCopyFilter = value;
+        hooks.render();
+      }
+      return true;
+    }
     if (element instanceof HTMLTextAreaElement && element.id === "personal-certificate") {
       draft.certificatePem = element.value;
       return true;
