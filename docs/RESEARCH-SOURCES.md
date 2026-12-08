@@ -2,6 +2,10 @@
 
 En **Plataformas → Archivos y documentos**, pega un enlace, un identificador o un DOI. Selecciona los archivos, revisa el tamaño y el destino, y usa **Añadir a Descargas**. También puedes pegar enlaces de estos orígenes en Inicio. Las búsquedas de arXiv y LibriVox se pueden guardar en **Biblioteca → Fuentes** para revisarlas manualmente. Dentro de una ficha, **Volver a resultados** recupera las páginas ya cargadas y devuelve el foco a la fila que abriste.
 
+**Filtrar resultados cargados** busca por título o identificador, con o sin tildes, en los catálogos de arXiv y LibriVox y en las comunidades e historiales de Zenodo. **Cargar más** aplica el mismo filtro a la página nueva. Puedes abrir una ficha y volver a la lista con el filtro activo.
+
+![Un catálogo de LibriVox filtrado después de cargar otra página, con datos de prueba](research-catalog-filter.webp)
+
 Si abriste la ficha con **Elegir archivos** desde una fuente seguida, pulsa **Volver a la fuente** para recuperar la página, los filtros y el foco de la fila.
 
 ## arXiv

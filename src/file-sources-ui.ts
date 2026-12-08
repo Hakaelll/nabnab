@@ -3,6 +3,7 @@ import { arxivCopies } from "./arxiv-copies";
 import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
 import type { AudiobookChapter } from "./library-types";
 import { librivoxLanguageLabel } from "./librivox-language";
+import { searchKey } from "./presentation";
 import { action, icon, option } from "./views-common";
 
 let requestCounter = Date.now();
@@ -132,7 +133,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let languages: CatalogLanguage[] = [];
   let loadingLanguages = false;
   let publicPage: PublicPage | null = null;
-  let catalogReturn: { page: PublicPage; entryId: string; mode: CatalogSearch | null } | null = null;
+  let catalogReturn: { page: PublicPage; entryId: string; mode: CatalogSearch | null; query: string } | null = null;
   let returnToSource: (() => void) | null = null;
   let cloudPage: CloudPage | null = null;
   let connections: ConnectionStatus[] | null = null;
@@ -490,6 +491,10 @@ export function createFileSources(hooks: FileSourceHooks) {
     const reviewing = canReview && publicSelectionReview;
     const visibleAssets = isPublic ? publicPage?.assets.filter(reviewing ? asset => publicSelected.has(asset.id) : asset =>
       matchesPublicFilter(asset) && (!localCopies || matchesCopyFilter(localCopies.has(asset.id)))) ?? [] : [];
+    const entries = isPublic ? publicPage?.entries ?? [] : [];
+    const entryQuery = searchKey(query.trim());
+    const visibleEntries = isSearch && entryQuery ? entries.filter(entry =>
+      [entry.title, entry.id].some(value => searchKey(value).includes(entryQuery))) : entries;
     const loadedCount = isPublic ? publicPage?.assets.length ?? 0 : cloudPage?.entries.length ?? 0;
     const filterLabel = chapters ? t("Buscar capítulos cargados", "Search loaded chapters")
       : t("Filtrar archivos cargados", "Filter loaded files");
@@ -524,8 +529,12 @@ export function createFileSources(hooks: FileSourceHooks) {
         ${zenodoCommunity ? `<p class="field-note">${publicPage?.entries.length
           ? t("Abre un registro para comprobar su licencia y los archivos disponibles.", "Open a record to check its license and available files.")
           : t("La comunidad no ha devuelto registros en esta consulta.", "The community returned no records for this request.")}</p>` : ""}
-        ${isPublic && publicPage?.entries.length ? `<div class="file-source-entries">${publicPage.entries.map(entry => `<button type="button" class="file-source-entry" data-action="file-source-entry" data-id="${h(entry.id)}" ${busy ? "disabled" : ""}><span><strong>${h(entry.title)}</strong><small>${h(entry.publishedAt ?? "")}</small></span>${publicPage?.provider === "github" ? `<span class="file-source-status">${entry.prerelease ? "Prerelease" : t("Estable", "Stable")}</span>` : ""}${icon("arrow")}</button>`).join("")}</div>` : ""}
-        ${loadedCount ? `<div class="file-source-filter">
+        ${isSearch && entries.length ? `<div class="file-source-filter">
+          <label>${icon("search")}<input id="file-source-query" type="search" value="${h(query)}" placeholder="${t("Filtrar resultados cargados", "Filter loaded results")}" aria-label="${t("Filtrar resultados cargados", "Filter loaded results")}"></label>
+          <span role="status">${t(`${visibleEntries.length} de ${entries.length} resultados`, `${visibleEntries.length} of ${entries.length} results`)}</span>
+        </div>` : ""}
+        ${visibleEntries.length ? `<div class="file-source-entries">${visibleEntries.map(entry => `<button type="button" class="file-source-entry" data-action="file-source-entry" data-id="${h(entry.id)}" ${busy ? "disabled" : ""}><span><strong>${h(entry.title)}</strong><small>${h(entry.publishedAt ?? "")}</small></span>${publicPage?.provider === "github" ? `<span class="file-source-status">${entry.prerelease ? "Prerelease" : t("Estable", "Stable")}</span>` : ""}${icon("arrow")}</button>`).join("")}</div>` : entries.length ? `<p class="file-source-empty">${t("Ningún resultado cargado coincide.", "No loaded results match.")}</p>` : ""}
+        ${loadedCount && !isSearch ? `<div class="file-source-filter">
           <label>${icon("search")}<input id="file-source-query" type="search" value="${reviewing ? "" : h(query)}" placeholder="${reviewing ? t("Búsqueda en pausa", "Search paused") : filterLabel}" aria-label="${filterLabel}" ${reviewing ? "disabled" : ""}></label>
           ${isPublic && publicPage?.provider === "archive" ? `<select id="file-source-kind" aria-label="${t("Tipo de archivo", "File type")}">${option("all", t("Originales y derivados", "Originals and derivatives"), filter)}${option("original", t("Solo originales", "Originals only"), filter)}${option("derivative", t("Solo derivados", "Derivatives only"), filter)}</select>` : ""}
           ${chapters ? chapterLanguageFilter(chapters, reviewing) + readerFilter(chapters, reviewing) : ""}
@@ -539,7 +548,7 @@ export function createFileSources(hooks: FileSourceHooks) {
             : zenodoFiles ? t(`${visibleAssets.length} de ${loadedCount} archivos cargados`, `${visibleAssets.length} of ${loadedCount} loaded files`)
               : `${loadedCount} ${t("cargados", "loaded")}`}</span>
         </div>` : ""}${isPublic ? publicRows(visibleAssets, reviewing, localChapters, savedFiles) : cloudRows()}
-        ${cursor ? `<div class="file-source-pagination"><p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : isSearch ? t(`${publicPage?.entries.length ?? 0} resultados cargados.`, `${publicPage?.entries.length ?? 0} results loaded.`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !catalogReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
+        ${cursor ? `<div class="file-source-pagination">${!isSearch || languageBrowse ? `<p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>` : ""}${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !catalogReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
   }
   function handleInput(element: HTMLElement): boolean {
     if (element instanceof HTMLInputElement) {
@@ -646,7 +655,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       case "file-source-entry": {
         const entry = publicPage?.entries.find(value => value.id === element.dataset.id);
         if (entry && !busy) {
-          if (publicPage && isCatalogSearch(publicPage)) catalogReturn = { page: publicPage, entryId: entry.id, mode: searchMode };
+          if (publicPage && isCatalogSearch(publicPage)) catalogReturn = { page: publicPage, entryId: entry.id, mode: searchMode, query };
           url = entry.url;
           searchMode = null;
           await inspectPublic();
@@ -661,13 +670,13 @@ export function createFileSources(hooks: FileSourceHooks) {
           restoreSource?.();
           break;
         }
-        const { page, entryId, mode } = catalogReturn;
+        const { page, entryId, mode, query: previousQuery } = catalogReturn;
         catalogReturn = null;
         publicPage = page;
         url = page.sourceUrl;
         searchMode = mode;
         error = "";
-        query = "";
+        query = previousQuery;
         filter = "all";
         reader = "";
         chapterLanguage = "";

@@ -386,7 +386,14 @@ const fixture = `
       text: "Saved version one", textAvailable: true};
     if (cmd === "public_source_inspect") {
       if (fixture.arxiv) return fixture.arxiv;
-      if (fixture.librivox) return fixture.librivox;
+      if (fixture.librivox) {
+        if (!args.url.startsWith("https://librivox.org/search/?")) return fixture.librivox;
+        const entry = args.cursor
+          ? {id: "123", title: "Edición recuperada", url: fixture.librivox.sourceUrl}
+          : {id: "124", title: "Otra lectura", url: "https://librivox.org/api/feed/audiobooks/id/124"};
+        return {...fixture.librivox, sourceUrl: args.url, title: "Catálogo de prueba", assets: [],
+          entries: [entry], nextCursor: args.cursor ? null : "2"};
+      }
       if (fixture.zenodoRefreshFails) throw "Zenodo is temporarily unavailable.";
       const sourceUrl = "https://zenodo.org/records/123";
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
@@ -1308,8 +1315,22 @@ try {
   await page.goto(base + "?librivox-shelf");
   await page.locator('button[data-page="platforms"]').click();
   await page.locator('[data-action="open-fileSources"][data-id="librivox"]').click();
-  await page.locator("#file-source-url").fill("https://librivox.org/api/feed/audiobooks/id/123");
+  await page.locator("#file-source-url").fill("https://librivox.org/search/?title=libros");
   await page.locator("#file-source-url").press("Enter");
+  const catalogFilter = page.getByRole("searchbox", {name: "Filtrar resultados cargados"});
+  const edition = page.getByRole("button", {name: "Edición recuperada"});
+  await catalogFilter.fill("edicion");
+  await page.getByText("Ningún resultado cargado coincide.").waitFor();
+  await page.getByRole("button", {name: "Cargar más"}).click();
+  await edition.waitFor();
+  assert.equal(await page.getByRole("button", {name: "Otra lectura"}).count(), 0);
+  assert.equal(await catalogFilter.inputValue(), "edicion");
+  await edition.press("Enter");
+  await page.getByRole("button", {name: "Volver a resultados"}).press("Enter");
+  await edition.waitFor();
+  assert.equal(await catalogFilter.inputValue(), "edicion");
+  assert.equal(await edition.evaluate(button => button === document.activeElement), true);
+  await edition.press("Enter");
   const savedChapter = page.getByRole("button", {name: "Ver capítulo 61 en Estantería"});
   await savedChapter.waitFor();
   assert.equal(await page.getByRole("button", {name: "Ver capítulo 62 en Estantería"}).count(), 0);
