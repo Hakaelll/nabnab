@@ -61,6 +61,8 @@ mod stems;
 mod translation;
 mod dubbing;
 mod device_share;
+#[cfg(windows)]
+mod windows_file_version;
 mod personal_archive;
 mod delimited;
 mod local_media;

@@ -14,6 +14,10 @@ Si el dispositivo ya no está accesible al confirmar la revisión, nabnab vuelve
 
 Si un archivo de la selección falta en el disco, aparece por separado como no disponible. Pulsa **Quitar del envío** para revisar o empaquetar los archivos restantes. La entrada del archivo ausente sigue en Biblioteca.
 
+Al confirmar, nabnab vuelve a comprobar el tamaño y las marcas del archivo. Cuando el volumen comunica su identidad de archivo a Windows, también detecta si otro archivo ha ocupado la misma ruta con el mismo tamaño y fecha de modificación. En ese caso, prepara otra revisión antes de enviarlo.
+
+La prueba nativa de identidad conserva la ruta, el tamaño y la fecha al sustituir un archivo. Comprueba que una segunda lectura del original coincide con la revisión y que el reemplazo se detecta.
+
 ![Selección con un archivo disponible y otro ausente](device-share-missing.png)
 
 Al abrir **Enviar a dispositivo** desde un archivo de arXiv, Zenodo o LibriVox, nabnab empieza con la copia local. Si conserva la ficha pública del proveedor, pulsa **Usar enlace de origen** para pasar al enlace. La revisión muestra la URL completa y el dispositivo elegido. El enlace de arXiv conserva la versión del PDF y el de LibriVox abre la ficha del audiolibro cuando el catálogo la incluye. Los enlaces de sesión o con firma quedan fuera de esta opción. [Campos del catálogo de LibriVox](https://librivox.org/api/info)

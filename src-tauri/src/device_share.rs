@@ -70,6 +70,8 @@ struct FileVersion {
     path: PathBuf,
     bytes: u64,
     modified: SystemTime,
+    #[cfg(windows)]
+    windows_version: Option<crate::windows_file_version::WindowsFileVersion>,
 }
 
 struct Prepared {
@@ -88,6 +90,26 @@ struct Reply {
 
 fn file_version(path: &Path) -> Result<FileVersion, String> {
     let path = library::authorized_path(path)?;
+    #[cfg(windows)]
+    let (info, windows_version) = {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        };
+        let file = fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&path)
+            .map_err(|_| "The selected file is unavailable.")?;
+        let info = file
+            .metadata()
+            .map_err(|_| "The selected file is unavailable.")?;
+        if library::is_link(&info) {
+            return Err("The selected file was replaced with a link.".into());
+        }
+        (info, crate::windows_file_version::read(&file))
+    };
+    #[cfg(not(windows))]
     let info = fs::metadata(&path).map_err(|_| "The selected file is unavailable.")?;
     if !info.is_file() {
         return Err("Choose a local file, not a folder.".into());
@@ -98,6 +120,8 @@ fn file_version(path: &Path) -> Result<FileVersion, String> {
         modified: info
             .modified()
             .map_err(|_| "Could not identify this file version.")?,
+        #[cfg(windows)]
+        windows_version,
     })
 }
 
@@ -638,6 +662,40 @@ pub fn device_share_discard(state: State<'_, Arc<AppState>>, token: String) {
     {
         *plan = None;
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn share_review_detects_same_size_same_date_replacement() {
+    let root = std::env::temp_dir().join(format!(
+        "nabnab-share-version-{}-{}",
+        std::process::id(),
+        crate::queue::now()
+    ));
+    fs::create_dir(&root).unwrap();
+    let original = root.join("original.txt");
+    let replacement = root.join("replacement.txt");
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for (path, bytes) in [(&original, b"one"), (&replacement, b"two")] {
+        use std::io::Write;
+        let mut file = fs::File::create(path).unwrap();
+        file.write_all(bytes).unwrap();
+        file.set_times(fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+    }
+
+    let reviewed = file_version(&original).unwrap();
+    let unchanged = file_version(&original).unwrap();
+    fs::remove_file(&original).unwrap();
+    fs::rename(&replacement, &original).unwrap();
+    let current = file_version(&original).unwrap();
+    fs::remove_file(&original).unwrap();
+    fs::remove_dir(&root).unwrap();
+
+    assert!(reviewed == unchanged);
+    assert_eq!(reviewed.bytes, current.bytes);
+    assert_eq!(reviewed.modified, current.modified);
+    assert!(reviewed != current);
 }
 
 #[cfg(test)]

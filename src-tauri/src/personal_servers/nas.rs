@@ -99,7 +99,6 @@ mod windows {
         ffi::OsString,
         fs::{self, File, Metadata, OpenOptions},
         io::{Read, Seek, SeekFrom, Write},
-        mem::size_of,
         os::windows::{
             ffi::OsStringExt,
             fs::{MetadataExt, OpenOptionsExt},
@@ -112,9 +111,8 @@ mod windows {
         Foundation::{ERROR_NOT_CONNECTED, NO_ERROR},
         NetworkManagement::WNet::WNetGetConnectionW,
         Storage::FileSystem::{
-            FileBasicInfo, FileIdInfo, GetFileInformationByHandleEx, GetFileType,
-            GetFinalPathNameByHandleW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO,
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
+            GetFileType, GetFinalPathNameByHandleW, FILE_ATTRIBUTE_REPARSE_POINT,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
             FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
             FILE_SHARE_WRITE, FILE_TYPE_DISK, VOLUME_NAME_DOS,
         },
@@ -332,36 +330,12 @@ mod windows {
     }
 
     fn version(file: &File) -> Option<String> {
-        let handle = file.as_raw_handle();
-        let mut basic = FILE_BASIC_INFO::default();
-        let mut identity = FILE_ID_INFO::default();
-        if unsafe {
-            GetFileInformationByHandleEx(
-                handle,
-                FileBasicInfo,
-                (&mut basic as *mut FILE_BASIC_INFO).cast(),
-                size_of::<FILE_BASIC_INFO>() as u32,
-            )
-        } == 0
-            || unsafe {
-                GetFileInformationByHandleEx(
-                    handle,
-                    FileIdInfo,
-                    (&mut identity as *mut FILE_ID_INFO).cast(),
-                    size_of::<FILE_ID_INFO>() as u32,
-                )
-            } == 0
-            || identity.FileId.Identifier == [0; 16]
-            || basic.ChangeTime <= 0
-            || basic.LastWriteTime <= 0
-        {
-            return None;
-        }
+        let version = crate::windows_file_version::read(file)?;
         let mut hash = Sha256::new();
-        hash.update(identity.VolumeSerialNumber.to_le_bytes());
-        hash.update(identity.FileId.Identifier);
-        hash.update(basic.ChangeTime.to_le_bytes());
-        hash.update(basic.LastWriteTime.to_le_bytes());
+        hash.update(version.volume.to_le_bytes());
+        hash.update(version.id);
+        hash.update(version.changed.to_le_bytes());
+        hash.update(version.written.to_le_bytes());
         Some(format!("nas-{hash:x}", hash = hash.finalize()))
     }
 
