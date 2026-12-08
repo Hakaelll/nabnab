@@ -142,6 +142,19 @@ const fixture = `
           playbackPosition, lastPlayedAt: chapter, chapters: [], bookmarks: []}});
     }
   }
+  if (location.search === "?librivox-shelf") {
+    const sourceUrl = "https://librivox.org/api/feed/audiobooks/id/123";
+    const bookTitle = "Edición de prueba";
+    const chapterDetails = chapter => ({bookId: "librivox:123", bookTitle, chapter, editionFiles: 62, reader: "Fixture", language: "Spanish"});
+    for (let chapter = 1; chapter <= 61; chapter++) {
+      state.library.push({id: "saved-chapter-" + chapter, path: "C:/Downloads/chapter-" + chapter + ".mp3",
+        kind: "audio", name: "Capítulo " + chapter, size: 4096, duration: 100, collections: [],
+        details: {audiobook: chapterDetails(chapter), contentId: "librivox-fixture-" + chapter, chapters: [], bookmarks: [], sourceIds: []}});
+    }
+    fixture.librivox = {provider: "librivox", title: bookTitle, sourceUrl, entries: [], warnings: [], nextCursor: null,
+      assets: [61, 62].map(chapter => ({id: "librivox-fixture-" + chapter, size: 4096, filename: "chapter-" + chapter + ".mp3",
+        title: "Capítulo " + chapter, mime: "audio/mpeg", sourceUrl, original: true, audiobook: chapterDetails(chapter)}))};
+  }
   if (location.search === "?volume") {
     state.library.push({id: "volume-track", path: "C:/Downloads/fixture.wav", name: "Volume fixture.wav",
       kind: "audio", size: 320044, duration: 20, collections: []});
@@ -373,6 +386,7 @@ const fixture = `
       text: "Saved version one", textAvailable: true};
     if (cmd === "public_source_inspect") {
       if (fixture.arxiv) return fixture.arxiv;
+      if (fixture.librivox) return fixture.librivox;
       if (fixture.zenodoRefreshFails) throw "Zenodo is temporarily unavailable.";
       const sourceUrl = "https://zenodo.org/records/123";
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
@@ -486,7 +500,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1290,6 +1304,25 @@ try {
   await resumeBook.waitFor();
   assert.equal(await resumeBook.evaluate(node => node === document.activeElement), true);
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2"]);
+
+  await page.goto(base + "?librivox-shelf");
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('[data-action="open-fileSources"][data-id="librivox"]').click();
+  await page.locator("#file-source-url").fill("https://librivox.org/api/feed/audiobooks/id/123");
+  await page.locator("#file-source-url").press("Enter");
+  const savedChapter = page.getByRole("button", {name: "Ver capítulo 61 en Estantería"});
+  await savedChapter.waitFor();
+  assert.equal(await page.getByRole("button", {name: "Ver capítulo 62 en Estantería"}).count(), 0);
+  if (process.env.NABNAB_LIBRIVOX_CHAPTER_CAPTURE) {
+    await savedChapter.scrollIntoViewIfNeeded();
+    await page.locator(".file-source-research-list").screenshot({path: process.env.NABNAB_LIBRIVOX_CHAPTER_CAPTURE});
+  }
+  await savedChapter.press("Enter");
+  const focusedChapter = page.locator('[data-action="audio-play"][data-id="saved-chapter-61"]');
+  await focusedChapter.waitFor();
+  assert.equal(await focusedChapter.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.locator('[data-action="audio-play"][data-id="saved-chapter-1"]').count(), 0);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
 
   await page.goto(base + "?chapter-timer");
   await page.waitForFunction(() => document.querySelector("#audio-seek")?.max === "20");

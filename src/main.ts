@@ -1254,9 +1254,11 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     }
     case 'open-media':await command('open_media',{id,folder:false});break;
     case 'open-audiobook':{
-      if(audioLibrary.selectBook(id)){
+      const chapterId=button.dataset.chapterId;
+      if(audioLibrary.selectBook(id,chapterId)){
         librarySection='audio';navigate('library');
-        document.getElementById('audio-shelf-title')?.focus();
+        const chapter=chapterId&&document.querySelector<HTMLElement>(`[data-action="audio-play"][data-id="${CSS.escape(chapterId)}"]`);
+        (chapter||document.getElementById('audio-shelf-title'))?.focus();
       }
     }break;
     case 'open-audiobook-catalog':{

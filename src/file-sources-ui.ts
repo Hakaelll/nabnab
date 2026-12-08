@@ -88,12 +88,12 @@ function zenodoCopies(assets: readonly PublicAsset[], library: readonly LibraryI
   }
   return copies;
 }
-function librivoxCopies(bookId: string | undefined, library: readonly LibraryItem[]): Set<string> {
-  const copies = new Set<string>();
+function librivoxCopies(bookId: string | undefined, library: readonly LibraryItem[]): Map<string, LibraryItem> {
+  const copies = new Map<string, LibraryItem>();
   if (!bookId) return copies;
   for (const item of library) {
     if (item.kind === "audio" && !item.missing && item.details?.audiobook?.bookId === bookId && item.details.contentId) {
-      copies.add(item.details.contentId);
+      if (!copies.has(item.details.contentId)) copies.set(item.details.contentId, item);
     }
   }
   return copies;
@@ -347,7 +347,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       t(`Registro ${record.recordId}`, `Record ${record.recordId}`), record.familyId && t(`Familia ${record.familyId}`, `Family ${record.familyId}`)];
     return `<p class="field-note">${h(metadata.filter(Boolean).join(" · "))}</p>`;
   }
-  function publicRows(visible: PublicAsset[], reviewing: boolean, localChapters: ReadonlySet<string>, copies: ReadonlyMap<string, LibraryItem> | null): string {
+  function publicRows(visible: PublicAsset[], reviewing: boolean, localChapters: ReadonlyMap<string, LibraryItem>, copies: ReadonlyMap<string, LibraryItem> | null): string {
     if (isZenodoCommunity(publicPage)) return "";
     if (isZenodoHistory(publicPage)) return publicPage?.entries.length ? "" : `<p class="file-source-empty">${t("Zenodo no devolvió versiones públicas para esta familia.", "Zenodo returned no public versions for this family.")}</p>`;
     if (!publicPage || !publicPage.assets.length && publicPage.entries.length) return "";
@@ -382,22 +382,25 @@ export function createFileSources(hooks: FileSourceHooks) {
         : t("Licencia sin indicar", "License not reported") : "";
       const attribution = [asset.author, license || (research && rights === asset.license ? null : asset.license)].filter(Boolean).join(" · ");
       const checked = publicSelected.has(asset.id);
-      const saved = version || provider === "zenodo" ? copies?.get(asset.id) : undefined;
-      const localChapterId = chapter && localChapters.has(asset.id) ? `file-source-local-chapter-${index}` : "";
+      const saved = chapter ? localChapters.get(asset.id) : version || provider === "zenodo" ? copies?.get(asset.id) : undefined;
+      const localChapterId = chapter && saved ? `file-source-local-chapter-${index}` : "";
       const row = `<label class="file-source-row ${checked ? "is-selected" : ""}">
         <input type="checkbox" data-file-source-select="${h(asset.id)}" ${name ? `aria-label="${h(name)}"` : ""} ${localChapterId ? `aria-describedby="${localChapterId}"` : ""} ${checked ? "checked" : ""} ${busy || publicSelected.size >= 199 && !checked ? "disabled" : ""}>
         <span class="file-source-file-icon" aria-hidden="true">${chapter ? String(chapter.chapter).padStart(2, "0") : icon(asset.mime.startsWith("image/") ? "image" : asset.mime.startsWith("audio/") ? "audio" : "file")}</span>
         <span class="file-source-row-main"><strong>${h(title)}</strong>${metadata ? `<small>${h(metadata)}</small>` : ""}${provider === "archive" ? `<small>${asset.original ? t("Original", "Original") : t("Derivado", "Derivative")}</small>` : ""}${attribution ? `<small>${h(attribution)}</small>` : ""}${asset.checksum || asset.sha256 ? `<small class="file-source-checksum" title="${h(asset.checksum ?? asset.sha256 ?? "")}">${h(asset.checksum ?? `sha256:${asset.sha256}`)}</small>` : ""}</span>
-        ${saved || family ? "" : `<span class="file-source-size">${localChapterId ? `<strong id="${localChapterId}" class="file-source-chapter-saved">${t("En Biblioteca", "In Library")}</strong>` : ""}${h(fileSize(asset.size, t))}</span>`}</label>`;
+        ${saved || family ? "" : `<span class="file-source-size">${h(fileSize(asset.size, t))}</span>`}</label>`;
       if (!saved && !family) return row;
       const details = arxivDetails?.id === asset.id ? arxivDetails.page : null;
       const detailsLabel = t(`Ficha de la versión ${version}`, `Version ${version} details`);
       const detailsId = `arxiv-version-details-${index}`;
-      const copyAction = !saved ? "" : version
+      const copyAction = !saved ? "" : chapter
+        ? action("open-audiobook", t("Ver capítulo en Estantería", "View chapter in Bookshelf"), "library", "quiet",
+          `data-id="${h(chapter.bookId)}" data-chapter-id="${h(saved.id)}" aria-label="${h(t(`Ver capítulo ${chapter.chapter} en Estantería`, `View chapter ${chapter.chapter} in Bookshelf`))}" ${busy ? "disabled" : ""}`)
+        : version
         ? action("open-arxiv-copy", t("Abrir copia", "Open copy"), "arrow", "quiet", `data-id="${h(saved.id)}" aria-label="${h(t(`Abrir copia de la versión ${version}`, `Open copy of version ${version}`))}"`)
         : action("reveal-media", t("Mostrar carpeta", "Show folder"), "folder", "quiet", `data-id="${h(saved.id)}" aria-label="${h(t(`Mostrar carpeta de ${asset.filename}`, `Show folder for ${asset.filename}`))}"`);
       return `<div class="file-source-saved-row">${row}<div class="file-source-saved-copy">
-        <span>${saved ? `${t("En Biblioteca", "In Library")} · ${h(fileSize(saved.size, t))}` : h(fileSize(asset.size, t))}</span>
+        <span ${localChapterId ? `id="${localChapterId}"` : ""}>${saved ? `${t("En Biblioteca", "In Library")} · ${h(fileSize(saved.size, t))}` : h(fileSize(asset.size, t))}</span>
         <div class="button-group">${family ? action("file-source-arxiv-details", t("Ver ficha", "View details"), "document", "quiet",
           `data-id="${h(asset.id)}" aria-label="${h(detailsLabel)}" aria-expanded="${Boolean(details)}" ${details ? `aria-controls="${detailsId}"` : ""} ${busy ? "disabled" : ""}`) : ""}${copyAction}${saved && provider === "zenodo" && asset.checksum
           ? action("verify-zenodo-copy", t("Verificar copia", "Verify copy"), "check", "quiet",

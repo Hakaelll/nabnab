@@ -1239,12 +1239,16 @@ export function createAudioLibrary(hooks: Hooks) {
     return true;
   }
 
-  function selectBook(id: string): boolean {
-    if (!id || !items().some(item => !item.missing && isAudiobook(item) && bookKey(item) === id)) return false;
+  function selectBook(id: string, chapterId?: string): boolean {
+    if (!id) return false;
+    const chapters = items().filter(item => isAudiobook(item) && bookKey(item) === id);
+    if (!chapters.some(item => !item.missing && (!chapterId || item.id === chapterId))) return false;
     category = "books";
     book = id;
     views.books.query = "";
-    views.books.offset = 0;
+    views.books.offset = chapterId
+      ? Math.floor(chapters.sort(compareChapters).findIndex(item => item.id === chapterId) / PAGE_SIZE) * PAGE_SIZE
+      : 0;
     chapterOffset = 0;
     return true;
   }
