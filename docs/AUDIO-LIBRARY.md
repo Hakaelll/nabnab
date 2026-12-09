@@ -34,6 +34,10 @@ Con **Fin del capítulo** activo, si buscas otra posición dentro del archivo, e
 
 Al reproducir un libro desde la Estantería, la cola se forma con los capítulos consecutivos disponibles alrededor del que elijas. Si tienes los capítulos 1, 2 y 4, la escucha iniciada en el 1 se detiene después del 2. El aviso identifica el capítulo que falta. **Ver edición en LibriVox** abre su ficha para revisar los capítulos. También puedes elegir el capítulo 4 directamente en la Estantería.
 
+Si el siguiente capítulo estaba indexado y moviste su archivo, el aviso ofrece **Localizar capítulo**. Elige el archivo en su nueva ubicación para recuperar **Continuar** desde el punto guardado. La reproducción empieza cuando pulsas **Continuar**.
+
+![Acceso para localizar el siguiente capítulo, con datos de prueba](audio-locate-next-chapter.webp)
+
 ![Aviso tras terminar el capítulo 2 cuando el capítulo 3 falta, con datos de prueba](audio-audiobook-gap.png)
 
 Abre un M4B desde la **Estantería** para ver sus capítulos antes de reproducirlo. **Reproducir** abre el capítulo desde el inicio y **Retomar** vuelve al punto guardado de ese capítulo. **Continuar audiolibro** indica el nombre del último capítulo y el tiempo transcurrido dentro de él. Los puntos se conservan al cerrar nabnab y al pasar a otro capítulo desde el índice.

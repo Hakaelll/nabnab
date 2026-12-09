@@ -1319,9 +1319,14 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       renderLibraryVerification();
       break;
     case 'locate-media': {
-      const fromBook = button.closest(".audio-continue") !== null;
+      const fromBook = button.closest(".audio-continue, .audio-edition-gap") !== null;
       await locateMedia(id);
-      if (fromBook) document.querySelector<HTMLElement>(".audio-continue button")?.focus({preventScroll:true});
+      if (fromBook) {
+        const locate = `[data-action="locate-media"][data-id="${CSS.escape(id)}"]`;
+        const control = document.querySelector<HTMLElement>(`.audio-continue ${locate}, .audio-edition-gap ${locate}`)
+          ?? document.querySelector<HTMLElement>(".audio-continue button");
+        control?.focus({preventScroll:true});
+      }
       break;
     }
     case 'remove-media': {

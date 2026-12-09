@@ -416,11 +416,16 @@ export function createAudioLibrary(hooks: Hooks) {
         }
         const missingThrough = Number.isFinite(later) ? later - 1 : known;
         const source = librivoxEdition(key);
+        const missingChapter = group.find(item => item.missing && item.details?.audiobook?.chapter === end + 1);
         let missing: string;
         if (Number.isFinite(missingThrough)) {
-          missing = missingThrough === end + 1
-            ? t(`Falta el capítulo ${end + 1} en Biblioteca.`, `Chapter ${end + 1} is missing from Library.`)
-            : t(`Faltan los capítulos ${end + 1}–${missingThrough} en Biblioteca.`, `Chapters ${end + 1}–${missingThrough} are missing from Library.`);
+          if (missingThrough > end + 1) {
+            missing = t(`Faltan los capítulos ${end + 1}–${missingThrough} en Biblioteca.`, `Chapters ${end + 1}–${missingThrough} are missing from Library.`);
+          } else {
+            missing = missingChapter
+              ? t(`No se encuentra el archivo del capítulo ${end + 1}.`, `Chapter ${end + 1}'s file could not be found.`)
+              : t(`Falta el capítulo ${end + 1} en Biblioteca.`, `Chapter ${end + 1} is missing from Library.`);
+          }
         } else {
           const { total, saved } = editionAvailability(group);
           if (!source || total === undefined || saved >= total) continue;
@@ -428,9 +433,13 @@ export function createAudioLibrary(hooks: Hooks) {
           missing = count === 1 ? t("Falta 1 archivo de audio de esta edición.", "1 audio file from this edition is missing.")
             : t(`Faltan ${count} archivos de audio de esta edición.`, `${count} audio files from this edition are missing.`);
         }
-        const review = source ? action("open-audiobook-catalog", t("Ver capítulos sin copia", "View chapters without a copy"), "arrow", "secondary", `data-id="${source}" data-missing-chapters="true"`) : "";
-        if (book) return `<div class="audio-edition-gap"><p role="status">${h(missing)}</p>${review}</div>`;
-        return continuationCard(last, t("Audiolibro incompleto", "Incomplete audiobook"), missing, review);
+        const locate = missingChapter ? action("locate-media", t(`Localizar capítulo ${end + 1}`, `Locate chapter ${end + 1}`),
+          "folder", "secondary", `data-id="${h(missingChapter.id)}"`) : "";
+        const review = source ? action("open-audiobook-catalog", t("Ver capítulos sin copia", "View chapters without a copy"),
+          "arrow", locate ? "quiet" : "secondary", `data-id="${source}" data-missing-chapters="true"`) : "";
+        const controls = locate || review ? `<div class="button-group">${locate}${review}</div>` : "";
+        if (book) return `<div class="audio-edition-gap"><p role="status">${h(missing)}</p>${controls}</div>`;
+        return continuationCard(last, t("Audiolibro incompleto", "Incomplete audiobook"), missing, controls);
       }
       const chapter = next.details?.audiobook;
       const title = chapter?.bookTitle ?? audioTitle(next);

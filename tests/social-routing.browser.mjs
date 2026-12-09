@@ -152,12 +152,13 @@ const fixture = `
     state.library.push({id: "local-archive", path: "C:/Downloads/notes.zip", kind: "file", name: "notes.zip",
       duration: null, size: 4096, collections: [], details: {contentId: "personal:archive"}});
   }
-  if (location.search === "?audiobook") {
-    for (const [chapter, playbackPosition, missing] of [[1, 20, false], [2, 45, true]]) {
+  if (location.search === "?audiobook" || location.search === "?audiobook-gap") {
+    const gap = location.search === "?audiobook-gap";
+    for (const [chapter, playbackPosition, missing] of [[1, gap ? 100 : 20, false], [2, 45, true]]) {
       state.library.push({id: "book-" + chapter, path: "C:/Downloads/chapter-" + chapter + ".mp3",
         name: "Chapter " + chapter + ".mp3", kind: "audio", size: 4096, duration: 100, missing, collections: [],
         details: {audiobook: {bookId: "librivox:123", bookTitle: "Relocated book", chapter, editionFiles: 2},
-          playbackPosition, lastPlayedAt: chapter, chapters: [], bookmarks: []}});
+          playbackPosition, lastPlayedAt: gap && chapter === 1 ? 3 : chapter, chapters: [], bookmarks: []}});
     }
   }
   if (location.search === "?librivox-shelf") {
@@ -307,6 +308,7 @@ const fixture = `
       return new Promise(resolve => fixture.visibilityPolls.push(resolve));
     }
     if (cmd === "locate_media") {
+      if (fixture.cancelLocate) return state;
       const item = state.library.find(item => item.id === args.id);
       item.path = "C:/Moved/chapter-2.mp3";
       item.missing = false;
@@ -539,7 +541,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1403,6 +1405,28 @@ try {
   await resumeBook.waitFor();
   assert.equal(await resumeBook.evaluate(node => node === document.activeElement), true);
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2"]);
+
+  await page.goto(base + "?audiobook-gap");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="audio"]').click();
+  await page.locator('[data-action="audio-category"][data-id="books"]').click();
+  const incompleteBook = page.getByRole("region", {name: "Audiolibro incompleto"});
+  await incompleteBook.getByRole("button", {name: "Localizar capítulo 2"}).waitFor();
+  await page.locator('[data-action="audio-shelf-open"][data-id="librivox:123"]').click();
+  const gap = page.locator(".audio-edition-gap");
+  const locateNext = gap.getByRole("button", {name: "Localizar capítulo 2"});
+  await gap.getByText("No se encuentra el archivo del capítulo 2.", {exact: true}).waitFor();
+  await gap.getByRole("button", {name: "Ver capítulos sin copia"}).waitFor();
+  await page.evaluate(() => { fixture.cancelLocate = true; });
+  await locateNext.press("Enter");
+  await page.waitForFunction(() => fixture.calls.filter(call => call.cmd === "locate_media").length === 1);
+  assert.equal(await locateNext.evaluate(button => button === document.activeElement), true);
+  await page.evaluate(() => { fixture.cancelLocate = false; });
+  await locateNext.press("Enter");
+  await resumeBook.waitFor();
+  assert.equal(await resumeBook.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2", "book-2"]);
 
   await page.goto(base + "?librivox-shelf");
   await page.locator('button[data-page="platforms"]').click();
