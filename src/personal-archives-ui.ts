@@ -720,12 +720,16 @@ export function createPersonalArchives(hooks: Hooks) {
           <p>${h(archive.source)} · ${bytesLabel(archive.mediaBytes)} ${t("en copias", "in copies")}</p>
           <p>SHA-256 <code>${h(archive.fingerprint)}</code></p>
           ${categories.map(key => `<p>${name(key)} · ${h((archive.formats[key] ?? []).map(formatName).join(", "))}</p>`).join("")}
-          ${action("archive-remove", archive.pendingRemoval ? t("Reintentar retirada", "Retry removal") : t("Retirar importación", "Remove import"), undefined, "secondary", disabled())}
+          ${action("archive-remove", archive.pendingRemoval ? t("Reintentar retirada", "Retry removal") : t("Retirar importación", "Remove import"), undefined, "secondary", `id="archive-remove" ${disabled()}`)}
         </details>
       </header>
-      ${confirming ? `<div class="archive-confirm"><p>${t("Se borrarán el índice privado y las copias administradas de esta importación. Se conserva el archivo original.", "This removes the private index and managed copies for this import. The original export is preserved.")}</p>
+      ${confirming ? `<section class="archive-confirm" aria-labelledby="archive-remove-title">
+        <h3 id="archive-remove-title" tabindex="-1" aria-describedby="archive-remove-package archive-remove-effects">${t("Retirar importación", "Remove import")}</h3>
+        <p id="archive-remove-package"><strong>${h(archive.source)}</strong> · ${bytesLabel(archive.mediaBytes)} ${t("en copias administradas", "in managed copies")}</p>
+        <p id="archive-remove-effects">${t("Se borrarán el índice privado y las copias administradas de esta importación. Se conserva el archivo original.", "This removes the private index and managed copies for this import. The original export is preserved.")}</p>
+        <div class="button-group">
         ${action("archive-remove-confirm", t("Retirar", "Remove"), undefined, "primary", disabled())}
-        ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</div>` : ""}
+        ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</div></section>` : ""}
       ${archive.pendingRemoval ? "" : `${archiveCoverage(archive)}<div class="archive-category-controls"><nav class="archive-tabs" aria-label="${t("Categorías del archivo", "Archive categories")}">
         ${categories.map(key => `<button type="button" data-action="archive-category" data-id="${key}" aria-pressed="${category === key}" aria-disabled="${busy}">
           ${icon(categoryIcons[key])}<span>${name(key)}</span><small>${number(archive.categories[key] ?? 0)}</small></button>`).join("")}
@@ -747,7 +751,7 @@ export function createPersonalArchives(hooks: Hooks) {
       </header>
       ${busy ? `<div class="archive-actions"><span role="status">${t("Procesando archivo…", "Working on archive…")}</span>
         ${requestId ? action("archive-cancel", t("Cancelar", "Cancel")) : ""}</div>` : ""}
-      ${error ? `<p class="archive-error" role="alert">${h(error)}</p>` : ""}
+      ${error ? `<p id="archive-error" class="archive-error" role="alert" tabindex="-1">${h(error)}</p>` : ""}
       ${!loaded && !busy && error ? action("archive-retry", t("Reintentar", "Retry")) : ""}
       ${adding ? importForm() : ""}
       ${!adding && archives.length ? `<div class="archive-workspace">
@@ -883,17 +887,28 @@ export function createPersonalArchives(hooks: Hooks) {
       case "archive-attachments-next":
         if (postAttachments) await openAttachments(postAttachments.post, postAttachments.page.offset + PAGE);
         break;
-      case "archive-remove": confirming = true; hooks.render(); break;
-      case "archive-cancel-confirm": confirming = false; privateExport = false; hooks.render(); break;
-      case "archive-remove-confirm": await run(async () => {
-        const id = archiveId;
-        resetRecords(null);
-        confirming = false;
-        try { await hooks.command("personal_archive_remove", { id }); }
-        finally { await refreshList(); }
-        archiveId = "";
-        hooks.notify(t("Importación retirada.", "Import removed."), "success");
-      }); break;
+      case "archive-remove":
+        confirming = true; privateExport = false; hooks.render();
+        document.getElementById("archive-remove-title")?.focus();
+        break;
+      case "archive-cancel-confirm": {
+        const cancellingRemoval = confirming;
+        confirming = false; privateExport = false; hooks.render();
+        if (cancellingRemoval) document.getElementById("archive-remove")?.focus();
+      } break;
+      case "archive-remove-confirm": {
+        if (!confirming || !current()) break;
+        await run(async () => {
+          const id = archiveId;
+          resetRecords(null);
+          confirming = false;
+          try { await hooks.command("personal_archive_remove", { id }); }
+          finally { await refreshList(); }
+          archiveId = "";
+          hooks.notify(t("Importación retirada.", "Import removed."), "success");
+        });
+        (document.getElementById("archive-error") ?? document.getElementById("archive-title"))?.focus();
+      } break;
       case "archive-export":
         if (category && privateCategory(category)) { privateExport = true; hooks.render(); }
         else await exportSelected();

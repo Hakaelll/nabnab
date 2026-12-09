@@ -77,7 +77,7 @@ const fixture = `
     fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
       source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0},
       {id: "private-fixture", provider: "linkedin", account: "Cuenta de prueba", destination: "Archive",
-        source: "linkedin.zip", categories: {messages: 1}, formats: {messages: ["csv"]}, mediaBytes: 0}];
+        source: "linkedin.zip", categories: {messages: 1}, formats: {messages: ["csv"]}, mediaBytes: 8192}];
     const candidates = ["studio", "live"].map(id => ({
       id, title: "Song (" + id + ")", artist: "Fixture Artist", album: null, duration: 180, versionMatches: false,
     }));
@@ -481,6 +481,10 @@ const fixture = `
     if (cmd === "voice_cache_status") return fixture.voiceCache ?? {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
     if (cmd === "personal_archive_list") return fixture.archives ?? [];
+    if (cmd === "personal_archive_remove" && fixture.archives) {
+      fixture.archives = fixture.archives.filter(archive => archive.id !== args.id);
+      return;
+    }
     if (cmd === "personal_archive_records" && args.id === "private-fixture") {
       if (args.consent !== true || args.category !== "messages") throw "Private records require consent";
       const records = {rows: [{id: "message", title: "Mensaje privado sintético", source: "messages.csv", time: null, playedMs: null}],
@@ -1882,6 +1886,23 @@ try {
   await page.evaluate(() => fixture.finishPrivateRecords());
   await page.waitForFunction(() => document.querySelector('[data-action="archive-reveal"]:enabled'));
   assert.equal(await privateMessage.count(), 0);
+
+  await page.locator(".archive-provenance summary").press("Enter");
+  const removeArchive = page.getByRole("button", {name: "Retirar importación", exact: true});
+  await removeArchive.press("Enter");
+  const removeReview = page.getByRole("region", {name: "Retirar importación"});
+  const removeHeading = removeReview.getByRole("heading", {name: "Retirar importación"});
+  await removeReview.getByText("8 KB en copias administradas", {exact: false}).waitFor();
+  assert.equal(await removeHeading.evaluate(heading => heading === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_remove")), false);
+  await removeReview.getByRole("button", {name: "Cancelar", exact: true}).press("Enter");
+  assert.equal(await removeArchive.evaluate(button => button === document.activeElement), true);
+  await removeArchive.press("Enter");
+  await removeReview.getByRole("button", {name: "Retirar", exact: true}).press("Enter");
+  await page.locator('[data-action="archive-open"][data-id="private-fixture"]').waitFor({state: "detached"});
+  assert.equal(await page.locator('[data-action="archive-open"][data-id="spotify"]').count(), 1);
+  assert.equal(await page.locator("#archive-title").evaluate(heading => heading === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_archive_remove").map(call => call.args.id)), ["private-fixture"]);
 
   await page.goto(base + "?dubbing");
   await page.locator('button[data-page="tools"]').click();

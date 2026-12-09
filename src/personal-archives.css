@@ -234,6 +234,7 @@
 .archive-attachment-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .archive-confirm { border-left: 2px solid var(--border); padding-left: 12px; }
 .archive-confirm p { margin-bottom: 8px; }
+.archive-confirm h3 { margin: 0 0 8px; font-size: 15px; }
 .archive-error { color: var(--error); }
 @media (forced-colors: active) {
   .archive-package[aria-current="true"], .archive-tabs button[aria-pressed="true"] { border-color: Highlight; }
