@@ -51,6 +51,13 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
         ? t(`Hasta ${bytesLabel(cache.maxBytes)} o ${cache.maxFiles} miniaturas.`, `Up to ${bytesLabel(cache.maxBytes)} or ${cache.maxFiles} thumbnails.`)
         : "";
       const voiceCache = view.voiceCache;
+      const measuredCaches = [cache, voiceCache].filter(status => status !== null && status !== "unavailable");
+      const measuredBytes = bytesLabel(measuredCaches.reduce((bytes, status) => bytes + status.bytes, 0));
+      const cacheSummary = view.refreshingCache || view.clearingCache
+        ? t("Actualizando el uso de caché…", "Updating cache usage…")
+        : measuredCaches.length === 2 ? t(`${measuredBytes} en las dos cachés`, `${measuredBytes} across both caches`)
+        : measuredCaches.length === 1 ? t(`${measuredBytes} medidos · falta una caché`, `${measuredBytes} measured · one cache unavailable`)
+        : t("Sin medición de caché", "Cache usage unavailable");
       const voiceLimit = voiceCache && voiceCache !== "unavailable" && voiceCache.maxBytes && voiceCache.maxFiles
         ? t(`Al quedar libre, nabnab conserva hasta ${bytesLabel(voiceCache.maxBytes)} o ${voiceCache.maxFiles / 2} segmentos.`,
           `When idle, nabnab keeps up to ${bytesLabel(voiceCache.maxBytes)} or ${voiceCache.maxFiles / 2} segments.`)
@@ -58,7 +65,8 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
       content=`<div class="settings-prose"><p>${t("Las sesiones se importan solo con tu permiso y se protegen mediante Windows. Nunca se incluyen en los diagnósticos.", "Sessions are imported only with your permission and protected by Windows. They are never included in diagnostics.")}</p><form id="session-form" class="inline-form"><label>${t("Sitio", "Site")}<select id="session-site">${sessionSites.map(site=>option(site.id,site.label,"youtube")).join("")}</select></label><button class="button secondary" type="submit" ${!desktop?'disabled':''}>${t("Importar archivo de cookies", "Import cookie file")}</button></form>${view.sessions?.length?`<ul class="simple-list">${view.sessions.map(session=>`<li><span>${h(sessionSites.find(site=>site.id===session.site)?.label??session.site)}</span>${action("revoke-session",t("Eliminar sesión", "Remove session"),"close","quiet",`data-site="${h(session.site)}"`)}</li>`).join("")}</ul>`:`<p class="field-note">${t("No hay sesiones guardadas.", "No saved sessions.")}</p>`}<hr><p>${t("Sin telemetría, fuentes remotas ni servicios de conversión externos. No se vigila el portapapeles. La biblioteca y las herramientas preparadas funcionan sin conexión.", "No telemetry, remote fonts or external conversion services. The clipboard is not monitored. The library and prepared tools work offline.")}</p>
         <section class="preference-group" aria-labelledby="cache-storage-heading">
           <div class="cache-storage-heading">
-            <h3 id="cache-storage-heading">${t("Almacenamiento temporal", "Temporary storage")}</h3>
+            <div><h3 id="cache-storage-heading">${t("Almacenamiento temporal", "Temporary storage")}</h3>
+              <p id="cache-storage-total" class="field-note" role="status">${cacheSummary}</p></div>
             ${action("refresh-cache-usage", view.refreshingCache ? t("Comprobando…", "Checking…") : t("Actualizar tamaños", "Refresh sizes"),
               "retry", "quiet", desktop ? `aria-disabled="${cacheBusy}"` : "disabled")}
           </div>
@@ -69,7 +77,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
             ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files && !cacheBusy ? "" : "disabled")}
             <dialog id="thumbnail-cache-confirm" class="action-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">
               <h2 id="thumbnail-cache-confirm-title">${t("¿Vaciar la caché de miniaturas?", "Clear the thumbnail cache?")}</h2>
-              <p id="thumbnail-cache-confirm-description">${t("nabnab volverá a generar las miniaturas que necesites. Tus archivos y sesiones se conservan.", "nabnab regenerates thumbnails when needed. Your files and sessions are kept.")}</p>
+              <p id="thumbnail-cache-confirm-description">${usage("cache")}. ${t("nabnab volverá a generar las miniaturas que necesites. Tus archivos y sesiones se conservan.", "nabnab regenerates thumbnails when needed. Your files and sessions are kept.")}</p>
               <form method="dialog" class="button-group">
                 <button class="button secondary" autofocus>${t("Cancelar", "Cancel")}</button>
                 ${action("confirm-clear-cache",t("Vaciar miniaturas", "Clear thumbnails"),undefined,"primary")}
@@ -83,7 +91,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
             ${action("clear-voice-cache", t("Vaciar caché de voz…", "Clear voice cache…"), undefined, "secondary", desktop && voiceCache && voiceCache !== "unavailable" && voiceCache.files && !cacheBusy ? "" : "disabled")}
             <dialog id="voice-cache-confirm" class="action-confirm" aria-labelledby="voice-cache-confirm-title" aria-describedby="voice-cache-confirm-description">
               <h2 id="voice-cache-confirm-title">${t("¿Vaciar la caché de voz?", "Clear the voice cache?")}</h2>
-              <p id="voice-cache-confirm-description">${t("Se conservan los borradores y los archivos exportados. Al reanudar una narración, los segmentos guardados se volverán a generar.", "Drafts and exported files are kept. When you resume a narration, nabnab regenerates its saved segments.")}</p>
+              <p id="voice-cache-confirm-description">${usage("voiceCache")}. ${t("Se conservan los borradores y los archivos exportados. Al reanudar una narración, los segmentos guardados se volverán a generar.", "Drafts and exported files are kept. When you resume a narration, nabnab regenerates its saved segments.")}</p>
               <form method="dialog" class="button-group">
                 <button class="button secondary" autofocus>${t("Cancelar", "Cancel")}</button>
                 ${action("confirm-clear-voice-cache", t("Vaciar caché de voz", "Clear voice cache"), undefined, "primary")}

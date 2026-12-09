@@ -273,6 +273,7 @@ body[data-page="settings"] .settings-prose > .preference-group + .preference-gro
 body[data-page="settings"] .settings-prose > .preference-group > p { margin: 0 0 12px; }
 .cache-storage-heading, .cache-storage-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .cache-storage-heading h3 { margin: 0; }
+.cache-storage-heading p { margin: 4px 0 0; }
 .cache-storage-row { padding: 12px 0; }
 .cache-storage-row + .cache-storage-row { border-top: 1px solid var(--section-edge); }
 .cache-storage-row > div { flex: 1 1 205px; }
