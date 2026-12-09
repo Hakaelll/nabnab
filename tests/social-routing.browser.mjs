@@ -385,6 +385,12 @@ const fixture = `
       if (location.search === "?stems-listening") return fetch("http://nabmedia.localhost/stems-sample").then(reply => reply.arrayBuffer());
       return new Promise((_, reject) => fixture.pendingSamples.push(reject));
     }
+    if (cmd === "queue_stems" && location.search === "?stems-listening") {
+      const job = {id: "stems-export-fixture", runId: 1, title: "Separación de prueba", state: "pending", createdAt: 1, updatedAt: 1,
+        folder: state.settings.folder, outputs: [], source: {kind: "stems", selection: {libraryId: "stems-input", inputHash: "fixture"}}};
+      state.jobs.push(job);
+      return [job];
+    }
     if (cmd === "image_assets_inspect") return {images: [{width: 320, height: 240}]};
     if (cmd === "upscale_preview" || cmd === "background_preview") {
       const canvas = document.createElement("canvas");
@@ -2042,6 +2048,28 @@ try {
   await sampleTransport.press("Enter");
   await page.waitForFunction(position => Number(document.getElementById("stems-position").value) > position + 0.1, pausedPosition);
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  const exportStems = page.getByRole("button", {name: "Exportar pistas", exact: true});
+  await exportStems.press("Enter");
+  const stemsJob = page.locator(".stems-job");
+  await stemsJob.getByRole("status").getByText("Pendiente").waitFor();
+  const inspectStems = stemsJob.getByRole("button", {name: "Ver en Descargas"});
+  assert.equal(await inspectStems.evaluate(button => button === document.activeElement), true);
+  await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
+  await sampleTransport.waitFor();
+  assert.equal(await exportStems.isDisabled(), true);
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const pending = fixture.state.jobs.find(job => job.id === "stems-export-fixture");
+    const job = {...pending, state: "error", updatedAt: 2, error: {code: "fixture", message: "Fallo de separación de prueba."}};
+    await emit("job-update", job);
+  });
+  await stemsJob.getByText("Fallo de separación de prueba.").waitFor();
+  assert.equal(await exportStems.isEnabled(), true);
+  await inspectStems.press("Enter");
+  const closeStemsDetails = page.locator('[data-action="close-inspector"]');
+  await closeStemsDetails.waitFor();
+  assert.equal(await closeStemsDetails.evaluate(button => button === document.activeElement), true);
+  await closeStemsDetails.press("Enter");
   await page.locator('button[data-page="home"]').click();
   await sampleTransport.waitFor({state: "hidden"});
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);

@@ -47,3 +47,6 @@
 .stems-output .section-heading { gap: 8px; flex-wrap: wrap; }
 .stems-output .section-heading h3, .stems-output > p { margin: 0; }
 .stems-result-actions { gap: 6px 10px; }
+.stems-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge-quiet); }
+.stems-job > div { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; }
+.stems-job p { margin: 0 0 4px; }

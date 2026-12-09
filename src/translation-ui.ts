@@ -358,7 +358,7 @@ export function createTranslationTool(hooks: Hooks) {
         <strong role="status">${stateLabel(latest.state, t)}</strong>
         ${latest.error ? `<p class="field-note">${h(latest.error.message)}</p>` : ""}</div>
         ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "secondary",
-          `id="translation-export-job" data-id="${h(latest.id)}" data-translation-export`)}
+          `id="translation-export-job" data-id="${h(latest.id)}" data-focus-inspector`)}
       </div>` : ""}
     </form>${exported ? translationOutput(exported, t("Última exportación", "Latest export"), t) : ""}`;
   }

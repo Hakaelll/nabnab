@@ -16,6 +16,10 @@ La separación es una estimación. Puede dejar restos de voz en el instrumental 
 
 ## Pistas completas
 
+Al pulsar **Exportar pistas**, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. Mientras el trabajo está en curso o en pausa, puedes seguir escuchando muestras del mismo archivo. Si falla, el formulario muestra el motivo junto al acceso a Descargas.
+
+![Separación pendiente y acceso a Descargas con datos de prueba](stems-job-status.webp)
+
 Selecciona el archivo original en **Separar pistas** para ver su última exportación. Alterna entre Original, Voz e Instrumental sin perder la posición ni el estado de pausa. Usa la barra inferior para pausar o buscar en la pista completa. Las pistas exportadas siguen disponibles aunque desinstales el modelo.
 
 Si ya tenías una cola de reproducción, **Volver a mi cola** recupera la pista que escuchabas, su posición y el estado de pausa. Salir de la herramienta también recupera la cola. Si entraste con el reproductor vacío, **Terminar comparación** detiene la escucha.

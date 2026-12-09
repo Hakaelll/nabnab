@@ -1,7 +1,7 @@
 import "./stems.css";
-import { escapeHtml as h, type Copy, type Snapshot } from "./contracts";
+import { cancellableStates, escapeHtml as h, type Copy, type Job, type Snapshot } from "./contracts";
 import { bytesLabel, durationLabel, isCancelled } from "./presentation";
-import { action, icon, option } from "./views-common";
+import { action, icon, option, stateLabel } from "./views-common";
 import { isPlayable } from "./playback-preferences";
 
 interface Component { id: string; installed: boolean; enabled: boolean; available: boolean; size: number; installedSize?: number }
@@ -64,6 +64,13 @@ export function createStemsTool(hooks: Hooks) {
   const selected = () => hooks.snapshot().library.find(item => item.id === libraryId && isPlayable(item));
   const ready = () => component?.installed && component.enabled && component.available;
   const disabled = () => busy ? "disabled" : "";
+  const activeJob = (job: Job) => cancellableStates.includes(job.state);
+  const matchesSource = (job: Job) => job.source.kind === "stems" && job.source.selection.libraryId === libraryId;
+
+  function separationJob() {
+    return hooks.snapshot().jobs.filter(matchesSource)
+      .sort((left, right) => Number(activeJob(right)) - Number(activeJob(left)) || right.createdAt - left.createdAt)[0];
+  }
 
   function sourceDuration() {
     const duration = selected()?.duration;
@@ -256,6 +263,7 @@ export function createStemsTool(hooks: Hooks) {
     const matches = sources().filter(item => item.id === libraryId || item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
     const duration = sourceDuration();
     const window = duration ? sampleWindow(duration, start) : null;
+    const job = separationJob();
     const mib = (bytes: number) => `${new Intl.NumberFormat(t("es", "en"), { maximumFractionDigits: 1 }).format(bytes / 1048576)} MiB`;
     const status = ready() ? "" : `<div class="upscale-component"><div><strong>Spleeter · sherpa-onnx</strong>
       <p class="field-note">${t("Instala y activa el componente en Ajustes. El audio se procesa en CPU en este equipo.", "Install and enable the component in Settings. Audio is processed on this device’s CPU.")}</p>
@@ -292,7 +300,14 @@ export function createStemsTool(hooks: Hooks) {
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
         <div class="asset-submit"><p class="field-note">${t("Dos pistas FLAC vinculadas al original · hasta 30 min por archivo. La separación es estimada y puede dejar filtraciones o artefactos.", "Two FLAC stems linked to the original · up to 30 min per file. Separation is estimated and may leave bleed or artifacts.")}</p>
-          <button type="submit" class="button primary" ${!preview || busy || !ready() || !selected() ? "disabled" : ""}>${t("Exportar pistas", "Export stems")}</button></div>
+          <button id="stems-export" type="submit" class="button primary" ${!preview || busy || !ready() || !selected() || job && activeJob(job) ? "disabled" : ""}>${t("Exportar pistas", "Export stems")}</button></div>
+        ${job && job.state !== "completed" ? `<div class="stems-job">
+          <div><p class="field-note">${t("Trabajo de separación", "Separation job")} · ${h(job.folder)}</p>
+            <strong role="status">${stateLabel(job.state, t)}</strong>
+            ${job.error ? `<p class="field-note">${h(job.error.message)}</p>` : ""}</div>
+          ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "secondary",
+            `id="stems-export-job" data-id="${h(job.id)}" data-focus-inspector`)}
+        </div>` : ""}
       </form>${results()}
     </section>`;
   }
@@ -444,16 +459,21 @@ export function createStemsTool(hooks: Hooks) {
 
   async function submit(form: HTMLFormElement) {
     if (form.id !== "stems-form") return false;
-    if (preview && selected() && ready()) {
+    if (preview && selected() && ready() && !hooks.snapshot().jobs.some(job => matchesSource(job) && activeJob(job))) {
+      const focused = document.activeElement?.id === "stems-export";
       const previewId = preview.previewId;
       await run(async () => {
         await hooks.command("queue_stems", { previewId, clientRequest: crypto.randomUUID() });
         discard(); await hooks.refresh();
         hooks.notify(t("Separación añadida a Descargas.", "Separation added to Downloads."));
       });
+      if (focused && document.activeElement === document.body) {
+        (document.getElementById("stems-export-job") ?? document.getElementById("stems-export"))?.focus({ preventScroll: true });
+      }
     }
     return true;
   }
 
-  return { render, load, leave, click, input, change, submit, pauseSample };
+  return { render, load, leave, click, input, change, submit, pauseSample,
+    observe: (job: Job) => { if (matchesSource(job)) hooks.render(); } };
 }

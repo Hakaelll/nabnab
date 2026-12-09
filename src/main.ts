@@ -1183,7 +1183,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       downloads.detailId=id;
       if(page==='downloads')renderCurrent();
       else {downloads.filter='all';downloads.query='';navigate('downloads');}
-      if(courseControl||button.hasAttribute('data-translation-export'))inspectorBody.querySelector<HTMLElement>('[data-action="close-inspector"]')?.focus();
+      if(courseControl||button.hasAttribute('data-focus-inspector'))inspectorBody.querySelector<HTMLElement>('[data-action="close-inspector"]')?.focus();
       break;
     }
     case 'return-to-course': {
@@ -1584,6 +1584,7 @@ if(desktop){
       if(current&&(current.runId>payload.runId||(current.runId===payload.runId&&current.updatedAt>payload.updatedAt)))return;
       snapshot.jobs=current?snapshot.jobs.map(job=>job.id===payload.id?payload:job):[...snapshot.jobs,payload];
       if(page==="tools"&&(localToolModule==="translation"||localToolModule==="dubbing"))translationTool?.observe(payload,localToolModule);
+      if(page==="tools"&&localToolModule==="stems"&&!showToolCatalog&&current?.state!==payload.state)stemsTool.observe(payload);
       if(page==="tools"&&localToolModule==="portable"&&current?.state!==payload.state&&portable.isExportJob(payload.id))renderCurrent();
       if(page==="platforms"&&platformModule==="courses"&&current?.state!==payload.state)courses.observeJob(payload.id);
       scheduleJobsRender();
