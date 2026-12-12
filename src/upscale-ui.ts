@@ -1,3 +1,4 @@
+import { selectedSource, toolChoice } from "./tool-preview";
 import "./upscale.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type Copy, type LibraryItem, type Snapshot } from "./contracts";
@@ -153,11 +154,11 @@ export function createUpscaleTool(hooks: Hooks) {
         ${action("upscale-picker", picking ? t("Cerrar lista", "Close list") : t("Elegir imágenes", "Choose images"), "folder", "secondary", `aria-expanded="${picking}" aria-controls="upscale-picker" ${disabled()}`)}
       </div></div>
       <p class="field-note">${current.length} / ${MAX_BATCH} ${t("imágenes seleccionadas", "images selected")} · PNG, JPEG, WebP</p>
-      <div id="upscale-picker" ${picking ? "" : "hidden"}><label for="upscale-query">${t("Buscar en Biblioteca", "Find in Library")}
+      ${selectedSource(current.find(item=>item.id===sampleId) ?? current[0],t)}<div id="upscale-picker" ${picking ? "" : "hidden"}><label for="upscale-query">${t("Buscar en Biblioteca", "Find in Library")}
         <input id="upscale-query" type="search" value="${h(query)}" ${disabled()}>
       </label>${choices.length ? `<div class="library-picker asset-picker"><ul>${choices.slice(0, 200).map(item => `<li><label>
         <input type="checkbox" id="upscale-input-${h(item.id)}" data-upscale-id="${h(item.id)}" ${ids.includes(item.id) ? "checked" : ""} ${request.busy || !ids.includes(item.id) && ids.length >= MAX_BATCH ? "disabled" : ""}>
-        <span title="${h(item.name)}">${h(item.name)}</span></label></li>`).join("")}</ul></div>`
+        ${toolChoice(item,t)}</label></li>`).join("")}</ul></div>`
         : `<p class="field-note">${t("Importa una imagen o cambia la búsqueda.", "Import an image or change the search.")}</p>`}
       ${choices.length > 200 ? `<p class="field-note">${t("Se muestran 200 imágenes. Acota la búsqueda.", "Showing 200 images. Narrow the search.")}</p>` : ""}</div>
       ${current.length ? `<label for="upscale-sample">${t("Imagen para la muestra", "Image for the preview")}<select id="upscale-sample" ${disabled()}>
@@ -246,7 +247,7 @@ export function createUpscaleTool(hooks: Hooks) {
       ${component?.installedSize ? `<small>${t("Descarga", "Download")} ${mib(component.size)} · ${t("En disco tras instalar", "On disk after installation")} ${mib(component.installedSize)}</small>` : ""}</div>
       ${action("upscale-component", t("Ver componentes", "View components"), "settings", "secondary")}</div>`;
     return `<section class="tool-section image-assets-panel upscale-tool">
-      <header class="asset-panel-heading"><span>${icon("image")}</span><div><h2>${t("Ampliar imagen", "Upscale image")}</h2>
+      <header class="asset-panel-heading"><span>${icon("upscale")}</span><div><h2>${t("Ampliar imagen", "Upscale image")}</h2>
         <p>${t("Real-ESRGAN estima detalles y guarda una copia PNG ampliada.", "Real-ESRGAN estimates detail and saves an enlarged PNG copy.")}</p></div></header>
       ${status}<form id="upscale-form">${sources()}${options()}${ids.length ? batchReview(current) : ""}
         <section class="asset-review upscale-review" aria-labelledby="upscale-preview-title">

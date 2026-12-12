@@ -1,3 +1,4 @@
+import { toolChoice } from "./tool-preview";
 import "./stickers.css";
 import { escapeHtml as h, type Copy, type Snapshot } from "./contracts";
 import { imageExports } from "./image-exports";
@@ -124,13 +125,13 @@ export function createStickerTool(hooks: Hooks) {
     return `<section class="asset-inputs">
       <div class="section-heading"><h3>${t("Entrada", "Input")}</h3>${action("import-files", t("Importar archivo", "Import file"), "add", "quiet", disabled())}</div>
       <div class="sticker-source">
-        <span>${h(chosen?.name ?? t("Elige un archivo de Biblioteca", "Choose a file from Library"))}</span>
+        <span class="tool-current">${chosen ? toolChoice(chosen,t) : t("Elige un archivo de Biblioteca", "Choose a file from Library")}</span>
         ${action("sticker-source", sourceOpen ? t("Cerrar selección", "Close picker") : t("Elegir archivo", "Choose file"), "folder", "secondary", `aria-expanded="${sourceOpen}" aria-controls="sticker-picker" ${disabled()}`)}
       </div>
       <div id="sticker-picker" ${sourceOpen ? "" : "hidden"}>
         <label for="sticker-query">${t("Buscar en Biblioteca", "Find in Library")}<input type="search" id="sticker-query" value="${h(query)}" ${disabled()}></label>
         ${matches.length ? `<div class="library-picker asset-picker"><ul>${matches.slice(0, 200).map(item => `<li><label>
-          <input type="radio" name="sticker-input" value="${h(item.id)}" ${item.id === libraryId ? "checked" : ""} ${disabled()}><span title="${h(item.name)}">${h(item.name)}</span></label></li>`).join("")}</ul></div>`
+          <input type="radio" name="sticker-input" value="${h(item.id)}" ${item.id === libraryId ? "checked" : ""} ${disabled()}>${toolChoice(item,t)}</label></li>`).join("")}</ul></div>`
           : `<p class="field-note">${t("Importa una imagen, un GIF o un vídeo compatible.", "Import a compatible image, GIF or video.")}</p>`}
         ${matches.length > 200 ? `<p class="field-note">${t("Se muestran 200 archivos. Acota la búsqueda.", "Showing 200 files. Narrow the search.")}</p>` : ""}
       </div>
@@ -192,7 +193,7 @@ export function createStickerTool(hooks: Hooks) {
 
   function render() {
     return `<section class="tool-section image-assets-panel sticker-tool">
-      <header class="asset-panel-heading"><span>${icon("image")}</span><div><h2>Stickers</h2>
+      <header class="asset-panel-heading"><span>${icon("sticker")}</span><div><h2>Stickers</h2>
         <p>${t("Recorta una imagen o un clip y exporta un sticker con borde transparente.", "Crop an image or clip and export a sticker with transparent padding.")}</p></div></header>
       <form id="sticker-form">
         <div class="sticker-workspace">

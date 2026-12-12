@@ -436,6 +436,7 @@ function preserveFocus(render: () => void): void {
   }
   required("#main").scrollTop = scrollTop;
 }
+const navigationKeys: Record<Page, string> = {home: "1", downloads: "2", library: "3", tools: "4", platforms: "5", settings: ","};
 function navigationLinks(): [Page, string, Parameters<typeof icon>[0]][] {
   return [["home",t("Inicio", "Home"),"home"],["downloads",t("Descargas", "Downloads"),"downloads"],["library",t("Biblioteca", "Library"),"library"],["tools",t("Herramientas", "Tools"),"tools"],["platforms",t("Plataformas","Platforms"),"grid"]];
 }
@@ -448,9 +449,9 @@ function updateNavigation(): void {
   document.documentElement.classList.toggle("reduced-transparency", snapshot.settings.reducedTransparency);
   required(".sidebar").setAttribute("aria-label", t("Navegación principal", "Main navigation"));
   required(".titlebar-search span").textContent=t("Buscar en nabnab", "Search nabnab");
-  required(".nav-primary").innerHTML = navigationLinks().map(([key,label,symbol])=>`<button class="nav-item" data-page="${key}" aria-current="${page===key?'page':'false'}" aria-label="${label}" title="${label}">${icon(symbol)}<span class="nav-label">${label}</span>${key==='downloads'&&snapshot.jobs.some(job=>activeStates.includes(job.state))?'<span class="nav-work-dot" aria-hidden="true"></span>':''}</button>`).join("");
+  required(".nav-primary").innerHTML = navigationLinks().map(([key,label,symbol])=>`<button class="nav-item" data-page="${key}" aria-current="${page===key?'page':'false'}" aria-label="${label}" aria-keyshortcuts="Control+${navigationKeys[key]}">${icon(symbol)}<span class="nav-label">${label}</span><kbd aria-hidden="true">Ctrl ${navigationKeys[key]}</kbd>${key==='downloads'&&snapshot.jobs.some(job=>activeStates.includes(job.state))?'<span class="nav-work-dot" aria-hidden="true"></span>':''}</button>`).join("");
   const settingsLabel=t("Ajustes", "Settings");
-  required(".nav-secondary").innerHTML=`<button class="nav-item" data-page="settings" aria-current="${page==='settings'?'page':'false'}" aria-label="${settingsLabel}" title="${settingsLabel}">${icon("settings")}<span class="nav-label">${settingsLabel}</span></button>`;
+  required(".nav-secondary").innerHTML=`<button class="nav-item" data-page="settings" aria-current="${page==='settings'?'page':'false'}" aria-label="${settingsLabel}" aria-keyshortcuts="Control+,">${icon("settings")}<span class="nav-label">${settingsLabel}</span><kbd aria-hidden="true">Ctrl ,</kbd></button>`;
   for (const [id,label] of [["minimize",t("Minimizar", "Minimize")],["close",t("Cerrar", "Close")]]) { required(`#${id}`).setAttribute("aria-label",label); required(`#${id}`).title=label; }
   const maximize=required('#maximize');const maximizeLabel=maximize.dataset.maximized==='true'?t("Restaurar", "Restore"):t("Maximizar", "Maximize");maximize.setAttribute('aria-label',maximizeLabel);maximize.title=maximizeLabel;
   required("#notification [data-action='dismiss-message']").setAttribute("aria-label",t("Cerrar aviso", "Dismiss notice"));
@@ -577,7 +578,7 @@ function renderLibraryModules():void{preserveFocus(()=>{renderCurrent();renderIn
 function localToolGroups() {
   return [
     {key:'documents',title:t('Documentos','Documents'),items:[['documents',t('Operaciones PDF','PDF operations'),'document'],['pdfEdits',t('Editar PDF','Edit PDF'),'document'],['ocr',t('Reconocer texto · OCR','Recognize text · OCR'),'document']]},
-    {key:'image',title:t('Imagen y composición','Image and composition'),items:[['upscale',t('Ampliar imagen','Upscale image'),'image'],['background',t('Eliminar fondo','Remove background'),'image'],['imageAssets',t('Capturas, iconos y atlas','Screenshots, icons and atlas'),'image'],['stickers','Stickers','image'],['palettes',t('Paleta de imagen','Image palette'),'image'],['composition',t('Componer medios','Compose media'),'video']]},
+    {key:'image',title:t('Imagen y composición','Image and composition'),items:[['upscale',t('Ampliar imagen','Upscale image'),'upscale'],['background',t('Eliminar fondo','Remove background'),'cutout'],['imageAssets',t('Capturas, iconos y atlas','Screenshots, icons and atlas'),'grid'],['stickers','Stickers','sticker'],['palettes',t('Paleta de imagen','Image palette'),'swatches'],['composition',t('Componer medios','Compose media'),'film']]},
     {key:'files',title:t('Archivos y colecciones','Files and collections'),items:[['fileOrganization',t('Revisar y renombrar','Review and rename'),'library'],['portable',t('Colección portátil','Portable collection'),'folder']]},
     {key:'capture',title:t('Captura','Capture'),items:[['screenCapture',t('Pantalla y repetición','Screen and replay'),'video']]},
     {key:'audio',title:t('Audio y voz','Audio and voice'),items:[['stems',t('Separar pistas','Separate stems'),'audio'],['voice',t('Narración local','Local narration'),'audio']]},
@@ -626,7 +627,12 @@ function renderCurrent(): void {
     if(page==='platforms'&&platformModule!=='catalog')required('#page-content').insertAdjacentHTML('afterbegin',`<button type="button" class="button quiet" data-action="platform-back">${t('← Plataformas','← Platforms')}</button>`);
     if(page==='library'){
       const container=required('#page-content');
-      const navigation=`<nav class="library-navigation filter-tabs" aria-label="${t('Vistas de Biblioteca','Library views')}">${[['files',t('Archivos','Files')],['audio',t('Audio','Audio')],['collections',t('Colecciones','Collections')],['sources',t('Fuentes','Sources')],['later',t('Para después','For later')],['references',t('Referencias','References')],['archives',t('Archivos personales','Personal archives')]].map(([section,label])=>`<button data-action="library-section" data-section="${section}" aria-current="${librarySection===section?'page':'false'}">${label}</button>`).join('')}</nav>`;
+      const navigation=`<nav class="library-navigation filter-tabs" aria-label="${t('Vistas de Biblioteca','Library views')}">${([
+        ['files',t('Archivos','Files'),'folder'], ['audio',t('Audio','Audio'),'record'],
+        ['collections',t('Colecciones','Collections'),'layers'], ['sources',t('Fuentes','Sources'),'broadcast'],
+        ['later',t('Para después','For later'),'bookmark'], ['references',t('Referencias','References'),'link'],
+        ['archives',t('Archivos personales','Personal archives'),'archive']
+      ] as const).map(([section,label,glyph])=>`<button data-action="library-section" data-section="${section}" aria-current="${librarySection===section?'page':'false'}">${icon(glyph)}${label}</button>`).join('')}</nav>`;
       if (librarySection === "files") renderWithThumbnails(container, libraryView(snapshot, library, t), "library");
       else container.innerHTML=librarySection==='sources'?sources.render():librarySection==='later'?batches.renderLater():librarySection==='references'?personalServers.renderReferences():librarySection==='audio'?audioLibrary.render():librarySection==='archives'?renderPersonalArchives():libraryFeatures.collectionsView();
       container.insertAdjacentHTML('afterbegin',navigation);
@@ -1519,7 +1525,8 @@ document.addEventListener('keydown',event=>{
   if(!desktop||!event.ctrlKey||event.altKey||event.shiftKey)return;
   if(event.key.toLowerCase()==='l'){event.preventDefault();navigate('home');required<HTMLTextAreaElement>('#url').focus();return;}
   if(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement||event.target instanceof HTMLSelectElement)return;
-  const pages:Record<string,Page>={'1':'home','2':'downloads','3':'library','4':'tools',',':'settings'};const target=pages[event.key];if(target){event.preventDefault();navigate(target);}
+  const target = (Object.keys(navigationKeys) as Page[]).find(key => navigationKeys[key] === event.key);
+  if (target) { event.preventDefault(); navigate(target); }
 });
 required<HTMLDialogElement>('#detail-dialog').addEventListener('cancel',event=>{event.preventDefault();closeInspector();});
 required<HTMLDialogElement>('#detail-dialog').addEventListener('click',event=>{if(event.target===event.currentTarget)closeInspector();});

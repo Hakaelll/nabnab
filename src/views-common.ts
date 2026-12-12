@@ -25,6 +25,21 @@ export function shelfIllustration(kind: "library" | "downloads"): string {
 }
 
 const paths = {
+  upscale: '<rect x="3" y="12" width="9" height="9" rx="1.5"/><path d="M3 8V4q0-1 1-1h4m8 18h4q1 0 1-1v-4M14 3h7v7m0-7-8 8"/>',
+  cutout: '<path d="M5 9c-2-4 3-8 7-5s7 1 8 5-4 5-3 9-5 5-8 2-8-2-6-7Z" stroke-dasharray="2.4 3"/><path d="m8 14 2-5 5 1-1 5-4 1Z" fill="currentColor" fill-opacity=".26"/>',
+  sticker: '<path d="M4 6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v7l-8 8H7a3 3 0 0 1-3-3Z"/><path d="M12 21v-5q0-3 3-3h5M8 8h7"/>',
+  swatches: '<path d="M3 18V4h6v14a3 3 0 0 1-6 0ZM9 11l6-6 4 4L9 19m6-5h6v7H6M3 9h6M3 14h6M6 17.5v.1"/>',
+  crop: '<path d="M6 3v14q0 1 1 1h14M3 6h14q1 0 1 1v14M10 14l4-4"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4m-11-6 4 3-4 3Z"/>',
+  frame: '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="4"/>',
+  convert: '<path d="M3 8h17l-5-5m6 13H4l5 5"/>',
+  mixer: '<path d="M5 4v10m0 4v2m7-16v2m0 4v10m7-16v8m0 4v4"/><circle cx="5" cy="16" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="14" r="2"/>',
+  layers: '<path d="m3 8 9-5 9 5-9 5Z" fill="currentColor" fill-opacity=".15"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
+  broadcast: '<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10q0 1 1 1h12q1 0 1-1V9M10 13h4"/>',
+  bookmark: '<path d="M5 5q0-2 2-2h10q2 0 2 2v16l-7-5-7 5Z"/>',
+  send: '<path d="m3 10 18-7-5 18-5-7-8-4ZM11 14 21 3"/>',
   document: '<path d="M5 3h9l5 5v13H5V3Z"/><path d="M14 3v6h5M8 13h8M8 17h8"/>',
   file: '<path d="M5 3h9l5 5v13H5V3Z"/><path d="M14 3v6h5M8 13h8M8 17h8"/>',
   home: '<path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/>',
@@ -81,7 +96,9 @@ export function icon(name: Icon): string { return `<svg viewBox="0 0 24 24" fill
 export function action(actionName: string, label: string, symbol?: Icon, style = "secondary", extra = ""): string {
   return `<button type="button" class="button ${style}" data-action="${actionName}" ${extra}>${symbol ? icon(symbol) : ""}<span>${h(label)}</span></button>`;
 }
-export function option(value: string, label: string, selected: string): string { return `<option value="${h(value)}" ${selected === value ? "selected" : ""}>${h(label)}</option>`; }
+export function option(value: string, label: string, selected: string, glyph?: Icon): string {
+  return `<option value="${h(value)}" ${selected === value ? "selected" : ""}>${glyph ? icon(glyph) : ""}${h(label)}</option>`;
+}
 export function unknownDuration(seconds: number | null, t: Copy): string { return seconds === null ? t("Duración desconocida", "Duration unknown") : durationLabel(seconds); }
 export function stateLabel(state: JobState, t: Copy): string {
   const labels: Record<JobState, [string, string]> = { pending: ["Pendiente", "Pending"], analyzing: ["Analizando", "Analyzing"], ready: ["Preparado", "Ready"], downloading: ["Descargando", "Downloading"], processing: ["Procesando", "Processing"], verifying: ["Verificando", "Verifying"], completed: ["Completado", "Completed"], paused: ["Pausado", "Paused"], cancelled: ["Cancelado", "Cancelled"], error: ["Error", "Error"] };

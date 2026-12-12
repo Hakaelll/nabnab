@@ -105,14 +105,18 @@ async function captureWalkthrough() {
   await mockPage(page);await page.goto(base);await page.locator('#url').waitFor();await page.waitForTimeout(700);
   await page.locator('#url').fill('https://example.org/open-movie');await page.locator('#load').click();await page.waitForFunction(()=>window.fixture.metadata.length===1);await page.waitForTimeout(450);
   await page.evaluate(()=>{const request=window.fixture.metadata[0];request.resolve({requestId:request.id,title:'Big Buck Bunny · Blender Open Movie',duration:65,thumbnail:'https://example.org/thumbnail-fixture',uploader:'Blender Studio',heights:[1080,720],hasAudio:true,hasVideo:true,entries:[],subtitleLanguages:['en','es'],capabilities:{video:true,audio:true,images:false,batches:false,subtitles:true,verified:false}});});
-  await page.locator('#download').waitFor();await page.waitForTimeout(650);await page.locator('#toggle-sidebar').click();await page.waitForTimeout(450);await page.locator('#toggle-sidebar').click();await page.waitForTimeout(450);
+  await page.locator('#download').waitFor();await page.waitForTimeout(650);
+  await page.locator('.sidebar .nav-item').first().hover();
+  await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===200);
+  await page.mouse.move(1100,120);
+  await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===64);
   await page.screenshot({path:'artifacts/nabnab/glass-preview-1280-1x.png'});
   await page.locator('#download').click();await page.locator('.nav-item[data-page=downloads]').click();
   assert(await page.locator('#page-content').evaluate(element=>element.getAnimations().length>0),'Pointer navigation has a bounded surface transition');
   await page.keyboard.press('Control+1');assert.equal(await page.locator('#home-page').isVisible(),true);
   assert.equal(await page.locator('#home-content').evaluate(element=>element.getAnimations().length),0,'Keyboard navigation interrupts motion and arrives immediately');
   await page.locator('.nav-item[data-page=downloads]').click();await page.waitForTimeout(500);
-  await page.locator('.nav-item[data-page=library]').click();await page.locator('[data-action=import-files]').first().click();await page.locator('.media-open').nth(2).click();await page.waitForTimeout(700);
+  await page.locator('.nav-item[data-page=library]').click();await page.locator('[data-action=import-files]').first().click();await page.locator('.media-item [data-action=inspect-media]').nth(2).click();await page.waitForTimeout(700);
   await page.locator('#inspector [data-action=tool-media]').click();await page.waitForTimeout(550);await page.locator('.nav-item[data-page=settings]').click();await page.waitForTimeout(550);
   await page.locator('.nav-item[data-page=home]').click();await page.waitForTimeout(900);await page.screenshot({path:'artifacts/nabnab/glass-home-1280-1x.png'});
   await cdp.send('Page.stopScreencast');await Promise.all(writes);await cdp.detach();assert(frames.length>20,'The video contains actual browser screencast frames');
@@ -127,7 +131,9 @@ async function checkPlatformNavigation(){
   const page=await browser.newPage({viewport:{width:1180,height:780}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await mockPage(page);await page.goto(base);await page.locator('#url').waitFor();
-  await page.locator('.nav-item[data-page="platforms"]').click();
+  await page.locator('.nav-item[data-page="home"]').focus();
+  await page.keyboard.press('Control+5');
+  await page.locator('#platform-search').waitFor();
   for(const id of ['http','telegram','udemy','torrent','youtube','pinterest']){
     await page.locator(`.platform-row[data-id="${id}"]`).click();
     assert.equal(await page.locator('[data-action="platform-back"]').count(),1,`${id} needs one route back to the catalog`);
@@ -147,7 +153,8 @@ async function checkPlatformNavigation(){
   assert.equal(await page.locator('#platform-search').inputValue(),'YouTube');
   await page.locator('.nav-item[data-page="home"]').click();
   assert.equal(await page.locator('[data-action="paste"]').count(),0);
-  assert.equal(await page.locator('.source-actions').innerText(),'Importar');
+  assert.equal(await page.locator('.source-actions button').innerText(),'Importar enlaces');
+  assert.match(await page.locator('.source-hint').innerText(),/Nueva línea/);
   assert.equal(await page.locator('.source-actions button').count(),1);
   await page.screenshot({path:process.env.NABNAB_NAV_SCREENSHOT || 'artifacts/nabnab/home-actions-refined.png'});
   await page.locator('[data-action="url-file"]').click();
@@ -174,7 +181,7 @@ try {
     const field=await page.locator('#field').boundingBox();assert.deepEqual(field,{x:0,y:0,width,height});
     assert.equal(await page.locator('#field').evaluate(element=>getComputedStyle(element).position),'fixed');
     assert.equal(await page.locator('#field').evaluate(element=>getComputedStyle(element).opacity),'1');
-    const inputHeight=(await page.locator('.url-control').boundingBox()).height;assert(inputHeight>=52&&inputHeight<=56);
+    const inputHeight=(await page.locator('.url-control').boundingBox()).height;assert.equal(inputHeight,60);
     await page.screenshot({path:`artifacts/nabnab/home-${width}-${scale}x.png`});
     assert.equal((await page.locator('.sidebar').boundingBox()).width,64);
     await assertNoOverflow(page);assert.deepEqual(await page.locator('#field').boundingBox(),field);
@@ -192,7 +199,7 @@ try {
     const sourceScroll=await page.locator('#main').evaluate(element=>element.scrollTop);
     assert(Math.abs(box.y-idleBox.y)<1,'Analysis keeps the idle input position');
     assert.equal(await page.locator('#source-form').getAttribute('aria-busy'),'true');
-    assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element,'::after').height),'1px');
+    assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element,'::after').height),'2px');
     await page.screenshot({path:`artifacts/nabnab/analysis-${width}-${scale}x.png`});
     await source.fill('https://example.org/new');await source.press('Enter');
     await page.waitForFunction(()=>window.fixture.metadata.length===2);
@@ -230,20 +237,27 @@ try {
     const mediaFrame=await page.locator('.preview-media').boundingBox();const previewWidth=(await page.locator('.source-preview').boundingBox()).width;
     assert(Math.abs(mediaFrame.width-previewWidth)<1,'Landscape preview uses the full content width');assert(Math.abs(mediaFrame.width/mediaFrame.height-1600/900)<.01);
     await assertNoOverflow(page);await page.locator('#main').evaluate(element=>element.scrollTop=0);await page.screenshot({path:`artifacts/nabnab/preview-${width}-${scale}x.png`});
-    if(height>=780){const downloadBox=await page.locator('#download').boundingBox();assert(downloadBox.y+downloadBox.height<=height-4,`The main download action fits completely: ${JSON.stringify({width,height,scale,downloadBox})}`);}
+    if(height>=780){
+      const downloadBox=await page.locator('#download').boundingBox();
+      const mainBox=await page.locator('#main').boundingBox();
+      assert(downloadBox.y+downloadBox.height<=mainBox.y+mainBox.height-4,`The main download action fits completely: ${JSON.stringify({width,height,scale,downloadBox,mainBox})}`);
+    }
     await page.locator('#download').click();
     await page.waitForFunction(()=>window.fixture.calls.some(call=>call.cmd==='queue_download'));
     assert.equal(await page.evaluate(()=>window.fixture.calls.find(call=>call.cmd==='queue_download').args.subtitleLanguage),'es');
     assert.equal(await source.inputValue(),'');
     await page.locator('.nav-item[data-page=downloads]').click();await page.locator('.job-row').waitFor();
-    assert.equal(await page.locator('#field').evaluate(element=>element.hidden),true);
+    await page.waitForFunction(()=>["#field",".field-strands"].every(selector=>{
+      const opacity=Number(getComputedStyle(document.querySelector(selector)).opacity);
+      return opacity<=.22;
+    }));
     await page.waitForTimeout(150);const stoppedFrames=await page.evaluate(()=>window.visualFrames);await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.visualFrames),stoppedFrames,'Background animation stops outside Home');
     const focusedJobId=await page.locator('[data-select-job]').first().getAttribute('data-select-job');
     await page.locator('[data-select-job]').first().focus();
-    await page.evaluate(async()=>{const {emit}=await import('/node_modules/@tauri-apps/api/event.js');const item=window.fixture.state.jobs[0];item.runId=2;item.state='processing';item.updatedAt=Date.now()+2;item.progress={phase:'processing',percent:100,speed:null,downloaded:null,total:null};await emit('job-update',structuredClone(item));});
+    await page.evaluate(async()=>{const {emit}=await import('/node_modules/@tauri-apps/api/event.js');const item=window.fixture.state.jobs[0];item.runId=2;item.state='processing';item.updatedAt=Date.now()+2;item.progress={phase:'downloading',percent:100,speed:null,downloaded:null,total:null};await emit('job-update',structuredClone(item));});
     await page.waitForFunction(()=>document.querySelector('.job-row')?.dataset.state==='processing');
     assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-select-job')),focusedJobId,'Progress rerenders preserve the focused queue checkbox');
-    assert.doesNotMatch(await page.locator('.job-row').innerText(),/100(?:\.0)?%/);
+    assert.doesNotMatch(await page.locator('.job-row').innerText(),/100(?:\.0)?%/,'A stale transfer percentage must not carry over to processing');
     await page.screenshot({path:`artifacts/nabnab/active-downloads-${width}-${scale}x.png`});
     if(width===1280){await page.mouse.move(width-40,height-40);await page.screenshot({path:'artifacts/nabnab/active-downloads-collapsed-1280-1x.png'});}
     await page.locator('.row-actions [data-action=cancel-job]').focus();
@@ -291,7 +305,7 @@ try {
       await page.evaluate(async()=>{window.fixture.state.library=window.fixture.fullLibrary;const {emit}=await import('/node_modules/@tauri-apps/api/event.js');await emit('library-update');});
       await page.locator('[data-action=library-previous]').click();
     }
-    await page.locator('.media-open').nth(2).click();
+    await page.locator('.media-item [data-action=inspect-media]').nth(2).click();
     const inspector=width<1120?page.locator('#detail-dialog'):page.locator('#inspector');
     await inspector.locator('#media-collections').fill('Examples');await inspector.locator('#media-tags').fill('demo, local');await inspector.locator('#organize-media button[type=submit]').click();
     await page.waitForFunction(()=>window.fixture.state.library[2].collections.includes('Examples'));
@@ -300,7 +314,7 @@ try {
     await page.screenshot({path:`artifacts/nabnab/inspector-top-${width}-${scale}x.png`});
     await inspector.locator('[data-action=close-inspector]').click();
     await assertNoOverflow(page);await page.screenshot({path:`artifacts/nabnab/library-${width}-${scale}x.png`});
-    await page.locator('.media-open').nth(2).click();await inspector.locator('[data-action=tool-media]').click();
+    await page.locator('.media-item [data-action=inspect-media]').nth(2).click();await inspector.locator('[data-action=tool-media]').click();
     await page.locator('[data-action=tool-kind][data-kind=trim]').click();
     await page.locator('#tool-start').fill('2');await page.locator('#tool-end').fill('8');await page.locator('#tool-precise').check();
     await page.locator('.nav-item[data-page=downloads]').click();await page.locator('.nav-item[data-page=tools]').click();assert.equal(await page.locator('#tool-start').inputValue(),'2');
@@ -329,7 +343,7 @@ try {
     assert.equal(await page.evaluate(()=>window.fixture.state.settings.reducedTransparency),true,'Reduced transparency persists through save_settings');
     await page.locator('.nav-item[data-page=home]').click();
     assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element).backdropFilter),'none');
-    assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(16, 17, 20)');
+    assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(23, 25, 29)');
     await page.waitForTimeout(100);const reducedFrames=await page.evaluate(()=>window.visualFrames);await page.waitForTimeout(120);assert.equal(await page.evaluate(()=>window.visualFrames),reducedFrames);
     if(width===1280)await page.screenshot({path:'artifacts/nabnab/reduced-transparency-1280-1x.png'});
     await page.locator('.nav-item[data-page=settings]').click();await page.locator('[data-action=settings-section][data-section=appearance]').click();
@@ -344,8 +358,9 @@ try {
     await page.locator('[data-action=export-diagnostics]').click();
     assert(await page.evaluate(()=>window.fixture.calls.some(call=>call.cmd==='export_diagnostics')));
     await page.locator('.nav-item[data-page=library]').click();
-    if(width>=1120||!(await page.locator('#detail-dialog').evaluate(dialog=>dialog.open)))await page.locator('.media-open').nth(2).click();
+    if(width>=1120||!(await page.locator('#detail-dialog').evaluate(dialog=>dialog.open)))await page.locator('.media-item [data-action=inspect-media]').nth(2).click();
     await inspector.locator('[data-action=remove-media]').click();
+    await page.locator('[data-action=confirm-remove-media]').click();
     assert.equal(await page.evaluate(()=>window.fixture.calls.some(call=>/delete_file|trash_file/.test(call.cmd))),false);
     await page.locator('.nav-item[data-page=home]').click();
     const metadataCount=await page.evaluate(()=>window.fixture.metadata.length);

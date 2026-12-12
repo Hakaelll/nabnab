@@ -131,6 +131,63 @@ select:not([multiple]):not([size]) {
   background-repeat: no-repeat; background-position: right 9px center; background-size: 15px;
 }
 select:disabled { cursor: default; }
+/* Customise the browser's own listbox. Older WebViews keep the classic picker. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) {
+    select:not([multiple]):not([size]), select:not([multiple]):not([size])::picker(select) {
+      appearance: base-select;
+    }
+    select:not([multiple]):not([size]) {
+      background-image: var(--glass-reflection); background-size: 100% 100%; background-position: center;
+      padding-inline: 11px 30px;
+      position: relative; display: block; text-align: start;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0;
+    }
+    select::picker-icon {
+      content: "";
+      position: absolute; inset-inline-end: 13px; top: calc(50% - 5px);
+      width: 7px; height: 7px;
+      border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg); transition: transform var(--feedback) var(--ease-out);
+    }
+    select:open::picker-icon { transform: translate(0, 3px) rotate(225deg); }
+    select::picker(select) {
+      margin-block: 5px; padding: 5px;
+      min-width: anchor-size(width); width: max-content; max-width: min(460px, 90vw);
+      max-height: min(360px, 50vh); overflow: auto; overscroll-behavior: contain;
+      scrollbar-width: thin; scrollbar-color: #434853 transparent;
+      color: var(--text); background: var(--glass-reflection), var(--surface);
+      border: 1px solid var(--edge); border-radius: 14px;
+      box-shadow: var(--inset), 0 8px 26px #0007;
+      font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+    }
+    select:open::picker(select) { animation: picker-open 130ms var(--ease-out); }
+    @keyframes picker-open { from { opacity: .4; transform: translateY(-3px); } }
+    select:not([multiple]):not([size]) option {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      min-height: 36px; border-radius: 9px; color: #d3d6dd; background: transparent;
+      white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+    }
+    select option svg { width: 17px; height: 17px; color: var(--muted); }
+    select option:checked svg { color: var(--text); }
+    #output-format option { min-height: 54px; }
+    #output-format option + option[value="mp3"] { margin-top: 5px; }
+    #output-format option > span { display: grid; gap: 2px; font-size: 13px; font-weight: 600; }
+    #output-format option small { font-size: 12px; color: var(--muted); font-weight: 400; }
+    #output-format option svg { padding: 7px; width: 34px; height: 34px; border-radius: 10px; background: var(--secondary); }
+    #output-format option:checked svg { background: var(--action); color: var(--background); }
+    select option::checkmark {
+      content: ""; order: 1; margin-inline-start: auto; flex: none;
+      width: 11px; height: 6px; border: solid currentColor; border-width: 0 0 1.5px 1.5px;
+      transform: translateY(-2px) rotate(-45deg);
+    }
+    select:not([multiple]):not([size]) option:checked { color: var(--text); background: #ffffff0f; font-weight: 600; }
+    select:not([multiple]):not([size]) option:is(:hover,:focus-visible):enabled { background: #ffffff19; }
+    select option:focus-visible { outline-offset: -2px; }
+    select option:disabled { opacity: .55; cursor: default; }
+    select optgroup { color: var(--auxiliary); padding: 5px; }
+  }
+}
 svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.5px; }
@@ -214,7 +271,10 @@ html[data-input="pointer"] :is(#field, .field-strands) { transition: opacity var
   transition-duration: var(--feedback);
   transition-timing-function: var(--ease-out);
 }
-.button.primary { box-shadow: inset 0 1px 0 #fff9, inset 0 -1px 0 #0002, var(--contact); background: var(--action); color: #101114; border-color: transparent; font-weight: 650; }
+.button.primary { box-shadow: inset 0 1px 0 #fffd, inset 0 -1px 0 #0002, var(--contact); background: linear-gradient(#f5f6f8, #d9dce2); color: #101114; border-color: #fff3; font-weight: 650; }
+.button.primary svg { stroke-width: 1.85; }
+.button.primary:not(:disabled):active { box-shadow: inset 0 2px 3px #0002; }
+.button.secondary:not(:disabled):active { box-shadow: inset 0 2px 4px #0005; }
 .button.primary:not(:disabled):hover { background: #f7f8fa; }
 .button.secondary { background: var(--glass-reflection), var(--secondary); border-color: var(--edge); box-shadow: var(--inset); }
 .button.secondary:not(:disabled):hover { background: var(--hover); border-color: #ffffff32; }
@@ -539,7 +599,11 @@ html:not([data-input="keyboard"]) .nav-item:not(:disabled):active { transform: s
   .settings-content .button-group { align-items: flex-start; }
   .settings-content .button-group .button { white-space: normal; }
 }
-@media (max-height: 900px) { .has-media #home-content { width: min(560px, calc(100% - 64px)); } }
+/* Fit the landscape frame and download action above the bottom gutter. */
+@media (max-height: 900px) {
+  .has-media #home-content { width: min(clamp(500px, calc((100dvh - 488px) * 16 / 9), 560px), calc(100% - 64px)); }
+  .has-media .output-options { column-gap: 10px; }
+}
 @media (max-height: 680px) { .home-page { padding: 16px 0 48px; } .home-identity { margin-bottom: 24px; } .has-media #home-content { width: min(480px, calc(100% - 48px)); } .home-page.has-media { padding-top: 8px; } .has-media .home-identity { margin-bottom: 8px; } .has-media #emblem { width: 36px; height: 36px; } .output-options:has(#subtitles) { grid-template-columns: 1fr 1fr; } .output-options:has(#subtitles) > label:first-child { grid-column: 1/-1; } }
 @media (max-width: 940px) { .job-metrics { display: none; } .job-row { grid-template-columns: 18px 40px minmax(100px,1fr) 96px 72px; } .tool-navigation button { flex-direction: column; gap: 6px; padding: 12px 4px; } .inline-form { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; } .is-loading .url-control::after { width: 100%; opacity: .5; } }

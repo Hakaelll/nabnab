@@ -162,6 +162,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
   const previewItems = new Map(snapshot.library.filter(item => !item.missing && (item.kind === "image" || item.kind === "video")).map(item => [item.path, item.id]));
   const filters: [DownloadView["filter"],string][] = [["all",t("Todas", "All")],["activity",t("Actividad", "Activity")],["pending",t("Pendientes", "Pending")],["completed",t("Completadas", "Completed")],["error",t("Errores", "Errors")]];
   const canRetrySelected = snapshot.jobs.some(job => view.selected.has(job.id) && canRetryFailedJob(job));
+  const filterIcons = {all: "layers", activity: "wave", pending: "clock", completed: "check", error: "error"} as const;
   const counts = { all: snapshot.jobs.length, activity: 0, pending: 0, completed: 0, error: 0 };
   for (const job of snapshot.jobs) {
     if (activeStates.includes(job.state)) counts.activity++;
@@ -170,7 +171,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
     else if (["error", "cancelled"].includes(job.state)) counts.error++;
   }
   return `<div class="page-heading"><div><h1>${t("Descargas", "Downloads")}</h1><p>${t("Descargas y operaciones locales en una misma cola.", "Downloads and local operations in one queue.")}</p></div>${action("go-home", t("Añadir enlace", "Add link"), "add", "primary")}</div>
-    <div class="view-toolbar queue-view-toolbar"><div class="filter-tabs" role="group" aria-label="${t("Estado de los trabajos", "Job status")}">${filters.map(([filter,label]) => `<button data-action="job-filter" data-filter="${filter}" aria-pressed="${view.filter === filter}">${label}<span>${counts[filter]}</span></button>`).join("")}</div><label class="search-control">${icon("search")}<input id="job-search" type="search" placeholder="${t("Buscar trabajos", "Search jobs")}" aria-label="${t("Buscar trabajos", "Search jobs")}" value="${h(view.query)}"></label></div>
+    <div class="view-toolbar queue-view-toolbar"><div class="filter-tabs" role="group" aria-label="${t("Estado de los trabajos", "Job status")}">${filters.map(([filter,label]) => `<button data-action="job-filter" data-filter="${filter}" aria-pressed="${view.filter === filter}">${icon(filterIcons[filter])}${label}<span>${counts[filter]}</span></button>`).join("")}</div><label class="search-control">${icon("search")}<input id="job-search" type="search" placeholder="${t("Buscar trabajos", "Search jobs")}" aria-label="${t("Buscar trabajos", "Search jobs")}" value="${h(view.query)}"></label></div>
     ${view.selected.size ? `<div class="selection-toolbar"><span>${view.selected.size} ${t("seleccionados", "selected")}</span>${action("cancel-selected", t("Cancelar compatibles", "Cancel eligible"), "close", "quiet")}${action("retry-selected", t("Reintentar errores", "Retry errors"), "retry", "quiet", canRetrySelected ? "" : "disabled")}${action("clear-job-selection",t("Quitar selección", "Clear selection"),undefined,"quiet")}</div>` : ""}
     ${jobs.length ? `<ul class="job-list" aria-label="${t("Cola de trabajos", "Job queue")}">${ordered.slice(0,200).map((job,index) => {
       const progress = jobProgress(job, t);

@@ -1,3 +1,4 @@
+import { selectedSource, toolChoice } from "./tool-preview";
 import "./background.css";
 import { bindComparisonPan } from "./comparison-pan";
 import { escapeHtml as h, type BackgroundFill, type Copy, type Snapshot } from "./contracts";
@@ -82,12 +83,12 @@ export function createBackgroundTool(hooks: Hooks) {
       <div class="section-heading"><h3>${t("Entrada", "Input")}</h3><div class="button-group">
         ${action("import-files", t("Importar", "Import"), "add", "quiet", disabled())}
         ${action("background-picker", picking ? t("Cerrar lista", "Close list") : t("Elegir imagen", "Choose image"), "folder", "secondary", `aria-expanded="${picking}" aria-controls="background-picker" ${disabled()}`)}
-      </div></div><p class="background-source">${h(selected()?.name ?? t("Elige un PNG, JPEG o WebP de Biblioteca.", "Choose a PNG, JPEG or WebP from Library."))}</p>
+      </div></div><div class="background-source">${selectedSource(selected(),t) || t("Elige un PNG, JPEG o WebP de Biblioteca.", "Choose a PNG, JPEG or WebP from Library.")}</div>
       <div id="background-picker" ${picking ? "" : "hidden"}><label for="background-query">${t("Buscar en Biblioteca", "Find in Library")}
         <input id="background-query" type="search" value="${h(query)}" ${disabled()}>
       </label>${matches.length ? `<div class="library-picker asset-picker"><ul>${matches.slice(0, 200).map(item => `<li><label>
         <input type="radio" name="background-input" value="${h(item.id)}" ${item.id === libraryId ? "checked" : ""} ${disabled()}>
-        <span title="${h(item.name)}">${h(item.name)}</span></label></li>`).join("")}</ul></div>`
+        ${toolChoice(item,t)}</label></li>`).join("")}</ul></div>`
         : `<p class="field-note">${t("Importa una imagen o cambia la búsqueda.", "Import an image or change the search.")}</p>`}
       ${matches.length > 200 ? `<p class="field-note">${t("Se muestran 200 imágenes. Acota la búsqueda.", "Showing 200 images. Narrow the search.")}</p>` : ""}</div>
     </section>`;
@@ -158,7 +159,7 @@ export function createBackgroundTool(hooks: Hooks) {
       ${component ? `<small>${new Intl.NumberFormat(t("es", "en"), { maximumFractionDigits: 1 }).format(component.size / 1048576)} MiB · ${t("modelo local", "local model")}</small>` : ""}</div>
       ${action("background-component", t("Ver componentes", "View components"), "settings", "secondary")}</div>`;
     return `<section class="tool-section image-assets-panel background-tool">
-      <header class="asset-panel-heading"><span>${icon("image")}</span><div><h2>${t("Eliminar fondo", "Remove background")}</h2>
+      <header class="asset-panel-heading"><span>${icon("cutout")}</span><div><h2>${t("Eliminar fondo", "Remove background")}</h2>
         <p>${t("Separa el sujeto y revisa el borde antes de exportar una copia.", "Isolate the subject and review its edge before exporting a copy.")}</p></div></header>
       ${status}<form id="background-form">${sources()}${settings()}
         <section class="asset-review background-review" aria-labelledby="background-preview-title">

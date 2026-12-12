@@ -912,8 +912,10 @@ try {
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="image"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="upscale"]').click();
   await page.getByRole("button", { name: "Elegir imágenes", exact: true }).click();
+  await page.locator('#upscale-picker .tool-poster[data-thumbnail-id="image"] img').waitFor();
   await page.getByRole("checkbox", { name: "fixture.png", exact: true }).check();
   await page.getByRole("button", { name: "Cerrar lista", exact: true }).click();
+  await page.locator('.upscale-inputs .tool-current .tool-poster[data-thumbnail-id="image"] img').waitFor();
   await page.getByRole("button", { name: "Generar muestra", exact: true }).click();
   const zoom = page.getByRole("button", { name: "Ampliar ambas 2×", exact: true });
   await zoom.press("Enter");

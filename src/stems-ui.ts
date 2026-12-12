@@ -1,3 +1,4 @@
+import { selectedSource } from "./tool-preview";
 import "./stems.css";
 import { cancellableStates, escapeHtml as h, type Copy, type Job, type Snapshot } from "./contracts";
 import { bytesLabel, durationLabel, isCancelled } from "./presentation";
@@ -281,7 +282,7 @@ export function createStemsTool(hooks: Hooks) {
           </select></label>
           ${action("import-files", t("Importar", "Import"), "add", "quiet")}
         </fieldset>
-        <section class="asset-review" aria-labelledby="stems-review-title">
+        ${selectedSource(selected(),t)}<section class="asset-review" aria-labelledby="stems-review-title">
           <div class="section-heading"><h3 id="stems-review-title">${t("Muestra sincronizada", "Synchronized sample")}</h3></div>
           ${window ? `<div class="stems-window">
             <div class="stems-window-heading"><label for="stems-window">${t("Inicio en la línea de tiempo", "Start on timeline")}</label><output id="stems-window-summary" aria-live="off">${h(window.summary)}</output></div>
