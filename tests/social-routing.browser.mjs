@@ -1316,7 +1316,9 @@ try {
   await copyFilter.selectOption("remote");
   await olderReference.waitFor();
   assert.equal(await referenceRow.count(), 0);
+  assert.match(await olderReference.innerText(), /Copia local no encontrada/);
   await olderReference.click();
+  await page.getByText("La copia registrada ya no está en su ubicación.", {exact: false}).waitFor();
   assert.equal(await page.getByRole("button", {name: "Abrir copia local"}).count(), 0);
   await copyFilter.selectOption("saved");
   await referenceRow.waitFor();

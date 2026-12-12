@@ -394,9 +394,12 @@ export function createPersonalServers(hooks: Hooks) {
   function renderReferences() {
     const references = status?.references ?? [];
     const copies = new Map<string, LibraryItem>();
+    const missingCopies = new Set<string>();
     for (const item of hooks.library()) {
       const contentId = item.details?.contentId;
-      if (contentId?.startsWith("personal:") && !item.missing && !copies.has(contentId)) copies.set(contentId, item);
+      if (!contentId?.startsWith("personal:")) continue;
+      if (item.missing) missingCopies.add(contentId);
+      else if (!copies.has(contentId)) copies.set(contentId, item);
     }
     const terms = searchKey(referenceQuery).split(/\s+/).filter(Boolean);
     const visible = references.filter(reference => {
@@ -427,7 +430,7 @@ export function createPersonalServers(hooks: Hooks) {
         <select id="personal-reference-copy-filter" aria-label="${t("Disponibilidad de la copia", "Copy availability")}">
           ${option("all", t("Todas las referencias", "All references"), referenceCopyFilter)}
           ${option("saved", t("Con copia local", "With a local copy"), referenceCopyFilter)}
-          ${option("remote", t("Solo referencia remota", "Remote reference only"), referenceCopyFilter)}
+          ${option("remote", t("Sin copia disponible", "No available copy"), referenceCopyFilter)}
         </select>
         <span role="status">${visible.length} / ${references.length} ${t("referencias", "references")}</span>
       </div>` : ""}
@@ -435,7 +438,8 @@ export function createPersonalServers(hooks: Hooks) {
         <div class="personal-server-row ${reference.id === referenceId ? "is-selected" : ""}">
         <button class="file-source-entry" data-action="personal-reference" data-id="${h(reference.id)}" aria-pressed="${reference.id === referenceId}" ${disabled()}>
           <span><strong>${h(reference.selection.path.at(-1) ?? "")}</strong><small>${h(reference.serverName)} · ${h(label(reference.selection.path))} · ${h(referenceState(reference))}
-            ${copies.has(reference.contentId) ? ` · ${t("Copia local disponible", "Local copy available")}` : ""}</small></span>${icon("link")}</button>
+            ${copies.has(reference.contentId) ? ` · ${t("Copia local disponible", "Local copy available")}`
+              : missingCopies.has(reference.contentId) ? ` · ${t("Copia local no encontrada", "Local copy not found")}` : ""}</small></span>${icon("link")}</button>
         ${action("personal-remove-reference", t("Quitar referencia", "Remove reference"), undefined, "quiet", `data-id="${h(reference.id)}" ${disabled()}`)}</div>`).join("")}</div>`
         : !busy ? `<p class="file-source-empty">${references.length ? t("Ninguna referencia coincide con los filtros.", "No references match these filters.")
           : t("Aún no hay referencias guardadas.", "There are no saved references yet.")}</p>` : ""}
@@ -444,7 +448,7 @@ export function createPersonalServers(hooks: Hooks) {
           <div><strong>${t("Copia local", "Local copy")}</strong><small>${h(localCopy.path)}</small></div>
           <div class="button-group">${canOpenCopy ? action("open-media", t("Abrir copia local", "Open local copy"), "arrow", "primary", `data-id="${h(localCopy.id)}"`) : ""}
             ${action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", canOpenCopy ? "quiet" : "primary", `data-id="${h(localCopy.id)}"`)}</div>
-        </div>` : ""}${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
+        </div>` : missingCopies.has(chosen.contentId) ? `<p class="field-note">${t("La copia registrada ya no está en su ubicación. Puedes obtener otra copia cuando el servidor esté accesible.", "The saved copy is missing from its location. You can get another copy when the server is available.")}</p>` : ""}${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
           ${action("personal-review-reference", t("Revisar en servidor", "Review on server"), "folder", "secondary", busy || !connected(chosen) ? "disabled" : "")}
           ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
         </div></div>` : ""}</section>`;
