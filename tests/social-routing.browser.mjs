@@ -264,6 +264,8 @@ const fixture = `
       original: [{identifier: "second", start: 12.25, end: 15.75, text: "Original cue"}], translated: ["Texto previo"]};
   }
   if (location.search === "?dubbing") {
+    fixture.translation.original.push({identifier: "third", start: 17, end: 18.5, text: "Another cue"});
+    fixture.translation.translated.push("Segunda frase");
     const wav = "C:/Downloads/draft.wav";
     state.library.push({id: "dub-audio", path: wav, kind: "audio", name: "draft.wav", duration: 16, size: 4096, collections: [], tags: []},
       {id: "dub-video", path: "C:/Downloads/fixture.mp4", kind: "video", name: "fixture.mp4", duration: 20, size: 8192, collections: [], tags: []});
@@ -1983,6 +1985,39 @@ try {
   assert.equal(await page.locator("#dub-original-audio").count(), 0);
   await page.evaluate(() => fixture.dubTracks.reject("Active track failure"));
   await page.locator(".dub-expanded [role=alert]").getByText("Active track failure", {exact: true}).waitFor();
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const previous = fixture.state.jobs.find(job => job.id === "dub-result");
+    await emit("job-update", {...previous, id: "dub-timing", runId: 1, createdAt: 3, updatedAt: 3,
+      outputs: [], state: "error", error: {code: "dubbing_timing", technical: "DUB_TIMING 2", message: "Timing fixture"}});
+  });
+  const timingWarning = page.getByRole("region", {name: "1 segmento no cabe"});
+  await timingWarning.getByRole("button", {name: "Ir a la muestra del segmento 2"}).press("Enter");
+  assert.equal(await page.locator("#dub-cue").inputValue(), "2");
+  await page.waitForFunction(() => document.activeElement?.id === "dub-play-sample");
+  await dubSample.press("Enter");
+  await page.waitForFunction(() => fixture.calls.filter(call => call.cmd === "dub_sample").at(-1)?.args.index === 1);
+  await page.evaluate(() => fixture.dubSample.resolve({
+    wav: [82,73,70,70,38,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,2,0,0,0,0,0],
+    duration: 3, segmentText: "Segunda frase", truncated: false, fit: "tooLong", speechSeconds: 3, availableSeconds: 1.5,
+  }));
+  await page.getByRole("button", {name: "Editar este segmento", exact: true}).press("Enter");
+  const editDubCue = page.getByRole("textbox", {name: "Traducción del segmento 2", exact: true});
+  await editDubCue.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "translation-cue-1");
+  await editDubCue.fill("Frase breve");
+  await page.locator("#translation-save").press("Enter");
+  await page.locator("#translation-save:disabled").waitFor();
+  await page.getByRole("button", {name: "Volver a la muestra del segmento 2", exact: true}).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "dub-play-sample");
+  assert.equal(await page.locator("#dub-cue").inputValue(), "2");
+  assert.equal(await timingWarning.count(), 0, "A new draft revision hides the prior timing warning");
+  await dubSample.press("Enter");
+  await page.waitForFunction(() => {
+    const request = fixture.calls.filter(call => call.cmd === "dub_sample").at(-1)?.args;
+    return request?.index === 1 && request.selection.revision === 2;
+  });
+  await page.locator('[data-action="dub-cancel"]').press("Enter");
 
   await page.goto(base + "?remove-playing");
   await page.locator('button[data-page="library"]').click();

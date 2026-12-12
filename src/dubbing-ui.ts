@@ -147,10 +147,16 @@ export function createDubbing(hooks: Hooks) {
       : t(`${issues.length} segmentos no caben`, `${issues.length} cues do not fit`);
     return `<section class="dub-result dub-timing" aria-labelledby="dub-timing-title">
       <div class="dub-timing-head"><h3 id="dub-timing-title">${heading}</h3><span class="field-note">WAV</span></div>
-      <p class="field-note">${t("Abre un segmento para acortarlo en el editor.", "Open a cue to shorten it in the editor.")}</p>
+      <p class="field-note">${t("Comprueba la duración de la voz o acorta el texto del segmento.", "Check the speech duration or shorten the cue text.")}</p>
       <ol>${issues.map(index => `<li>
-        ${action("dub-edit-cue", `${t("Editar segmento", "Edit cue")} ${index + 1}`, "document", "quiet", `data-index="${index}" aria-describedby="dub-time-${index}" ${operation ? "disabled" : ""}`)}
+        <strong>${t("Segmento", "Cue")} ${index + 1}</strong>
         <time id="dub-time-${index}">${h(hooks.cueTiming(index))}</time>
+        <div class="button-group">
+          ${action("dub-sample-cue", t("Ir a la muestra", "Go to sample"), "play", "secondary",
+            `data-index="${index}" aria-label="${t(`Ir a la muestra del segmento ${index + 1}`, `Go to sample for cue ${index + 1}`)}" aria-describedby="dub-time-${index}" ${operation || hooks.hasEdits() ? "disabled" : ""}`)}
+          ${action("dub-edit-cue", t("Editar texto", "Edit text"), "document", "quiet",
+            `data-index="${index}" aria-label="${t(`Editar segmento ${index + 1}`, `Edit cue ${index + 1}`)}" aria-describedby="dub-time-${index}" ${operation ? "disabled" : ""}`)}
+        </div>
       </li>`).join("")}</ol>
     </section>`;
   }
@@ -362,6 +368,14 @@ export function createDubbing(hooks: Hooks) {
     if (actionName === "dub-edit-cue") {
       const index = Number(button.dataset.index);
       if (!operation && timingIssues().includes(index)) await hooks.focusCue(index);
+      return true;
+    }
+    if (actionName === "dub-sample-cue") {
+      const index = Number(button.dataset.index);
+      if (!operation && !hooks.hasEdits() && timingIssues().includes(index)) {
+        selectSampleCue(index);
+        hooks.render();
+      }
       return true;
     }
     if (actionName === "dub-edit-sample") {

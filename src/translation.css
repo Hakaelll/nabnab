@@ -76,9 +76,9 @@
 .dub-copy-recovery .field-note { margin-top: 5px; }
 .dub-timing { display: grid; gap: 6px; }
 .dub-timing-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.dub-timing ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr)); gap: 0 12px; margin: 2px 0 0; padding: 0; list-style: none; }
-.dub-timing li { display: flex; flex-direction: column; align-items: start; gap: 2px; border-block-start: 1px solid var(--edge-quiet); padding-block: 4px 8px; }
-.dub-timing li time { padding-inline-start: 8px; }
+.dub-timing ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 12px; margin: 2px 0 0; padding: 0; list-style: none; }
+.dub-timing li { display: grid; justify-items: start; gap: 6px; border-block-start: 1px solid var(--edge-quiet); padding-block: 10px 8px; }
+.dub-timing li .button-group { flex-wrap: wrap; }
 .translation-dub-nav { position: sticky; top: 0; z-index: 1; justify-content: flex-end; border-block: 1px solid var(--edge-quiet); margin-top: 4px; background: var(--secondary); }
 .translation-columns textarea[aria-describedby*="translation-dub-warning"] { scroll-margin-block-start: 44px; }
 @media (max-width: 960px) { .dub-sample { grid-template-columns: minmax(0, 1fr); } }

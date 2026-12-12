@@ -50,7 +50,7 @@ Durante la preparación de la muestra o la revisión de las pistas de vídeo, **
 
 ![Muestra de doblaje con la duración de la voz y el tiempo disponible](dubbing-sample-fit.png)
 
-Si quedan frases que no caben, el panel muestra hasta 16 avisos por intento. Cada aviso indica el intervalo original y tiene su propio botón **Editar segmento**. En el editor, **Siguiente aviso de doblaje** sigue visible al recorrer la comparación y enfoca la siguiente frase marcada, aunque esté en otra página. Los avisos describen la última síntesis y quedan atrás al guardar una nueva revisión. Guarda la edición y pulsa **Volver a la muestra del segmento**. nabnab selecciona el último segmento que abriste desde un aviso y enfoca **Escuchar muestra** para probar la revisión guardada.
+Si quedan frases que no caben, el panel muestra hasta 16 avisos por intento. Cada aviso indica el intervalo original. **Ir a la muestra** selecciona el segmento y lleva el foco a **Escuchar muestra**. **Editar texto** abre ese segmento en el editor. Allí, **Siguiente aviso de doblaje** sigue visible al recorrer la comparación y enfoca la siguiente frase marcada, aunque esté en otra página. Los avisos describen la última síntesis. Guarda los cambios y pulsa **Volver a la muestra del segmento** para comprobar la revisión guardada.
 
 ![Dos avisos de doblaje con acceso a sus segmentos](dubbing-timing-review.png)
 
