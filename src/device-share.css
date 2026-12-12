@@ -32,6 +32,9 @@
 .device-share-result h3:focus-visible { outline-offset: 3px; }
 .device-share-result p { color: var(--muted); }
 .device-share-result #share-result-evidence { margin-top: 9px; color: var(--text); }
+.device-share-receipt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 12px 0 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+.device-share-receipt dt { color: var(--muted); }
+.device-share-receipt dd { margin: 0; font-weight: 600; }
 .device-share-result .device-share-review { margin-top: 14px; }
 .device-share-result-content { border-top: 1px solid var(--border); margin-top: 12px; }
 .device-share-result-content summary { width: fit-content; padding: 8px 0; color: var(--muted); cursor: pointer; }

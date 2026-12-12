@@ -121,11 +121,14 @@ export function createDeviceShare(hooks: Hooks) {
     const evidence = result ? receiptEvidence(result.receipt, result.review.entries.length) : "";
     dialog.innerHTML = `<header class="device-share-head"><div><p class="eyebrow">KDE Connect</p><h2 id="device-share-title">${t("Enviar a dispositivo", "Send to device")}</h2>${label ? `<p class="field-note">${h(label)}</p>` : ""}</div>
       <button type="button" id="share-close" class="icon-button" data-share-action="close" aria-label="${t("Cerrar", "Close")}" ${busy === "send" ? "disabled" : ""}>${icon("close")}</button></header>
-      ${result ? `<section class="device-share-result" aria-labelledby="share-result-status"><h3 id="share-result-status" tabindex="-1" aria-describedby="${evidence ? "share-result-evidence " : ""}share-result-note">${result.receipt.state === "handedOff" ? t("Entregado a KDE Connect", "Handed off to KDE Connect") : t("Entrega a KDE Connect sin confirmar", "KDE Connect handoff unconfirmed")}</h3>
+      ${result ? `<section class="device-share-result" aria-labelledby="share-result-status"><h3 id="share-result-status" tabindex="-1" aria-describedby="${evidence ? "share-result-evidence " : ""}share-result-receipt share-result-note">${result.receipt.state === "handedOff" ? t("Entregado a KDE Connect", "Handed off to KDE Connect") : t("Entrega a KDE Connect sin confirmar", "KDE Connect handoff unconfirmed")}</h3>
         ${evidence ? `<p id="share-result-evidence">${h(evidence)}</p>` : ""}
-        <p id="share-result-note">${result.receipt.state === "handedOff" ? t("Consulta KDE Connect para seguir la transferencia y confirmar la recepción.", "Check KDE Connect for transfer progress and receipt.") : t("Comprueba KDE Connect y el dispositivo antes de volver a enviar.", "Check KDE Connect and the device before sending again.")}</p>
+        <dl id="share-result-receipt" class="device-share-receipt">
+          <dt>${t("Recepción en el dispositivo", "Receipt on device")}</dt><dd>${t("Sin confirmar", "Unconfirmed")}</dd>
+        </dl>
+        <p id="share-result-note">${result.receipt.state === "handedOff" ? t("Consulta el progreso en KDE Connect.", "Check progress in KDE Connect.") : t("Comprueba KDE Connect y el dispositivo antes de volver a enviar.", "Check KDE Connect and the device before sending again.")}</p>
         <div class="device-share-review">${reviewContent(result.review, mode === "files")}</div>
-        ${mode !== "files" && result.receipt.state === "unconfirmed" ? `<details class="device-share-result-content">
+        ${mode !== "files" ? `<details class="device-share-result-content">
           <summary>${t("Ver contenido revisado", "Show reviewed content")}</summary>${entries(result.review)}
         </details>` : ""}</section>` : preview ? `<section class="device-share-review" aria-labelledby="share-review-title">
         <h3 id="share-review-title" tabindex="-1">${t("Revisa antes de enviar", "Review before sending")}</h3>

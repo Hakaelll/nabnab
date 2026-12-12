@@ -32,7 +32,7 @@ En el lector de PDF y EPUB, abre **Texto de esta página**, selecciona un fragme
 
 **Entregado a KDE Connect** indica que la CLI respondió sin errores al pasarle la solicitud. Consulta KDE Connect para ver el progreso o confirmar la recepción. **Entrega a KDE Connect sin confirmar** distingue un error de la CLI, una respuesta vacía o ilegible y un número de respuestas distinto del número de archivos revisados. El recuento corresponde a la solicitud entera. El resultado conserva el destino y los archivos revisados para que puedas comprobarlos en KDE Connect antes de iniciar otro envío. [Comandos de la CLI de KDE Connect 26.08.2](https://github.com/KDE/kdeconnect-kde/blob/v26.08.2/cli/kdeconnect-cli.cpp)
 
-Para un enlace o un texto sin confirmación, abre **Ver contenido revisado** para consultar lo que aprobaste. El contenido permanece plegado al entrar en el resultado.
+El resultado indica **Recepción en el dispositivo · Sin confirmar** incluso cuando KDE Connect acepta la solicitud. Para un enlace o un texto, abre **Ver contenido revisado** para consultar lo que aprobaste en cualquiera de los dos resultados. El contenido aparece plegado al abrir el resultado.
 
 ![Resultado de un envío de dos archivos con una respuesta parcial de la CLI de prueba](device-share-unconfirmed.png)
 

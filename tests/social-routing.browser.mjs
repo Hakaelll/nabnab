@@ -1208,6 +1208,7 @@ try {
   await page.evaluate(() => fixture.finishShare({state: "unconfirmed", reason: {kind: "timeout"}}));
   await share.getByRole("heading", {name: "Entrega a KDE Connect sin confirmar"}).waitFor();
   await share.getByText("KDE Connect no respondió a tiempo.", {exact: true}).waitFor();
+  await share.locator("#share-result-receipt").getByText("Sin confirmar", {exact: true}).waitFor();
   await share.getByText("Test phone", {exact: true}).waitFor();
   await share.getByText("clip.mp4", {exact: true}).waitFor();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send")),
@@ -1226,7 +1227,11 @@ try {
     await page.evaluate(() => { delete fixture.finishShare; });
     await page.locator("#share-send").click();
     await page.waitForFunction(() => typeof fixture.finishShare === "function");
-    await page.evaluate(() => fixture.finishShare({state: "unconfirmed", reason: {kind: "noReply"}}));
+    await page.evaluate(mode => fixture.finishShare(mode === "link"
+      ? {state: "handedOff"} : {state: "unconfirmed", reason: {kind: "noReply"}}), mode);
+    await share.getByRole("heading", {name: mode === "link" ? "Entregado a KDE Connect" : "Entrega a KDE Connect sin confirmar", exact: true}).waitFor();
+    await share.locator("#share-result-receipt").getByText("Sin confirmar", {exact: true}).waitFor();
+    assert.equal(await share.getByRole("progressbar").count(), 0);
     const showReviewed = share.locator("summary").getByText("Ver contenido revisado", {exact: true});
     await showReviewed.waitFor();
     assert.equal(await share.getByText(content, {exact: true}).isVisible(), false);
