@@ -129,6 +129,10 @@ const fixture = `
       ]),
         provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
     ];
+    fixture.courses[1].sections.push({id: "bulk", title: "Lote de materiales", lessons: [
+      {...lesson("bulk-materials", "Materiales de práctica"),
+        assets: Array.from({length: 202}, (_, index) => remote("bulk-" + index, "Material " + (index + 1)))},
+    ]});
     state.courses = fixture.courses;
   }
   if (location.search === "?followed") {
@@ -1750,6 +1754,19 @@ try {
   assert.equal(await queueReview.evaluate(element => element === document.activeElement && element.parentElement.open), true);
   assert.deepEqual(await queueSelection.locator("li > span").allTextContents(),
     ["Guía de mezcla.pdf", "Diseño de pistas.pdf", "Lista de revisión.pdf"]);
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_course_assets").length), 0);
+  await queueSelection.getByRole("button", {name: "Quitar selección"}).press("Enter");
+  await guide.press("Space");
+  await page.locator("#course-section-bulk > summary").click();
+  await page.locator('#course-section-bulk [data-action="course-select-section"]').press("Enter");
+  await queueSelection.getByText("200 materiales seleccionados", {exact: true}).waitFor();
+  await queueSelection.getByText("Límite de 200 materiales alcanzado.", {exact: false}).waitFor();
+  const batchNames = await queueSelection.locator("li > span").allTextContents();
+  assert.equal(batchNames.length, 200);
+  assert.equal(batchNames[0], "Guía de mezcla.pdf");
+  assert.equal(batchNames.at(-1), "Material 199");
+  assert.equal(await queueReview.evaluate(element => element === document.activeElement && element.parentElement.open), true);
+  assert.equal(await queueSelection.getByRole("button", {name: "Añadir a la cola"}).isEnabled(), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_course_assets").length), 0);
   await queueSelection.getByRole("button", {name: "Quitar selección"}).press("Enter");
   await guide.press("Space");

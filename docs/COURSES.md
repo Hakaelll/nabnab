@@ -40,6 +40,8 @@ Seleccionar una sección añade sus materiales disponibles a la selección. Aña
 
 ![Descargas fallidas de dos lecciones preparadas para revisión, con datos de prueba](course-failed-downloads.webp)
 
+**Seleccionar materiales disponibles**, en una unidad, abre la misma revisión. nabnab conserva lo que ya marcaste y completa el lote con los materiales disponibles en orden de lección, hasta 200 en total. Confirma el lote antes de preparar el siguiente.
+
 Si el proveedor mueve una lección a otra unidad, nabnab conserva sus notas y el estado aprendido en la nueva ubicación. Una copia ya guardada sigue vinculada aunque el material deje de figurar en la ficha de esa lección.
 
 Los adjuntos PDF/EPUB dependen de la lectura y clasificación documental de la biblioteca. El módulo de cursos no ejecuta adjuntos ni contenido HTML de lecciones. No muestra compras ni catálogos externos, y conectar una sesión no descarga todo el curso.

@@ -163,6 +163,13 @@ export function createCoursesController(hooks: CourseHooks) {
     }));
   }
 
+  function openQueueReview() {
+    hooks.render();
+    const review = document.getElementById("course-queue-review");
+    if (review instanceof HTMLDetailsElement) review.open = true;
+    document.getElementById("course-queue-summary")?.focus();
+  }
+
   function queueSelection(course: Course) {
     const groups = selectedMaterials(course);
     const count = groups.reduce((total, group) => total + group.assets.length, 0);
@@ -176,7 +183,9 @@ export function createCoursesController(hooks: CourseHooks) {
         ${count ? action("course-clear", t("Quitar selección", "Clear selection"), undefined, "quiet") : ""}
         ${action("course-queue", t("Añadir a la cola", "Add to queue"), "add", "primary", busy || !count || count > queueLimit ? "disabled" : "")}</div>
       </div>
-      ${count > queueLimit ? `<p class="field-note">${t("Elige hasta 200 materiales por envío.", "Choose up to 200 materials per submission.")}</p>` : ""}
+      ${count >= queueLimit ? `<p class="field-note">${count > queueLimit
+        ? t("Elige hasta 200 materiales por envío.", "Choose up to 200 materials per submission.")
+        : t("Límite de 200 materiales alcanzado.", "The 200-material limit is reached.")}</p>` : ""}
       ${count ? `<details id="course-queue-review"><summary id="course-queue-summary">${t("Revisar selección", "Review selection")}</summary>
         <div class="course-queue-groups">${groups.map(({ section, lesson, assets }) => `<div class="course-queue-group">
           <h3><span>${h(section.title)}</span>${h(lessonTitle(lesson))}</h3>
@@ -642,7 +651,7 @@ export function createCoursesController(hooks: CourseHooks) {
         : `<span>${resource ? icon("folder") : ""}${h(lessonTitle(lesson))}</span>${lesson.learned ? `<small>${resource ? t("Revisados", "Reviewed") : t("Aprendida", "Learned")}</small>` : ""}`}</button></li>`;
   }
 
-  function renderCourseTree(course: Course, localStudy: boolean, hasResources: boolean) {
+  function renderCourseTree(course: Course, hasResources: boolean) {
     const withResources = hasResources || course.provider === "domestika";
     const searchLabel = withResources ? t("Buscar lección o recurso", "Find lesson or resource") : t("Buscar lección o material", "Find lesson or material");
     const filter = searchKey(query.trim());
@@ -666,12 +675,12 @@ export function createCoursesController(hooks: CourseHooks) {
       return `${navigation}<p class="field-note course-search-status" role="status">${h(summary)}</p>${groups}</nav>`;
     }
     return `${navigation}${course.sections.map(section => {
-      const selectable = !localStudy || section.lessons.some(lesson => lesson.assets.some(asset => available(asset)));
+      const selectable = section.lessons.some(lesson => lesson.assets.some(asset => !selected.has(asset.id) && available(asset)));
       const sectionElementId = `course-section-${section.id}`;
       const open = expansionBeforeSearch?.get(sectionElementId) ?? (section.lessons.some(lesson => lesson.id === lessonId) || !lessonId);
       return `<details id="${h(sectionElementId)}" ${open ? "open" : ""}>
         <summary>${h(sectionTitle(section))}</summary>
-        ${selectable ? action("course-select-section", t("Seleccionar materiales disponibles", "Select available materials"), undefined, "quiet", `data-id="${h(section.id)}"`) : ""}
+        ${selectable ? action("course-select-section", t("Seleccionar materiales disponibles", "Select available materials"), undefined, "quiet", `data-id="${h(section.id)}" ${busy ? "disabled" : ""}`) : ""}
         <ul>${section.lessons.map(lesson => lessonRow(lesson)).join("")}</ul>
         ${course.provider === "domestika" && course.url ? action("course-add-unit-resources", t("Añadir recursos a la unidad", "Add resources to unit"), "add", "quiet",
           `id="course-add-unit-${h(section.id)}" data-id="${h(section.id)}" ${busy ? "disabled" : ""}`) : ""}
@@ -741,7 +750,7 @@ export function createCoursesController(hooks: CourseHooks) {
       ${course.provider === "skillshare" ? skillshareEntry(course) : course.provider === "coursera" ? courseraForm(course) : ""}
       ${hasManualOutline(course.provider) ? outlineForm(course) : ""}
       ${showQueue ? queueSelection(course) : ""}
-      <div class="course-layout${browserAssisted ? " course-layout--browser" : ""}">${renderCourseTree(course, localStudy, Boolean(resourceCount))}<section class="course-study">${lesson ? `<div class="page-heading"><h2 id="course-study-title" tabindex="-1">${h(lessonTitle(lesson))}</h2>${action("course-learned", resourceLesson ? (lesson.learned ? t("Marcar pendiente", "Mark as pending") : t("Marcar revisado", "Mark as reviewed")) : (lesson.learned ? t("Marcar pendiente de aprender", "Mark as not learned") : t("Marcar aprendida", "Mark as learned")), "check", "quiet", `aria-pressed="${lesson.learned}" ${busy ? "disabled" : ""}`)}</div>
+      <div class="course-layout${browserAssisted ? " course-layout--browser" : ""}">${renderCourseTree(course, Boolean(resourceCount))}<section class="course-study">${lesson ? `<div class="page-heading"><h2 id="course-study-title" tabindex="-1">${h(lessonTitle(lesson))}</h2>${action("course-learned", resourceLesson ? (lesson.learned ? t("Marcar pendiente", "Mark as pending") : t("Marcar revisado", "Mark as reviewed")) : (lesson.learned ? t("Marcar pendiente de aprender", "Mark as not learned") : t("Marcar aprendida", "Mark as learned")), "check", "quiet", `aria-pressed="${lesson.learned}" ${busy ? "disabled" : ""}`)}</div>
       ${lesson && manualUnit ? lessonTitles(course, lesson, manualUnit) : ""}
       ${item ? lessonPlayback(item) : ""}
       <div class="course-materials-heading"><h3 id="course-materials-heading" tabindex="-1">${t("Materiales", "Materials")}</h3>${browserAssisted && !resourceLesson ? `<div class="button-group">
@@ -1084,17 +1093,28 @@ export function createCoursesController(hooks: CourseHooks) {
         selected.delete(element.dataset.id ?? ""); hooks.render();
         (document.getElementById("course-queue-summary") ?? document.getElementById("course-materials-heading"))?.focus({ preventScroll: true });
         return true;
-      case "course-select-section": if (course) for (const asset of course.sections.find(section => section.id === element.dataset.id)?.lessons.flatMap(lesson => lesson.assets) ?? []) if (available(asset)) selected.add(asset.id); break;
+      case "course-select-section": {
+        const section = course?.sections.find(section => section.id === element.dataset.id);
+        if (!course || !section || busy) return true;
+        const count = selectedMaterials(course).reduce((total, group) => total + group.assets.length, 0);
+        let remaining = queueLimit - count;
+        for (const asset of section.lessons.flatMap(lesson => lesson.assets)) {
+          if (remaining <= 0) break;
+          if (!selected.has(asset.id) && available(asset)) {
+            selected.add(asset.id);
+            remaining--;
+          }
+        }
+        openQueueReview();
+        return true;
+      }
       case "course-select-failed": {
         if (!course || busy) return true;
         const count = selectedMaterials(course).reduce((total, group) => total + group.assets.length, 0);
         const failures = unselectedFailures(course, queueLimit - count);
         if (!failures.size) return true;
         for (const id of failures) selected.add(id);
-        hooks.render();
-        const review = document.getElementById("course-queue-review");
-        if (review instanceof HTMLDetailsElement) review.open = true;
-        document.getElementById("course-queue-summary")?.focus();
+        openQueueReview();
         return true;
       }
       case "course-queue": {
