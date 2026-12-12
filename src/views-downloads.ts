@@ -1,6 +1,6 @@
 import { bytesLabel,durationLabel } from "./presentation";
 import { activeStates, cancellableStates, escapeHtml as h, type Copy, type DownloadView, type Job, type Snapshot } from "./contracts";
-import { action, icon, stateLabel } from "./views-common";
+import { action, icon, shelfIllustration, stateLabel } from "./views-common";
 import { isPlayable } from "./playback-preferences";
 import { toolName } from "./views-tools";
 import {priorityLabel,scheduleLabel} from './scheduling-types';
@@ -205,7 +205,7 @@ export function downloadsView(snapshot: Snapshot, view: DownloadView, t: Copy): 
         <div class="job-state"><span class="state-label state-${job.state}">${job.state === "completed" ? icon("check") : job.state === "error" ? icon("error") : ""}${activityLabel(job,t)}</span></div>
         <div class="job-metrics">${job.source.kind==='live'&&job.progress?.phase.startsWith('recording:')?`<strong>${durationLabel(Number(job.progress.phase.slice(10)))}</strong><small>${bytesLabel(job.progress.downloaded??0)}</small>`:""}${percent !== null ? `<strong>${percent.toFixed(1)}%</strong>` : ""}${metric ? `<small>${metric}</small>` : ""}${speed !== null ? `<small>${bytesLabel(speed)}/s</small>` : ""}</div><div class="row-actions">${job.state==="completed"&&job.outputs.some(file=>playablePaths.has(file))?action("play-job",t("Reproducir","Play"),"play","icon-button",`data-id="${h(job.id)}" title="${t("Reproducir","Play")}"`):""}${jobActions(job,t)}</div>
         ${progress ? progressRail(progress) : ""}</li>`;
-    }).join("")}</ul>${jobs.length>200 ? `<p class="field-note">${t("Se muestran los 200 trabajos más recientes. Usa la búsqueda para acotar.", "Showing the 200 most recent jobs. Use search to narrow the list.")}</p>` : ""}` : `<div class="empty-state">${icon(view.filter === "error" ? "check" : "downloads")}<h2>${view.query ? t("No hay coincidencias", "No matches") : view.filter === "error" ? t("Sin errores en esta vista", "No errors in this view") : t("Tu cola está despejada", "Your queue is clear")}</h2><p>${view.query ? t("Prueba con otro título u origen.", "Try another title or source.") : t("Pega un enlace en Inicio o envía un archivo desde Herramientas.", "Paste a link in Home or send a file from Tools.")}</p></div>`}`;
+    }).join("")}</ul>${jobs.length>200 ? `<p class="field-note">${t("Se muestran los 200 trabajos más recientes. Usa la búsqueda para acotar.", "Showing the 200 most recent jobs. Use search to narrow the list.")}</p>` : ""}` : `<div class="empty-state">${view.query ? icon("search") : view.filter === "error" ? icon("check") : shelfIllustration("downloads")}<h2>${view.query ? t("No hay coincidencias", "No matches") : view.filter === "error" ? t("Sin errores en esta vista", "No errors in this view") : t("Tu cola está despejada", "Your queue is clear")}</h2><p>${view.query ? t("Prueba con otro título u origen.", "Try another title or source.") : t("Pega un enlace en Inicio o envía un archivo desde Herramientas.", "Paste a link in Home or send a file from Tools.")}</p></div>`}`;
 }
 
 const networkDownloadKinds = new Set<Job["source"]["kind"]>([

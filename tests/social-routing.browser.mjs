@@ -19,6 +19,12 @@ await page.addInitScript(() => {
   }
   if (location.search !== "?home-motion") return;
   window.homeFrames = 0;
+  window.strandFrames = 0;
+  const clear = CanvasRenderingContext2D.prototype.clearRect;
+  CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    if (this.canvas.classList.contains("field-strands")) window.strandFrames++;
+    return clear.apply(this, args);
+  };
   window.homeRendererStarts = 0;
   const originalContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (...args) {
@@ -602,6 +608,10 @@ try {
   await page.evaluate(() => { fixture.pending = true; });
   await inspect("https://x.com/author/status/123");
   await page.waitForFunction(() => fixture.resolve !== null);
+  await page.locator('[data-action="source-clear"]').click();
+  assert.equal(await page.locator("#url").inputValue(), "");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "url");
+  assert.equal(await page.locator("#source-form").getAttribute("aria-busy"), "false");
   await page.locator("#url").fill("https://example.org/new.mp4");
   await page.evaluate(() => { fixture.pending = false; fixture.resolve({title: "Old video", entries: [], hasAudio: true,
     hasVideo: true, capabilities: {video: true, audio: true, images: false}}); });
@@ -2187,6 +2197,7 @@ try {
 
   await page.goto(base + "?home-motion");
   await page.waitForFunction(() => homeFrames > 3 && fixture.homeWindowPolls > 0);
+  await page.waitForFunction(() => strandFrames > 2);
   const rendererStarts = await page.evaluate(() => homeRendererStarts);
   const lastVisiblePoll = await page.evaluate(() => {
     fixture.homeMinimized = true;
@@ -2208,8 +2219,10 @@ try {
   await page.emulateMedia({reducedMotion: "reduce"});
   await page.waitForFunction(start => performance.now() - start > 100, await page.evaluate(() => performance.now()));
   const staticFrames = await page.evaluate(() => homeFrames);
+  const staticStrands = await page.evaluate(() => strandFrames);
   await page.waitForFunction(start => performance.now() - start > 550, await page.evaluate(() => performance.now()));
   assert.equal(await page.evaluate(() => homeFrames), staticFrames);
+  assert.equal(await page.evaluate(() => strandFrames), staticStrands);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, arXiv reading, Zenodo checksum cancellation, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, dubbing cancellation, and home motion passed.");

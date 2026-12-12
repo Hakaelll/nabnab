@@ -52,7 +52,11 @@ export function toolsCatalog(directory: HTMLElement, t: Copy): string {
       </div>
       <div class="tool-catalog-panels">
         ${groups.map(({ key, label, tools }) => `<section id="tool-catalog-${key}" class="tool-catalog-panel" data-catalog-panel="${key}" aria-label="${label}" hidden>
-          <header><h3>${label}</h3><svg viewBox="0 0 212 102" aria-hidden="true"><path d="${traces[key]}"/></svg></header>
+          <header><h3>${label}</h3><svg viewBox="-25 0 250 102" aria-hidden="true">
+            <g transform="translate(7 5) skewX(-12) scale(.96 .89)">
+              ${[5,4,3,2,1,0].map(layer => `<path transform="translate(${-6 * layer} ${3 * layer})" opacity="${layer ? .42 / layer : 1}" d="${traces[key]}"/>`).join("")}
+            </g>
+          </svg></header>
           <ul>${tools.map(tool => {
             const button = tool.cloneNode(true) as HTMLButtonElement;
             button.removeAttribute("id");

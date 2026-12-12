@@ -16,8 +16,12 @@ button { display: grid; place-items: center; width: 37px; height: 37px; padding:
 }
 button svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 button:hover { background: #292d35; }
+input:not(:placeholder-shown) ~ button:enabled { color: #101114; background: #e9ebef; }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color 160ms ease-out, color 160ms ease-out; }
+}
 button:active { background: #323642; }
-button:focus-visible { outline: 1px solid #e9ebef; outline-offset: -2px; }
+button:focus-visible { outline: 1px solid currentColor; outline-offset: -3px; }
 #quick-link-error { width: fit-content; margin: 3px 0 0 14px; padding: 2px 6px; border-radius: 4px;
   background: #16181d; color: #f5bcba; font-size: 11px;
 }

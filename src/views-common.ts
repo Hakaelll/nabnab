@@ -1,6 +1,29 @@
 import { durationLabel } from "./presentation";
 import { escapeHtml as h, type Copy, type JobState } from "./contracts";
 
+// A pair of small monochrome illustrations for the first visit to each shelf.
+export function shelfIllustration(kind: "library" | "downloads"): string {
+  const art = kind === "downloads"
+    ? `<path opacity=".3" d="M66 74 120 47 174 74 120 101Z"/>
+       <path fill="#101216" stroke="#616977" d="M66 64 120 37 174 64V71L120 98 66 71Z"/>
+       <path fill="#1b1e25" d="M66 64 120 37 174 64 120 91Z"/>
+       <path opacity=".55" stroke-dasharray="2 4" d="M81 64 120 45 159 64 120 83Z"/>
+       <path d="M115 94V98M125 94V98M86 46V30M154 49V23M98 34V19" opacity=".55"/>
+       <g class="shelf-lift"><path fill="#14171d" d="M111 14H125L130 18V42H144V47L124 68 118 65 96 42H111Z"/>
+       <path fill="currentColor" d="M111 14H125V42H144L118 65 96 42H111Z"/></g>`
+    : `<path fill="#16191e" d="M66 83V31Q66 27 70 27H98L110 38H168Q173 38 173 43V83Z"/>
+       <g class="shelf-lift"><g transform="rotate(-12 105 50)"><rect x="76" y="20" width="56" height="56" rx="4" fill="#22252d"/>
+       <circle cx="92" cy="35" r="6" fill="currentColor"/><path d="M80 61 98 45 108 55 119 43 128 53"/></g>
+       <g transform="rotate(10 140 42)"><rect x="114" y="13" width="49" height="58" rx="4" fill="#111318"/>
+       <path fill="currentColor" d="M133 26 148 35 133 44Z"/></g></g>
+       <path fill="#20232b" d="M66 84 73 54Q74 50 79 50H177Q181 50 180 55L173 86Q172 90 167 90H70Q65 90 66 84Z"/>
+       <path d="M105 67H138M110 73H132" opacity=".7"/>`;
+  return `<div class="shelf-art" aria-hidden="true"><svg viewBox="0 0 240 112" fill="none">
+    <path d="M12 61H228M38 85H202M56 31H184" stroke-dasharray="1 6" opacity=".32"/>
+    <path d="M28 42H36M32 38V46M199 75H205M202 72V78M186 19H190M188 17V21" opacity=".65"/>
+    ${art}</svg></div>`;
+}
+
 const paths = {
   document: '<path d="M5 3h9l5 5v13H5V3Z"/><path d="M14 3v6h5M8 13h8M8 17h8"/>',
   file: '<path d="M5 3h9l5 5v13H5V3Z"/><path d="M14 3v6h5M8 13h8M8 17h8"/>',

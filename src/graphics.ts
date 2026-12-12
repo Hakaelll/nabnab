@@ -1,6 +1,7 @@
 import sourcePoints from "./emblem-points.json";
 import { createFieldRenderer, type Glyph, type Wave } from "./field";
 import { fieldHue, fieldMix, fieldScenes, fieldVariation } from "./field-motion";
+import { createStrands } from "./field-strands";
 import { COLOR_WAVE_SECONDS, waveDelay, isFullColor, onColorModeChange, spectrumAt, tintPacked } from "./graphics-color";
 export { handleEmblemClick } from "./graphics-color";
 type Point = { x: number; y: number; z: number; edge: boolean; face: number; hue: number };
@@ -19,6 +20,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   const mark = emblem.getContext("2d", { willReadFrequently: true });
   if ((!gpu && !field) || !mark) return { setActive() {}, dispose() { gpu?.dispose(); } };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const strands = createStrands(background);
   const forcedColors = matchMedia("(forced-colors: active)");
   const motionReduced = () => reduced.matches || forcedColors.matches || document.documentElement.classList.contains("reduced-motion");
   const atlas = document.createElement("canvas");
@@ -86,6 +88,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   function drawField(time: number) {
     const reducedMotion=motionReduced(),fullColor=isFullColor();
     const mix = fieldMix(reducedMotion ? 0 : time);
+    strands?.draw(width, height, reducedMotion ? 0 : time, mix, fullColor);
     if (gpu) { gpu.draw(time, reducedMotion?[]:waves, fullColor, mix); return; }
     if (!field) return;
     fieldPixels.fill(0xff0c0a09);
@@ -312,6 +315,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       clearTimeout(visibilityPoll);
       cancelAnimationFrame(frame); observer.disconnect();
       gpu?.dispose();
+      strands?.dispose();
       background.removeEventListener("webglcontextlost", contextLost);
       background.removeEventListener("webglcontextrestored", contextRestored);
       window.removeEventListener("resize", resize);

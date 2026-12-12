@@ -297,12 +297,15 @@ function cancelSurfaceMotion(): void {
   surfaceAnimations.clear();
 }
 function enterSurface(element: HTMLElement, axis: "x" | "y" = "y"): void {
-  surfaceAnimations.get(element)?.cancel();
-  if (!pointerInput || snapshot.settings.reducedMotion || matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches) return;
-  const animation = element.animate([
+  animateSurface(element, [
     { opacity: 0, transform: axis === "x" ? "translateX(12px)" : "translateY(6px)" },
     { opacity: 1, transform: "none" },
-  ], { duration: 200, easing: "cubic-bezier(.23, 1, .32, 1)" });
+  ]);
+}
+function animateSurface(element: HTMLElement, frames: Keyframe[]): void {
+  surfaceAnimations.get(element)?.cancel();
+  if (!pointerInput || snapshot.settings.reducedMotion || matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches) return;
+  const animation = element.animate(frames, { duration: 200, easing: "cubic-bezier(.23, 1, .32, 1)" });
   surfaceAnimations.set(element, animation);
   void animation.finished.catch(() => {}).then(() => { if (surfaceAnimations.get(element) === animation) surfaceAnimations.delete(element); });
 }
@@ -481,6 +484,8 @@ function bindPreviewImage(): void {
   if(image.complete)size();
 }
 function renderHome(): void {
+  const previousTop = pointerInput && page === "home" && !batches.active && Boolean(home.media) !== compactHome
+    ? document.getElementById("source-form")?.getBoundingClientRect().top : undefined;
   preserveFocus(()=>{const emblem=document.getElementById('emblem');const status=document.getElementById('source-status');updateHomeLayout();required("#home-content").innerHTML=homeView(home,snapshot,enginesReady,desktop,t);const replacement=document.getElementById('emblem');if(emblem instanceof HTMLCanvasElement&&replacement)replacement.replaceWith(emblem);const nextStatus=document.getElementById('source-status');if(status&&nextStatus){const text=nextStatus.textContent;nextStatus.replaceWith(status);status.textContent=text;}sizeSourceInput();bindPreviewImage();});graphics();
   required('#home-page').classList.toggle('has-batch',batches.active);
   if(batches.active){document.querySelector('.source-preview')?.remove();document.querySelector('.home-workspace > .inline-error')?.remove();required('.home-workspace').insertAdjacentHTML('beforeend',batches.render());}
@@ -490,6 +495,12 @@ function renderHome(): void {
   }
   const quickButton=document.getElementById('download');if(quickButton instanceof HTMLButtonElement&&quickLoading)quickButton.disabled=true;
   const previewRequest=home.media?.requestId??0;
+  if (previousTop !== undefined) {
+    const shift = previousTop - required("#source-form").getBoundingClientRect().top;
+    if (Math.abs(shift) > 1) animateSurface(required("#home-content"), [
+      { transform: `translateY(${shift}px)` }, { transform: "none" },
+    ]);
+  }
   if(previewRequest&&previewRequest!==renderedPreviewRequest){const preview=document.querySelector<HTMLElement>('.source-preview');if(preview)enterSurface(preview);}
   renderedPreviewRequest=previewRequest;
 }
@@ -1158,6 +1169,10 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'dismiss-message':notify("");break;
     case 'go-home':navigate('home');required<HTMLTextAreaElement>('#url').focus();break;
     case 'show-activity':downloads.filter='all';navigate('downloads');break;
+    case 'source-clear':
+      updateSourceInput("");
+      required<HTMLTextAreaElement>("#url").focus({preventScroll:true});
+      break;
     case 'url-file':await importUrlFile();break;
     case 'queue-download':await queueDownload();break;
     case 'choose-folder':await chooseFolder();break;
@@ -1499,7 +1514,7 @@ document.addEventListener('keydown',event=>{
   if(event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'){event.preventDefault();palette.open();return;}
   if(event.key==='Escape'&&document.querySelector('dialog[open]:not(#detail-dialog)'))return;
   if(personalArchives?.key(event)){event.preventDefault();return;}
-  if(event.target instanceof HTMLTextAreaElement&&event.target.id==='url'&&event.key==='Enter'&&!event.shiftKey){event.preventDefault();void inspect().catch(showError);return;}
+  if(event.target instanceof HTMLTextAreaElement&&event.target.id==='url'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void inspect().catch(showError);return;}
   if(event.key==='Escape'&&!required<HTMLDialogElement>('#detail-dialog').open){closeInspector();return;}
   if(!desktop||!event.ctrlKey||event.altKey||event.shiftKey)return;
   if(event.key.toLowerCase()==='l'){event.preventDefault();navigate('home');required<HTMLTextAreaElement>('#url').focus();return;}
