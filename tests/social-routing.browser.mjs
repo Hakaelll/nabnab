@@ -97,7 +97,8 @@ const fixture = `
       artist: "Fixture Artist", duration: 180, version: null, candidates: [],
     })), {
       entry: {kind: "missing", title: "Última grabación", locator: "ultima-grabacion.mp3"},
-      artist: "Otro artista", duration: null, version: "En directo", candidates: [],
+      artist: "Otro artista", duration: null, version: "En directo", pathConflict: true,
+      candidates: candidates.map(item => ({...item, matchedBy: item.id === "studio" ? "identifier" : "path"})),
     }]};
   }
   if (location.search === "?course-notes") {
@@ -1861,6 +1862,12 @@ try {
   await importQuery.fill("ultima directo");
   assert.equal(await importRows.count(), 1);
   assert.equal(await importRows.first().getAttribute("value"), "42");
+  await page.getByText("Comparar ruta e identificador", {exact: true}).click();
+  await page.getByText("La ruta y el identificador apuntan a grabaciones distintas.", {exact: false}).waitFor();
+  assert.equal(await page.locator("#audio-match-41-original").isChecked(), true);
+  assert.equal(await page.locator("#audio-import-match-41 .audio-match-candidate").count(), 2);
+  await page.getByText("Coincide con la ruta", {exact: false}).waitFor();
+  await page.getByText("Coincide con el identificador", {exact: false}).waitFor();
   await importQuery.fill("");
   await references.press("Space");
   assert.deepEqual(await importRows.evaluateAll(rows => rows.map(row => row.value)), [1, 42]);

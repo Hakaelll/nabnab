@@ -89,6 +89,8 @@ pub struct Candidate {
     album: Option<String>,
     duration: Option<f64>,
     version_matches: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matched_by: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -99,6 +101,7 @@ pub struct Match {
     duration: Option<f64>,
     version: Option<String>,
     candidates: Vec<Candidate>,
+    path_conflict: bool,
 }
 
 #[derive(Serialize)]
@@ -339,10 +342,15 @@ fn match_rows<'a>(
                 .as_deref()
                 .and_then(|value| local_path(value, directory));
             let exact_path = source_path.as_deref().and_then(|path| by_path.get(&path_key(path)).copied());
-            let exact = id_matches
-                .filter(|items| items.len() == 1)
-                .map(|items| items[0])
-                .or(exact_path);
+            let exact = match (id_matches.map(Vec::as_slice), exact_path) {
+                (Some([item]), None) => Some(*item),
+                (Some(items), Some(path_item)) if items.iter().any(|item| item.id == path_item.id) => {
+                    Some(path_item)
+                }
+                (None, path_item) => path_item,
+                _ => None,
+            };
+            let path_conflict = id_matches.is_some() && exact_path.is_some() && exact.is_none();
             let reviewing_saved = row.original.is_some();
             let available_local = matches!(&row.original, Some(PlaylistEntry::Local { id, .. })
                 if by_id.get(id.as_str()).is_some_and(|items| items.iter().any(|item| item.id == *id)));
@@ -377,12 +385,20 @@ fn match_rows<'a>(
             };
             let mut candidates = Vec::new();
             if !available_local && (reviewing_saved || exact.is_none()) {
-                let suggestions = if exact.is_some() { exact.as_slice() } else {
-                    id_matches.or_else(|| by_title.get(&normal(&title))).map_or(&[][..], Vec::as_slice)
+                let mut suggestions = if exact.is_some() {
+                    exact.as_slice().to_vec()
+                } else {
+                    id_matches.or_else(|| by_title.get(&normal(&title))).cloned().unwrap_or_default()
                 };
+                if let Some(path_item) = exact_path {
+                    if !suggestions.iter().any(|item| item.id == path_item.id) {
+                        suggestions.insert(0, path_item);
+                    }
+                }
                 let expected_artist = row.artist.as_deref().map(normal);
                 let expected_version = row.version.as_deref().map(normal);
                 for item in suggestions {
+                    let matches_path = exact_path.is_some_and(|path_item| path_item.id == item.id);
                     let tags = item.details.audio.as_ref();
                     let artist = tags
                         .and_then(|tags| tags.artist.clone())
@@ -403,6 +419,7 @@ fn match_rows<'a>(
                         })) * 2
                         + u8::from(version_matches) * 3;
                     candidates.push((
+                        matches_path,
                         score,
                         Candidate {
                             id: item.id.clone(),
@@ -411,6 +428,7 @@ fn match_rows<'a>(
                             album,
                             duration: item.duration,
                             version_matches,
+                            matched_by: path_conflict.then_some(if matches_path { "path" } else { "identifier" }),
                         },
                     ));
                 }
@@ -418,7 +436,8 @@ fn match_rows<'a>(
                     right
                         .0
                         .cmp(&left.0)
-                        .then_with(|| left.1.id.cmp(&right.1.id))
+                        .then_with(|| right.1.cmp(&left.1))
+                        .then_with(|| left.2.id.cmp(&right.2.id))
                 });
             }
             Match {
@@ -426,10 +445,11 @@ fn match_rows<'a>(
                 artist: row.artist,
                 duration: row.duration,
                 version: row.version,
+                path_conflict,
                 candidates: candidates
                     .into_iter()
                     .take(8)
-                    .map(|(_, item)| item)
+                    .map(|(_, _, item)| item)
                     .collect(),
             }
         })
@@ -708,6 +728,12 @@ mod tests {
                 title: Some("La canción".into()),
                 ..Row::default()
             },
+            Row {
+                id: Some("exported-studio-id".into()),
+                locator: Some("C:/library/concert.wav".into()),
+                title: Some("La canción".into()),
+                ..Row::default()
+            },
         ];
         let result = match_rows(rows, Path::new("C:/exports"), &library);
         assert!(matches!(result[0].entry, PlaylistEntry::Remote { .. }));
@@ -721,6 +747,14 @@ mod tests {
         );
         assert!(matches!(&result[1].entry, PlaylistEntry::Local { id, .. } if id == "studio"));
         assert!(result[1].candidates.is_empty());
+        assert!(matches!(result[2].entry, PlaylistEntry::Missing { .. }));
+        assert!(result[2].path_conflict);
+        assert_eq!(result[2].candidates[0].matched_by, Some("path"));
+        assert_eq!(result[2].candidates[1].matched_by, Some("identifier"));
+        assert_eq!(
+            result[2].candidates.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            ["concert", "studio"]
+        );
     }
 
 

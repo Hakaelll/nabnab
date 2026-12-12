@@ -90,6 +90,8 @@ Con `NABNAB_PLAYBACK_ALBUM=1`, la prueba nativa importa MP3 sintéticos de dos d
 
 ![Estantería de audiolibros y continuación en el capítulo siguiente con datos de prueba](audio-bookshelf.png)
 
+Si el identificador de una pista y su ruta apuntan a grabaciones locales distintas, abre **Comparar ruta e identificador**. La lista conserva la referencia original hasta que elijas una grabación y guardes los cambios.
+
 ![Revisión de una lista importada y elección de una grabación local](audio-playlist-matching.png)
 
 ![Revisión de las referencias pendientes de una lista guardada](audio-playlist-rematch.png)

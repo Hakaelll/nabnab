@@ -11,8 +11,8 @@ import { action, icon, option, type Icon } from "./views-common";
 type Category = "music" | "podcasts" | "books" | "playlists";
 type TagField = Exclude<keyof AudioTags, "embeddedCover">;
 type Column = "locator" | "id" | "title" | "artist" | "duration" | "version";
-interface Candidate { id: string; title: string; artist: string | null; album: string | null; duration: number | null; versionMatches: boolean }
-interface ImportedRow { entry: AudioPlaylistEntry; artist: string | null; duration: number | null; version: string | null; candidates: Candidate[] }
+interface Candidate { id: string; title: string; artist: string | null; album: string | null; duration: number | null; versionMatches: boolean; matchedBy?: "path" | "identifier" }
+interface ImportedRow { entry: AudioPlaylistEntry; artist: string | null; duration: number | null; version: string | null; candidates: Candidate[]; pathConflict?: boolean }
 interface QueueEntry { position: number; item: LibraryItem | undefined }
 type Lyrics =
   | { id: string; kind: "loading" }
@@ -642,6 +642,7 @@ export function createAudioLibrary(hooks: Hooks) {
         const chosenFile = selected ? localFiles.get(selected) : undefined;
         const original = chosenFile ? t("Copia local elegida", "Local copy chosen")
           : selected ? t("La copia elegida ya no está disponible", "Chosen copy is no longer available")
+          : row.pathConflict ? t("Pendiente de elección", "Choice pending")
           : local ? t("Archivo local", "Local file") : row.entry.kind === "remote" ? t("URL remota", "Remote URL") : t("Archivo ausente", "Missing file");
         const metadata = [row.artist, row.version, row.duration === null ? "" : durationLabel(row.duration), original].filter(Boolean).join(" · ");
         const suggestions = row.candidates.filter(candidate => localFiles.has(candidate.id));
@@ -654,7 +655,7 @@ export function createAudioLibrary(hooks: Hooks) {
         const matches: Candidate[] = [];
         if (terms.length) {
           for (const item of localFiles.values()) {
-            const candidate = fromLibrary(item);
+            const candidate = suggestions.find(value => value.id === item.id) ?? fromLibrary(item);
             const text = searchKey([candidate.title, candidate.artist, candidate.album, item.name].join(" "));
             if (terms.every(term => text.includes(term))) matches.push(candidate);
             if (matches.length === 9) break;
@@ -664,7 +665,8 @@ export function createAudioLibrary(hooks: Hooks) {
         if (chosenFile && !candidates.some(candidate => candidate.id === chosenFile.id)) {
           candidates.unshift(suggestions.find(candidate => candidate.id === chosenFile.id) ?? fromLibrary(chosenFile));
         }
-        const summary = suggestions.length === 1 ? t("Revisar grabación local", "Review local recording")
+        const summary = row.pathConflict ? t("Comparar ruta e identificador", "Compare path and identifier")
+          : suggestions.length === 1 ? t("Revisar grabación local", "Review local recording")
           : suggestions.length ? `${suggestions.length} ${t("grabaciones locales para comparar", "local recordings to compare")}`
           : t("Buscar en Biblioteca", "Search Library");
         const radio = (id: string) => `<input type="radio" id="audio-match-${index}-${id ? `file-${h(id)}` : "original"}" name="audio-match-${index}" data-audio-match="${index}" value="${h(id)}" ${id === (selected ?? "") ? "checked" : ""} ${disabled()}>`;
@@ -672,11 +674,14 @@ export function createAudioLibrary(hooks: Hooks) {
         return `<li class="audio-playlist-entry" value="${index + 1}"><span>${index + 1}</span><div><strong id="audio-import-title-${index}">${h(row.entry.title)}</strong><small>${h(metadata)}</small></div>
           ${!local ? `<details class="audio-match" id="audio-import-match-${index}"><summary id="audio-match-summary-${index}" aria-describedby="audio-import-title-${index}">${summary}</summary>
             <fieldset><legend class="sr-only">${h(t("Grabaciones locales para ", "Local recordings for ") + row.entry.title)}</legend>
+              ${row.pathConflict ? `<p class="field-note">${t("La ruta y el identificador apuntan a grabaciones distintas. Escúchalas antes de elegir.", "The path and identifier point to different recordings. Listen to them before choosing.")}</p>` : ""}
               <label class="audio-match-option">${radio("")}<span>${t("Conservar referencia original", "Keep original reference")}</span></label>
               <label class="search-control audio-match-search">${icon("search")}<input type="search" id="audio-match-search-${index}" data-match-query="${index}"
                 value="${h(query)}" placeholder="${searchLabel}" aria-label="${searchLabel}" maxlength="180" ${disabled()}></label>
               <div class="audio-match-candidates">${candidates.map(candidate => {
-                const details = [candidate.artist, candidate.album, candidate.duration === null ? "" : durationLabel(candidate.duration), candidate.versionMatches ? t("Coincide el texto de la versión", "Version text matches") : ""].filter(Boolean).join(" · ");
+                const match = candidate.matchedBy === "path" ? t("Coincide con la ruta", "Matches path")
+                  : candidate.matchedBy === "identifier" ? t("Coincide con el identificador", "Matches identifier") : "";
+                const details = [match, candidate.artist, candidate.album, candidate.duration === null ? "" : durationLabel(candidate.duration), candidate.versionMatches ? t("Coincide el texto de la versión", "Version text matches") : ""].filter(Boolean).join(" · ");
                 const filePath = localFiles.get(candidate.id)?.path;
                 const active = playing?.id === candidate.id && playing.index === index;
                 const listen = active ? t("Terminar escucha", "End preview") : t("Escuchar", "Listen");
