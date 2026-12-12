@@ -1465,6 +1465,7 @@ try {
   await page.getByText("Ningún resultado cargado coincide.").waitFor();
   await page.getByRole("button", {name: "Cargar más"}).click();
   await edition.waitFor();
+  assert.equal(await edition.evaluate(button => button === document.activeElement), true, "Pagination focuses the first new matching edition");
   assert.equal(await page.getByRole("button", {name: "Otra lectura"}).count(), 0);
   assert.equal(await catalogFilter.inputValue(), "edicion");
   await edition.press("Enter");

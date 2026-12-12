@@ -698,7 +698,23 @@ export function createFileSources(hooks: FileSourceHooks) {
       } break;
       case "file-source-parent": if (!busy) { folder = trail.pop()?.id ?? null; await browseCloud(); } break;
       case "file-source-cloud-root": if (!busy) { folder = null; sharedUrl = null; trail = []; await browseCloud(); } break;
-      case "file-source-more": if (tab === "public") { if (publicPage?.nextCursor) await inspectPublic(publicPage.nextCursor); } else if (cloudPage?.nextCursor) await browseCloud(cloudPage.nextCursor); break;
+      case "file-source-more": {
+        if (busy) break;
+        if (tab !== "public") {
+          if (cloudPage?.nextCursor) await browseCloud(cloudPage.nextCursor);
+          break;
+        }
+        if (!publicPage?.nextCursor) break;
+        const previous = publicPage;
+        const known = new Set(previous.entries.map(entry => entry.id));
+        await inspectPublic(publicPage.nextCursor);
+        if (!isCatalogSearch(previous) || publicPage?.sourceUrl !== previous.sourceUrl) break;
+        const more = document.querySelector<HTMLElement>('[data-action="file-source-more"]');
+        if (document.activeElement !== document.body && document.activeElement !== more) break;
+        const firstNew = Array.from(document.querySelectorAll<HTMLElement>('[data-action="file-source-entry"]'))
+          .find(button => button.dataset.id && !known.has(button.dataset.id));
+        (firstNew ?? more ?? document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']"))?.focus();
+      } break;
       case "file-source-review":
         if (!busy && canReviewPublicSelection()) { publicSelectionReview = !publicSelectionReview; hooks.render(); }
         break;
