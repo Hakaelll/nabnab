@@ -306,8 +306,12 @@ export function createStemsTool(hooks: Hooks) {
           <div><p class="field-note">${t("Trabajo de separación", "Separation job")} · ${h(job.folder)}</p>
             <strong role="status">${stateLabel(job.state, t)}</strong>
             ${job.error ? `<p class="field-note">${h(job.error.message)}</p>` : ""}</div>
-          ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "secondary",
-            `id="stems-export-job" data-id="${h(job.id)}" data-focus-inspector`)}
+          <div class="button-group stems-job-actions">
+            ${activeJob(job) ? action("cancel-job", t("Cancelar exportación", "Cancel export"), "close", "quiet",
+              `id="stems-cancel-export" data-id="${h(job.id)}"`) : ""}
+            ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "secondary",
+              `id="stems-export-job" data-id="${h(job.id)}" data-focus-inspector`)}
+          </div>
         </div>` : ""}
       </form>${results()}
     </section>`;

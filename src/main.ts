@@ -1215,7 +1215,12 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       (document.getElementById(controlId)??document.getElementById('course-materials-heading'))?.focus();
       break;
     }
-    case 'cancel-job':await actOnJobs([id],'cancel');break;
+    case 'cancel-job':
+      if (button.id === 'stems-cancel-export' && document.activeElement === button) {
+        document.getElementById('stems-export-job')?.focus({preventScroll:true});
+      }
+      await actOnJobs([id],'cancel');
+      break;
     case 'discard-direct-partial': {
       const moveFocus = document.activeElement === button;
       const scope = inspectorBody.contains(button) ? inspectorBody : required('#page-content');

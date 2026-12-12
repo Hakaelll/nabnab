@@ -34,6 +34,8 @@ El paquete usa Spleeter de Deezer en FP16, convertido para sherpa-onnx 2.0.1. La
 
 La cola comparte el límite de procesamiento con ampliación y transcripción. Cancelar la muestra o la tarea detiene su proceso. Si cancelas mientras la muestra se está cargando en el reproductor, nabnab descarta el resultado y libera sus archivos temporales. Los fragmentos de inferencia solapados acotan la memoria y los archivos intermedios se eliminan al terminar. Si cierras nabnab por la fuerza, el siguiente inicio retira los temporales que quedaron en la carpeta privada de previsualizaciones. Las pistas exportadas siguen disponibles en Biblioteca. El límite de 30 minutos por archivo acota el espacio temporal.
 
+Para detener una exportación activa, pulsa **Cancelar exportación** en Herramientas, junto al estado del trabajo. Si ya preparaste otra muestra, sigue disponible para escucharla o volver a exportar. **Ver en Descargas** abre el detalle de la tarea.
+
 Al recuperar una separación interrumpida, nabnab elimina los temporales de inferencia que quedaron dentro de su carpeta de trabajo. Conserva las salidas y los datos que permiten recuperar una publicación. Puedes reintentar la separación desde Descargas.
 
 ## Verificación

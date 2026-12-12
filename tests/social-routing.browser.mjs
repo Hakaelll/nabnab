@@ -393,10 +393,15 @@ const fixture = `
       return new Promise((_, reject) => fixture.pendingSamples.push(reject));
     }
     if (cmd === "queue_stems" && location.search === "?stems-listening") {
-      const job = {id: "stems-export-fixture", runId: 1, title: "Separación de prueba", state: "pending", createdAt: 1, updatedAt: 1,
+      const time = state.jobs.filter(job => job.source.kind === "stems").length + 1;
+      const job = {id: "stems-export-fixture-" + time, runId: 1, title: "Separación de prueba", state: "pending", createdAt: time, updatedAt: time,
         folder: state.settings.folder, outputs: [], source: {kind: "stems", selection: {libraryId: "stems-input", inputHash: "fixture"}}};
       state.jobs.push(job);
       return [job];
+    }
+    if (cmd === "job_action" && args.action === "cancel" && location.search === "?stems-listening") {
+      state.jobs = state.jobs.map(job => args.ids.includes(job.id) ? {...job, state: "cancelled", updatedAt: job.updatedAt + 1} : job);
+      return state;
     }
     if (cmd === "image_assets_inspect") return {images: [{width: 320, height: 240}]};
     if (cmd === "upscale_preview" || cmd === "background_preview") {
@@ -2079,18 +2084,31 @@ try {
   await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
   await sampleTransport.waitFor();
   assert.equal(await exportStems.isDisabled(), true);
+  const cancelExport = stemsJob.getByRole("button", {name: "Cancelar exportación", exact: true});
+  await cancelExport.press("Enter");
+  await stemsJob.getByRole("status").getByText("Cancelado").waitFor();
+  assert.equal(await cancelExport.count(), 0);
+  assert.equal(await inspectStems.evaluate(button => button === document.activeElement), true);
+  assert.equal(await exportStems.isEnabled(), true);
+  assert.equal(await sampleTransport.isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "job_action").map(call => call.args)),
+    [{ids: ["stems-export-fixture-1"], action: "cancel"}]);
+  await exportStems.press("Enter");
+  await stemsJob.getByRole("status").getByText("Pendiente").waitFor();
+  await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
+  await sampleTransport.waitFor();
   await page.evaluate(async () => {
     const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
-    const pending = fixture.state.jobs.find(job => job.id === "stems-export-fixture");
-    const job = {...pending, state: "error", updatedAt: 2, error: {code: "fixture", message: "Fallo de separación de prueba."}};
+    const pending = fixture.state.jobs.find(job => job.id === "stems-export-fixture-2");
+    const job = {...pending, state: "error", updatedAt: pending.updatedAt + 1, error: {code: "fixture", message: "Fallo de separación de prueba."}};
     await emit("job-update", job);
   });
   await stemsJob.getByText("Fallo de separación de prueba.").waitFor();
-  assert.equal(await exportStems.isEnabled(), true);
+  await page.waitForFunction(() => document.getElementById("stems-export")?.matches(":enabled"));
   await inspectStems.press("Enter");
   const closeStemsDetails = page.locator('[data-action="close-inspector"]');
   await closeStemsDetails.waitFor();
-  assert.equal(await closeStemsDetails.evaluate(button => button === document.activeElement), true);
+  await page.waitForFunction(() => document.activeElement?.matches('[data-action="close-inspector"]'));
   await closeStemsDetails.press("Enter");
   await page.locator('button[data-page="home"]').click();
   await sampleTransport.waitFor({state: "hidden"});
