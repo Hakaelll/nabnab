@@ -33,7 +33,8 @@ fn cache_file(name: &str) -> bool {
         .filter(|_| name.len() < 180) else {
         return false;
     };
-    let mut fields = stem.strip_suffix("-stored").unwrap_or(stem).rsplit('-');
+    let mut fields = stem.strip_suffix("-stored").or_else(|| stem.strip_suffix("-scene"))
+        .unwrap_or(stem).rsplit('-');
     let last = fields.next().unwrap_or_default();
     let decimal = |value: &str| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
     if !decimal(last) {
@@ -69,7 +70,13 @@ pub fn thumbnail_path(root: &Path, item: &library::LibraryItem, stored: bool) ->
         let hash = format!("{:x}", Sha256::digest(path.to_string_lossy().as_bytes()));
         format!("-{}", &hash[..16])
     }).unwrap_or_default();
-    let variant = if stored { "-stored" } else { &cover };
+    let variant = if stored {
+        "-stored"
+    } else if item.kind == "video" && cover.is_empty() {
+        "-scene"
+    } else {
+        &cover
+    };
     Ok(root.join(format!("{}-{}-{stamp}{variant}.jpg", item.id, metadata.len())))
 }
 #[derive(Serialize)]
@@ -192,6 +199,50 @@ fn complete_jpeg(path: &Path, size: u64) -> std::io::Result<bool> {
     Ok(marker == [0xff, 0xd9])
 }
 
+fn preview_offset(duration: Option<f64>) -> Option<f64> {
+    duration.filter(|s| s.is_finite() && *s >= 0.5).map(|s| (s * 0.15).min(2.0))
+}
+
+async fn render_thumbnail(
+    engines: &Path,
+    input: &Path,
+    pending: &Path,
+    stored: bool,
+    sample: bool,
+    duration: Option<f64>,
+) -> Result<(), String> {
+    let mut args = ["-hide_banner", "-v", "error", "-nostdin", "-n", "-protocol_whitelist", "file",
+        "-format_whitelist", "mov,matroska,webm,avi,mp3,aac,ogg,wav,flac,asf,mpeg,mpegts,image2,jpeg_pipe,png_pipe,webp_pipe,bmp_pipe,gif"]
+        .map(str::to_owned).to_vec();
+    if stored {
+        args.push("-noautorotate".into());
+    }
+    if let Some(offset) = preview_offset(duration).filter(|_| sample) {
+        args.extend(["-ss".into(), format!("{offset:.3}")]);
+    }
+    args.extend(["-i".into(), input.to_string_lossy().into_owned()]);
+    let mut filter = String::from("scale=320:180:force_original_aspect_ratio=decrease");
+    if sample {
+        // Skip attached artwork and buffer only scaled frames, even for 4K sources.
+        args.extend(["-map".into(), "0:V:0".into()]);
+        filter.push_str(",thumbnail=8");
+    }
+    args.extend(["-vf".into(), filter, "-frames:v".into(), "1".into()]);
+    if stored {
+        args.extend(["-map_metadata".into(), "-1".into()]);
+    }
+    args.extend(["-q:v".into(), "5".into(), pending.to_string_lossy().into_owned()]);
+    let (_sender, cancel) = watch::channel(false);
+    let result = engine::tool(engines, "ffmpeg.exe", args, cancel).await;
+    let size = fs::metadata(pending).map(|meta| meta.len()).unwrap_or(0);
+    if result.is_ok() && complete_jpeg(pending, size).unwrap_or(false) {
+        return Ok(());
+    }
+    remove_thumbnail(pending).map_err(|e| e.to_string())?;
+    result.map_err(|e| failure::sanitize(&e))?;
+    Err("The thumbnail could not be generated.".into())
+}
+
 pub async fn thumbnail(app: &AppHandle, state: &Arc<AppState>, id: &str, stored: bool) -> Result<String, String> {
     let item = {
         let guard = state.repository.lock().unwrap();
@@ -245,31 +296,22 @@ pub async fn thumbnail(app: &AppHandle, state: &Arc<AppState>, id: &str, stored:
         let pending = published.with_extension(PENDING_SUFFIX.trim_start_matches('.'));
         remove_thumbnail(&pending).map_err(|e| e.to_string())?;
         let engines = dependencies::engine_root(app)?;
-        let (_sender, cancel) = watch::channel(false);
-        let mut args = ["-hide_banner", "-v", "error", "-nostdin", "-n", "-protocol_whitelist", "file",
-            "-format_whitelist", "mov,matroska,webm,avi,mp3,aac,ogg,wav,flac,asf,mpeg,mpegts,image2,jpeg_pipe,png_pipe,webp_pipe,bmp_pipe,gif"]
-            .map(str::to_owned).to_vec();
-        if stored {
-            args.push("-noautorotate".into());
-        }
-        args.extend(["-i".into(), input.to_string_lossy().into_owned(), "-vf".into(),
-            "scale=320:180:force_original_aspect_ratio=decrease".into(), "-frames:v".into(), "1".into()]);
-        if stored {
-            args.extend(["-map_metadata".into(), "-1".into()]);
-        }
-        args.extend(["-q:v".into(), "5".into(), pending.to_string_lossy().into_owned()]);
-        if let Err(e) = engine::tool(&engines, "ffmpeg.exe", args, cancel).await {
-            let _ = remove_thumbnail(&pending);
-            return Err(failure::sanitize(&e));
-        }
-        let size = fs::metadata(&pending).map(|meta| meta.len()).unwrap_or(0);
-        if !complete_jpeg(&pending, size).unwrap_or(false) {
-            let _ = remove_thumbnail(&pending);
-            return Err("The thumbnail could not be generated.".into());
+        let sample = item.kind == "video" && item.details.audio_cover.is_none();
+        let generate = |sample| render_thumbnail(&engines, &input, &pending, stored, sample, item.duration);
+        // A clip with an incorrect duration can yield no frame at the requested offset.
+        if !sample || generate(true).await.is_err() {
+            generate(false).await?;
         }
         if let Err(error) = fs::rename(&pending, &published) {
             let _ = remove_thumbnail(&pending);
             return Err(format!("Could not publish the thumbnail: {error}"));
+        }
+        if let Some(old_stem) = published.file_name().and_then(|v| v.to_str())
+            .and_then(|s| s.strip_suffix("-scene.jpg")) {
+            let old = cache.join(format!("{old_stem}.jpg"));
+            if fs::symlink_metadata(&old).is_ok_and(|m| m.is_file() && !library::is_link(&m)) {
+                let _ = remove_thumbnail(&old);
+            }
         }
         if let Err(error) = trim(&cache, Some(&published), CACHE_FILES, CACHE_BYTES) {
             let _ = remove_thumbnail(&published);
@@ -306,6 +348,13 @@ mod tests {
 
     #[test]
     fn startup_removes_interrupted_thumbnail_writes() {
+        assert!(cache_file("a-b-10-25-scene.jpg"));
+        assert!(cache_file("a-b-10-25-scene.pending.jpg"));
+        assert!(!cache_file("unrelated-scene.jpg"));
+        assert_eq!(preview_offset(Some(4.0)), Some(0.6));
+        assert_eq!(preview_offset(Some(3600.0)), Some(2.0));
+        assert_eq!(preview_offset(Some(0.04)), None);
+        assert_eq!(preview_offset(None), None);
         let root = std::env::temp_dir().join(format!("nabnab-thumbnails-{}", std::process::id()));
         let cache = root.join("thumbnail-cache");
         fs::create_dir(&root).unwrap();

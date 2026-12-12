@@ -15,6 +15,8 @@ The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps 
 3. To add files you already have, open **Library** and import files or folders in place. Double-click a media file to open it.
 4. Open [**Tools**](docs/brand/tools.webp) to convert, trim, or process a file. Use **Choose from library** to [preview your files](docs/brand/inputs.webp) before editing. The queue writes a new output and keeps the source file.
 
+In the current `main` build, Library and Tools share a video preview chosen from a short sample near the start of the clip. This helps with blank opening frames. If sampling fails, nabnab tries the first frame. The 0.4.0 installer still uses the first frame.
+
 The Home animation pauses when you leave Home or minimize nabnab. Use **Settings → Appearance** to reduce motion or switch to opaque surfaces.
 
 After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
