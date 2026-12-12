@@ -48,6 +48,18 @@ Las superficies de trabajo comparten los controles, foco visible y jerarquía de
 
 Las capturas de OmniGet orientaron la organización de los apartados. Descargas separa los trabajos en curso, en espera y finalizados, con una línea de progreso amplia y miniaturas locales cuando existen. Herramientas muestra categorías con iconos propios y recuentos derivados del directorio de operaciones. Buscar filtra las categorías y abrir una lleva a su área de trabajo. Ajustes usa iconos en su segundo nivel de navegación. Las capturas utilizan datos sintéticos a 1180 × 780 y 900 × 620. [Descargas](sections-downloads-after.png) · [Herramientas](sections-tools-after.png) · [Biblioteca](sections-library-after.png) · [Ajustes](sections-settings-after.png)
 
+## Acabado de la versión 0.4.0
+
+[Inicio](brand/home.webp) conserva el emblema y la trama. Dos haces de líneas recorren los bordes superior e inferior. Las cinco geometrías interpolan sus posiciones con el mismo reloj y los mismos tonos que los quince patrones de caracteres. El centro permanece despejado. La capa de líneas limita su resolución a 2000 × 1300 y comparte las pausas y el ajuste de movimiento del campo.
+
+La entrada inicial mide 60 px de alto con texto de 15 px. Al analizar una fuente se compacta a 54 px. La acción principal se ilumina al introducir texto. El botón de borrar descarta el análisis pendiente y devuelve el foco al campo. La ayuda de Mayús + Intro desaparece en la vista previa.
+
+[Herramientas a 900 × 620](brand/tools.webp) usa trazos superpuestos para identificar cada categoría y una cuadrícula de acciones que se compacta en ventanas bajas. Biblioteca y Descargas tienen ilustraciones de bienvenida. Los archivos de audio usan un disco dibujado en CSS. Ajustes, Plataformas y las herramientas comparten superficies de trabajo de grafito y la selección lateral de plata.
+
+[Perfiles de salida](brand/profiles.webp) separa la acción del formato y los códecs. Cada opción tiene su propio símbolo y la selección se marca con una verificación. Se conserva el control HTML para el teclado y el envío de formularios. En motores sin soporte para [selectores personalizables](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Customizable_select) se usa el menú nativo.
+
+El [selector de archivos](brand/inputs.webp) muestra cada miniatura junto a las dimensiones, duración y tamaño disponibles. La selección permanece a la vista durante la edición. Las miniaturas usan la cola de la biblioteca y solo se solicitan al acercarse a la zona visible.
+
 ## Archivo de referencia Graphite
 
 > Luminous terminal lattice. Build dark, bordered product surfaces around precise white typography and sparse bursts of spectral light.

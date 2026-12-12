@@ -8,12 +8,14 @@ While nabnab is open, press **Ctrl + Space** to paste a link into a small deskto
 
 ## Get started
 
-The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps your installation folder and app data. This README describes the current `main` branch. Check the release notes for the features bundled in the installer. [Release notes](docs/releases/0.3.1.md) · [Migration guide](docs/MIGRATION.md)
+The unsigned Windows installer requires WebView2. Upgrading from ytnabber keeps your installation folder and app data. This README describes the current `main` branch. Check the release notes for the features bundled in the installer. [Release notes](docs/releases/0.4.0.md) · [Migration guide](docs/MIGRATION.md)
 
-1. Paste a link in **Home** or import a list of links from a `.txt` file. Choose a download profile after nabnab analyzes the link.
+1. Paste a link in **Home** or import a list of links from a `.txt` file. Use **Shift + Enter** to add another line. Choose an [output profile](docs/brand/profiles.webp) after analysis, or clear the input to cancel the lookup.
 2. Click **Download** or **Add to queue**. Follow the job in **Downloads**. Verified outputs appear in **Library**.
 3. To add files you already have, open **Library** and import files or folders in place. Double-click a media file to open it.
-4. Open **Tools** to convert, trim, or process a file. The queue writes a new output and keeps the source file.
+4. Open [**Tools**](docs/brand/tools.webp) to convert, trim, or process a file. Use **Choose from library** to [preview your files](docs/brand/inputs.webp) before editing. The queue writes a new output and keeps the source file.
+
+The Home animation pauses when you leave Home or minimize nabnab. Use **Settings → Appearance** to reduce motion or switch to opaque surfaces.
 
 After a restart, interrupted jobs are paused for review. Choose **Retry** to run a job again or **Resume** when a supported server copy has saved bytes. nabnab creates a separate output if a file already exists. [Download profiles and formats](docs/PLATFORMS.md) · [Local tools](docs/TOOLS.md)
 
