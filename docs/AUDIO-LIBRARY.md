@@ -54,6 +54,8 @@ En **Listas → Importar lista** puedes abrir M3U, M3U8, PLS o CSV en UTF-8. En 
 
 **Buscar en la lista** localiza entradas por título, artista o versión. **Solo referencias** oculta las entradas que ya correspondían a un archivo local al importar. Conserva los números de la lista original y las elecciones hechas, incluso si una búsqueda las oculta. **Preparar lista** incluye todas las entradas.
 
+Si una lista solo contiene rutas y las carpetas cambiaron, nabnab usa el nombre del archivo de audio sin la extensión para sugerir pistas de Biblioteca. La ruta original se conserva hasta que elijas una grabación. Si guardaste una lista antigua con la extensión en el título, puedes encontrar las sugerencias en **Revisar referencias**.
+
 ![Dos referencias de una lista de 42 entradas con una grabación local elegida, con datos de prueba](audio-playlist-reference-filter.webp)
 
 Pulsa **Escuchar** debajo de una grabación para reproducirla desde el inicio en la barra compartida. La elección sigue en su radio correspondiente. **Terminar escucha**, salir de Audio o llegar al final vuelve a la pista anterior, con su punto de reproducción y estado de pausa. También puedes escuchar los resultados de búsqueda en **Revisar referencias**.

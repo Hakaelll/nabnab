@@ -325,9 +325,20 @@ fn match_rows<'a>(
     }
     rows.into_iter()
         .map(|row| {
+            let source_path = row
+                .locator
+                .as_deref()
+                .and_then(|value| local_path(value, directory));
+            let filename_title = source_path
+                .as_deref()
+                .filter(|path| crate::library::extension_kind(path) == Some("audio"))
+                .and_then(Path::file_stem)
+                .and_then(|stem| stem.to_str())
+                .and_then(tag);
             let title = row
                 .title
                 .clone()
+                .or_else(|| filename_title.clone())
                 .or_else(|| {
                     row.locator
                         .as_deref()
@@ -337,10 +348,6 @@ fn match_rows<'a>(
                 .or_else(|| row.id.as_deref().and_then(tag))
                 .unwrap_or_else(|| "Untitled track".into());
             let id_matches = row.id.as_deref().and_then(|id| by_id.get(id));
-            let source_path = row
-                .locator
-                .as_deref()
-                .and_then(|value| local_path(value, directory));
             let exact_path = source_path.as_deref().and_then(|path| by_path.get(&path_key(path)).copied());
             let exact = match (id_matches.map(Vec::as_slice), exact_path) {
                 (Some([item]), None) => Some(*item),
@@ -388,7 +395,18 @@ fn match_rows<'a>(
                 let mut suggestions = if exact.is_some() {
                     exact.as_slice().to_vec()
                 } else {
-                    id_matches.or_else(|| by_title.get(&normal(&title))).cloned().unwrap_or_default()
+                    id_matches
+                        .or_else(|| by_title.get(&normal(&title)))
+                        .or_else(|| {
+                            // Older imports stored the entire filename as the inferred title.
+                            let filename = source_path.as_deref()?.file_name()?.to_str()?;
+                            if !reviewing_saved || tag(filename).as_deref() != Some(title.as_str()) {
+                                return None;
+                            }
+                            by_title.get(&normal(filename_title.as_deref()?))
+                        })
+                        .cloned()
+                        .unwrap_or_default()
                 };
                 if let Some(path_item) = exact_path {
                     if !suggestions.iter().any(|item| item.id == path_item.id) {
@@ -706,6 +724,39 @@ mod tests {
         serde_json::from_value(serde_json::json!({"id":id,"path":format!("C:/library/{id}.wav"),"name":format!("{id}.wav"),
             "kind":"audio","size":42,"duration":200,"addedAt":1,"collections":[],"tags":[],
             "details":{"audio":{"title":"La canción","artist":"Una artista","album":album}}})).unwrap()
+    }
+
+    #[test]
+    fn moved_playlist_paths_suggest_recordings_without_replacing_references() {
+        let library = [
+            track("studio", "Studio recording"),
+            track("concert", "Live recording"),
+        ];
+        let directory = Path::new("C:/exports");
+        let mut rows = parse_m3u(concat!(
+            "#EXTM3U\nOld music/La canción.MP3\n",
+            "#EXTINF:200,Another recording\nOld music/La canción.MP3\n",
+        ))
+        .unwrap();
+        rows.extend(parse_pls("[playlist]\nFile1=Moved albums/La canción.flac\n").unwrap());
+        let result = match_rows(rows, directory, &library);
+        assert!(matches!(&result[0].entry,
+            PlaylistEntry::Missing { title, locator, .. }
+                if title == "La canción" && locator == "Old music/La canción.MP3"));
+        assert_eq!(result[0].candidates.len(), 2);
+        assert!(result[1].candidates.is_empty());
+        assert!(matches!(result[2].entry, PlaylistEntry::Missing { .. }));
+        assert_eq!(result[2].candidates.len(), 2);
+
+        let old_entry = PlaylistEntry::Missing {
+            title: "La canción.MP3".into(),
+            locator: "C:/exports/Old music/La canción.MP3".into(),
+            hints: None,
+        };
+        let legacy = match_rows(vec![Row::from_saved(&old_entry)], directory, &library);
+        assert!(matches!(&legacy[0].entry,
+            PlaylistEntry::Missing { title, .. } if title == "La canción.MP3"));
+        assert_eq!(legacy[0].candidates.len(), 2);
     }
 
 
