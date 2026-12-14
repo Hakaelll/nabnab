@@ -220,17 +220,50 @@ export function createUpscaleTool(hooks: Hooks) {
       ${frame("upscale-before", original, before)}${frame("upscale-after", processed, after)}
     </div>${zoomed ? `<p class="field-note" id="upscale-pan-note">${t("Usa las flechas o las barras en cualquiera de las dos vistas. La otra sigue el mismo punto.", "Use the arrow keys or scrollbars in either view. The other follows the same point.")}</p>` : ""}` : `<figure class="upscale-wipe" style="--split:${split}%;--crop-ratio:${preview.cropWidth / preview.cropHeight}">
       <figcaption><span>${original}</span><span>${processed}</span></figcaption>
-      <div class="asset-preview-image upscale-wipe-frame">${before}${after}<span class="upscale-wipe-divider" aria-hidden="true"></span></div>
+      <div class="asset-preview-image upscale-wipe-frame">${before}${after}<span class="upscale-wipe-divider" aria-hidden="true"></span>
+        <span class="upscale-wipe-handle" aria-hidden="true">${icon("back")}${icon("arrow")}</span></div>
       <label for="upscale-split">${t("Original visible", "Visible original")} <span class="upscale-split-value" aria-hidden="true">${split}%</span></label>
       <input id="upscale-split" type="range" min="0" max="100" value="${split}" aria-valuetext="${t(`${split}% de original`, `${split}% original`)}" ${disabled()}>
     </figure>`}<p class="field-note">${t("Recorte", "Crop")} ${preview.cropWidth} × ${preview.cropHeight} px · x=${preview.cropX}, y=${preview.cropY} · ${t("Imagen completa", "Full image")} ${d.width} × ${d.height} → ${d.outputWidth} × ${d.outputHeight} px</p>`;
   }
 
   function bind() {
-    if (!zoomed || comparisonMode !== "pair") return;
+    if (comparisonMode === "wipe") {
+      const slider = document.querySelector<HTMLInputElement>("#upscale-split");
+      const frame = slider?.closest(".upscale-wipe")?.querySelector<HTMLElement>(".upscale-wipe-frame");
+      if (!slider || !frame) return;
+      const moveSplit = (event: PointerEvent) => {
+        const {left, width} = frame.getBoundingClientRect();
+        if (width <= 0 || slider.disabled) return;
+        const value = Math.round(((event.clientX - left) / width) * 100);
+        slider.valueAsNumber = Math.max(0, Math.min(100, value));
+        syncSplit(slider);
+      };
+      frame.onpointerdown = event => {
+        if (!event.isPrimary || event.button !== 0 || slider.disabled) return;
+        event.preventDefault();
+        frame.setPointerCapture(event.pointerId);
+        slider.focus({preventScroll: true});
+        moveSplit(event);
+      };
+      frame.onpointermove = event => {
+        if (frame.hasPointerCapture(event.pointerId)) moveSplit(event);
+      };
+      return;
+    }
+    if (!zoomed) return;
     const before = document.getElementById("upscale-before");
     const after = document.getElementById("upscale-after");
     if (before && after) bindComparisonPan([before, after], pan);
+  }
+
+  function syncSplit(slider: HTMLInputElement) {
+    split = slider.valueAsNumber;
+    const wipe = slider.closest<HTMLElement>(".upscale-wipe");
+    wipe?.style.setProperty("--split", `${split}%`);
+    const value = wipe?.querySelector(".upscale-split-value");
+    if (value) value.textContent = `${split}%`;
+    slider.setAttribute("aria-valuetext", t(`${split}% de original`, `${split}% original`));
   }
 
   function render() {
@@ -353,12 +386,7 @@ export function createUpscaleTool(hooks: Hooks) {
       return true;
     }
     if (target instanceof HTMLInputElement && target.id === "upscale-split") {
-      split = target.valueAsNumber;
-      const wipe = target.closest<HTMLElement>(".upscale-wipe");
-      wipe?.style.setProperty("--split", `${split}%`);
-      const value = wipe?.querySelector(".upscale-split-value");
-      if (value) value.textContent = `${split}%`;
-      target.setAttribute("aria-valuetext", t(`${split}% de original`, `${split}% original`));
+      syncSplit(target);
       return true;
     }
     if (target instanceof HTMLInputElement && target.dataset.upscaleId) {

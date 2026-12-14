@@ -23,7 +23,7 @@ In **Side by side**, choose **Zoom both 2×** to inspect a detail. Focus either 
 
 ![Matched native crop comparison on an illustration](upscale-preview.png)
 
-Choose **Slider** to see the two images overlaid in the same frame. Move **Visible original** with the pointer or arrow keys. **Home** shows the processed crop and **End** shows the original. **Side by side** returns to the paired view. Both views use the same generated sample.
+Choose **Slider** to see the two images overlaid in the same frame. Drag the divider across the image or use **Visible original** with the arrow keys. **Home** shows the processed crop and **End** shows the original. **Side by side** returns to the paired view. Both views use the same generated sample.
 
 ![Slider comparison using synthetic crops in Edge](upscale-slider.png)
 
