@@ -454,6 +454,23 @@ const fixture = `
         return {...fixture.librivox, sourceUrl: args.url, title: "Catálogo de prueba", assets: [],
           entries: [entry], nextCursor: args.cursor ? null : "2"};
       }
+      if (fixture.zenodoNavigation) {
+        const community = "https://zenodo.org/communities/example";
+        const versions = "https://zenodo.org/api/records?q=conceptrecid%3A100&all_versions=true";
+        const entry = (id, title) => ({id: "zenodo:" + id, title, url: "https://zenodo.org/records/" + id});
+        const basePage = {provider: "zenodo", sourceUrl: args.url, assets: [], entries: [], warnings: [], nextCursor: null};
+        if (args.url === community) return {...basePage, title: "Climate catalog",
+          entries: args.cursor ? [entry(123, "Rainfall observations")] : [entry(222, "Temperature observations")],
+          nextCursor: args.cursor ? null : "2"};
+        if (args.url === versions) return {...basePage, title: "Rainfall versions",
+          entries: [entry(123, "Rainfall · v2"), entry(122, "Rainfall · v1")]};
+        const recordId = args.url.split("/").at(-1);
+        const version = recordId === "122" ? "v1" : "v2";
+        return {...basePage, title: "Rainfall observations · " + version,
+          zenodo: {recordId, familyId: "100", version, versionsUrl: versions},
+          assets: [{id: recordId + ":csv", sourceUrl: args.url, filename: "rainfall.csv",
+            title: "Rainfall", mime: "text/csv", size: 300, version, original: true}]};
+      }
       if (fixture.zenodoRefreshFails) throw "Zenodo is temporarily unavailable.";
       const sourceUrl = "https://zenodo.org/records/123";
       const assets = [["large", 1610612736], ["unknown", null], ["small", 100]];
@@ -951,6 +968,44 @@ try {
   assert.equal(await page.getByRole("button", {name: "Revisar descarga", exact: true}).isEnabled(), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
 
+  for (const viewport of [{ width: 900, height: 620 }, wideViewport]) {
+    await load();
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => { fixture.zenodoNavigation = true; });
+    await inspect("https://zenodo.org/communities/example");
+    const filterRecords = page.locator("#file-source-query");
+    await filterRecords.fill("rainfall");
+    await page.getByRole("button", {name: "Cargar más", exact: true}).press("Enter");
+    const record = page.getByRole("button", {name: "Rainfall observations", exact: true});
+    await record.press("Enter");
+    const versionHistory = page.getByRole("button", {name: "Historial de versiones", exact: true});
+    const latestFile = page.locator('[data-file-source-select="123:csv"]');
+    await latestFile.check();
+    await page.locator("#file-source-copy-filter").selectOption("missing");
+    await filterRecords.fill("csv");
+    await versionHistory.press("Enter");
+    await page.getByRole("heading", {name: "Rainfall versions", exact: true}).waitFor();
+    await filterRecords.fill("v1");
+    const older = page.getByRole("button", {name: "Rainfall · v1", exact: true});
+    await older.press("Enter");
+    const olderFile = page.locator('[data-file-source-select="122:csv"]');
+    assert.equal(await olderFile.isChecked(), false);
+    assert.equal(await versionHistory.count(), 0);
+    await page.getByRole("button", {name: "Volver a versiones", exact: true}).press("Enter");
+    assert.equal(await filterRecords.inputValue(), "v1");
+    assert.equal(await older.evaluate(button => button === document.activeElement), true);
+    await page.getByRole("button", {name: "Volver al registro", exact: true}).press("Enter");
+    assert.equal(await latestFile.isChecked(), true);
+    assert.equal(await filterRecords.inputValue(), "csv");
+    assert.equal(await page.locator("#file-source-copy-filter").inputValue(), "missing");
+    assert.equal(await versionHistory.evaluate(button => button === document.activeElement), true);
+    await page.getByRole("button", {name: "Volver a la comunidad", exact: true}).press("Enter");
+    assert.equal(await filterRecords.inputValue(), "rainfall");
+    assert.equal(await record.evaluate(button => button === document.activeElement), true);
+    const requests = await page.evaluate(() => fixture.calls.filter(call => call.cmd.startsWith("queue_")).length);
+    assert.equal(requests, 0);
+  }
+  await page.setViewportSize({ width: 900, height: 620 });
   await page.goto(base + "?upscale");
   await page.locator('button[data-page="tools"]').click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="image"]').click();

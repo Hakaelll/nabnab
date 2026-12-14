@@ -134,7 +134,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let languages: CatalogLanguage[] = [];
   let loadingLanguages = false;
   let publicPage: PublicPage | null = null;
-  let catalogReturn: { page: PublicPage; entryId: string; mode: CatalogSearch | null; query: string } | null = null;
+  const publicTrail: { page: PublicPage; label: string; restore(): void }[] = [];
   let returnToSource: (() => void) | null = null;
   let cloudPage: CloudPage | null = null;
   let connections: ConnectionStatus[] | null = null;
@@ -161,6 +161,32 @@ export function createFileSources(hooks: FileSourceHooks) {
   const exports = new Map<string, string>();
   function clearPublicSelection() { publicSelected.clear(); publicSelectionReview = false; zenodoReviewStale = false; zenodoReviewUpdate = null; checkedCopy = null; arxivDetails = null; }
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
+  function rememberPublicPage(page: PublicPage, label: string, focus: string) {
+    const previous = {
+      searchMode, query, filter, localCopyFilter, reader, chapterLanguage, publicSelectionReview,
+      zenodoReviewStale, zenodoReviewUpdate, checkedCopy, arxivDetails, selected: [...publicSelected],
+    };
+    publicTrail.push({ page, label, restore() {
+      publicPage = page;
+      url = page.sourceUrl;
+      error = "";
+      searchMode = previous.searchMode;
+      query = previous.query;
+      filter = previous.filter;
+      localCopyFilter = previous.localCopyFilter;
+      reader = previous.reader;
+      chapterLanguage = previous.chapterLanguage;
+      publicSelectionReview = previous.publicSelectionReview;
+      zenodoReviewStale = previous.zenodoReviewStale;
+      zenodoReviewUpdate = previous.zenodoReviewUpdate;
+      checkedCopy = previous.checkedCopy;
+      arxivDetails = previous.arxivDetails;
+      publicSelected.clear();
+      for (const [id, asset] of previous.selected) publicSelected.set(id, asset);
+      hooks.render();
+      document.querySelector<HTMLElement>(focus)?.focus();
+    } });
+  }
   function focusPublicResult() {
     (document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']")
       ?? document.querySelector<HTMLElement>('[data-action="file-source-back-results"]'))?.focus();
@@ -214,7 +240,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         clearPublicSelection();
         localCopyFilter = showMissingChapters && page.provider === "librivox" ? "missing" : "all";
         query = ""; filter = "all"; reader = ""; chapterLanguage = "";
-        const catalog = catalogReturn?.page ?? null;
+        const catalog = publicTrail.at(-1)?.page ?? null;
         if (page.provider === "librivox" && catalog && isLibrivoxLanguageBrowse(catalog)) {
           const language = catalog.title.replace(/^LibriVox · /, "");
           if (page.assets.some(asset => asset.audiobook?.language === language)) chapterLanguage = language;
@@ -520,11 +546,11 @@ export function createFileSources(hooks: FileSourceHooks) {
       : zenodoCommunity ? t("Seguir comunidad", "Follow community")
         : languageBrowse ? t("Seguir idioma", "Follow language")
         : isSearch ? t("Seguir búsqueda", "Follow search") : t("Seguir versiones", "Follow releases");
-    const previousCatalog = catalogReturn?.page ?? null;
-    const canReturn = catalogReturn || returnToSource;
-    const returnLabel = returnToSource && !catalogReturn ? t("Volver a la fuente", "Back to source")
-      : isZenodoHistory(previousCatalog) ? t("Volver a versiones", "Back to versions")
-      : isZenodoCommunity(previousCatalog) ? t("Volver a la comunidad", "Back to community") : t("Volver a resultados", "Back to results");
+    const previousPage = publicTrail.at(-1);
+    const canReturn = Boolean(previousPage || returnToSource);
+    const returnLabel = previousPage?.label ?? t("Volver a la fuente", "Back to source");
+    const versionsUrl = publicPage?.zenodo?.versionsUrl;
+    const canOpenVersions = isPublic && versionsUrl && !publicTrail.some(entry => entry.page.sourceUrl === versionsUrl);
     const hasPage = isPublic ? Boolean(publicPage) : Boolean(cloudPage);
     const cursor = isPublic ? publicPage?.nextCursor : cloudPage?.nextCursor;
     return `${header}
@@ -538,7 +564,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         ${localCount ? `<p class="field-note">${localCount === 1 ? t("1 capítulo en Biblioteca", "1 chapter in Library")
           : t(`${localCount} capítulos en Biblioteca`, `${localCount} chapters in Library`)}</p>` : ""}</div>
         ${bookId && localCount ? action("open-audiobook", t("Abrir en Estantería", "Open in Bookshelf"), "library", "secondary", `data-id="${h(bookId)}" ${busy ? "disabled" : ""}`) : ""}
-        ${isPublic && !catalogReturn && publicPage?.zenodo?.versionsUrl ? action("file-source-versions", t("Historial de versiones", "Version history"), "list", "quiet", busy ? "disabled" : "") : ""}
+        ${canOpenVersions ? action("file-source-versions", t("Historial de versiones", "Version history"), "list", "quiet", busy ? "disabled" : "") : ""}
         ${isPublic && (publicPage?.provider === "github" || isSearch || family) && hooks.followSource ? action("file-source-follow", followLabel, "add", "quiet", busy ? "disabled" : "") : ""}
         ${!isPublic && trail.length ? action("file-source-parent", t("Volver", "Back"), undefined, "quiet", busy ? "disabled" : "") : ""}</div>${isPublic ? publicDescription() : ""}${isPublic && !family && publicPage?.rights ? `<p class="field-note">${t("Derechos indicados por el origen", "Rights stated by the source")}: ${h(publicPage.rights)}</p>` : ""}${warningList(isPublic ? publicPage?.warnings ?? [] : cloudPage?.warnings ?? [])}
         ${zenodoCommunity ? `<p class="field-note">${publicPage?.entries.length
@@ -563,7 +589,7 @@ export function createFileSources(hooks: FileSourceHooks) {
             : zenodoFiles ? t(`${visibleAssets.length} de ${loadedCount} archivos cargados`, `${visibleAssets.length} of ${loadedCount} loaded files`)
               : `${loadedCount} ${t("cargados", "loaded")}`}</span>
         </div>` : ""}${isPublic ? publicRows(visibleAssets, reviewing, localChapters, savedFiles) : cloudRows()}
-        ${cursor ? `<div class="file-source-pagination">${!isSearch || languageBrowse ? `<p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>` : ""}${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !catalogReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
+        ${cursor ? `<div class="file-source-pagination">${!isSearch || languageBrowse ? `<p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>` : ""}${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !canReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
   }
   function handleInput(element: HTMLElement): boolean {
     if (element instanceof HTMLInputElement) {
@@ -604,7 +630,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   }
   async function handleSubmit(form: HTMLFormElement): Promise<boolean> {
     if (form.id === "file-source-form") {
-      if (!busy && form.reportValidity()) { catalogReturn = null; searchMode = null; await inspectPublic(); }
+      if (!busy && form.reportValidity()) { publicTrail.length = 0; searchMode = null; await inspectPublic(); }
       return true;
     }
     if (form.id === "file-source-catalog-form") {
@@ -627,7 +653,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         } else if (selectedLanguage) {
           search.searchParams.set("language_id", String(selectedLanguage.id));
         }
-        catalogReturn = null;
+        publicTrail.length = 0;
         url = search.href;
         await inspectPublic();
       }
@@ -653,51 +679,46 @@ export function createFileSources(hooks: FileSourceHooks) {
         const value = element.dataset.tab;
         if (value === "personal") { openPersonal(); await hooks.loadPersonal(); break; }
         if (busy || value !== "public" && (!value || !isCloud(value))) break;
-        tab = value; error = ""; cloudPage = null; publicPage = null; catalogReturn = null; returnToSource = null; url = ""; folder = null; sharedUrl = null; trail = []; clearSelection(); hooks.render();
+        tab = value; error = ""; cloudPage = null; publicPage = null; publicTrail.length = 0; returnToSource = null; url = ""; folder = null; sharedUrl = null; trail = []; clearSelection(); hooks.render();
         if (value !== "public") { await loadConnections(); if (status(value)?.connected) await browseCloud(); }
       } break;
       case "file-source-versions": {
-        const versions = publicPage?.zenodo?.versionsUrl;
-        if (!versions || busy) break;
-        await perform("inspect", async requestId => {
+        const record = publicPage;
+        const versions = record?.zenodo?.versionsUrl;
+        if (!record || !versions || busy || publicTrail.some(entry => entry.page.sourceUrl === versions)) break;
+        const current = await perform("inspect", async requestId => {
           const history = await hooks.command<PublicPage>("public_source_inspect", { url: versions, cursor: null, requestId });
           if (activeRequest !== requestId) return;
+          rememberPublicPage(record, t("Volver al registro", "Back to record"), '[data-action="file-source-versions"]');
           publicPage = history; url = history.sourceUrl; searchMode = null;
           clearPublicSelection(); query = ""; filter = "all"; reader = ""; chapterLanguage = "";
         });
-        document.querySelector<HTMLElement>(isZenodoHistory(publicPage) ? ".file-source-result-heading h2" : '[data-action="file-source-versions"]')?.focus();
+        if (current) document.querySelector<HTMLElement>(isZenodoHistory(publicPage) ? ".file-source-result-heading h2" : '[data-action="file-source-versions"]')?.focus();
       } break;
       case "file-source-entry": {
         const entry = publicPage?.entries.find(value => value.id === element.dataset.id);
         if (entry && !busy) {
-          if (publicPage && isCatalogSearch(publicPage)) catalogReturn = { page: publicPage, entryId: entry.id, mode: searchMode, query };
+          if (publicPage && isCatalogSearch(publicPage)) {
+            const label = isZenodoHistory(publicPage) ? t("Volver a versiones", "Back to versions")
+              : isZenodoCommunity(publicPage) ? t("Volver a la comunidad", "Back to community")
+                : t("Volver a resultados", "Back to results");
+            rememberPublicPage(publicPage, label, `[data-action="file-source-entry"][data-id="${CSS.escape(entry.id)}"]`);
+          }
           url = entry.url;
           searchMode = null;
           await inspectPublic();
-          if (catalogReturn) focusPublicResult();
+          if (publicTrail.length) focusPublicResult();
         }
       } break;
       case "file-source-back-results": {
         if (busy) break;
-        if (!catalogReturn) {
+        const previous = publicTrail.pop();
+        if (previous) previous.restore();
+        else {
           const restoreSource = returnToSource;
           returnToSource = null;
           restoreSource?.();
-          break;
         }
-        const { page, entryId, mode, query: previousQuery } = catalogReturn;
-        catalogReturn = null;
-        publicPage = page;
-        url = page.sourceUrl;
-        searchMode = mode;
-        error = "";
-        query = previousQuery;
-        filter = "all";
-        reader = "";
-        chapterLanguage = "";
-        clearPublicSelection();
-        hooks.render();
-        document.querySelector<HTMLElement>(`[data-action="file-source-entry"][data-id="${CSS.escape(entryId)}"]`)?.focus();
       } break;
       case "file-source-folder": {
         const entry = cloudPage?.entries.find(value => value.selection.id === element.dataset.id && value.kind === "folder");
@@ -886,7 +907,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     if (busy) return;
     tab = "public";
     publicPage = null;
-    catalogReturn = null;
+    publicTrail.length = 0;
     returnToSource = null;
     clearSelection();
     error = "";
@@ -905,7 +926,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     let host = "";
     try { host = new URL(input).hostname.toLowerCase(); } catch { /* The provider returns the actionable URL error. */ }
     const cloud: CloudProvider | null = host === "drive.google.com" || host === "docs.google.com" ? "drive" : host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com") ? "onedrive" : host === "dropbox.com" || host.endsWith(".dropbox.com") ? "dropbox" : null;
-    clearSelection(); publicPage = null; catalogReturn = null; cloudPage = null; query = ""; folder = null; trail = [];
+    clearSelection(); publicPage = null; publicTrail.length = 0; cloudPage = null; query = ""; folder = null; trail = [];
     if (cloud) { tab = cloud; sharedUrl = input; await loadConnections(); if (status(cloud)?.connected) await browseCloud(); else hooks.render(); }
     else {
       tab = "public"; url = input; searchMode = null; sharedUrl = null;
