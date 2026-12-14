@@ -21,6 +21,8 @@ Open **Export contents** to compare what you saved with the public categories fo
 
 ![An imported package with saved posts and three different states for other public categories](personal-archive-coverage.png)
 
+To add categories to an existing import, open **Export contents → Extend import** and choose the original file again. Nabnab checks its fingerprint and keeps the provider, account and group. Available public categories with no saved records start selected. Private categories require their own selection each time. You can also select a category you already imported and choose another date range to add more records.
+
 Open **Dates (UTC)** in the category search to browse an imported period. Either date can be blank. The filter includes both days and omits undated records. Changing the period clears the row selection. Spotify history and its grouped totals use the same period.
 
 ![Browsing one day of an imported archive with synthetic data](personal-archive-search-dates.png)

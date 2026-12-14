@@ -84,7 +84,8 @@ const fixture = `
     fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
       source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0},
       {id: "private-fixture", provider: "linkedin", account: "Cuenta de prueba", destination: "Archive",
-        source: "linkedin.zip", categories: {messages: 1}, formats: {messages: ["csv"]}, mediaBytes: 8192}];
+        source: "linkedin.zip", fingerprint: "linkedin-fingerprint", categories: {messages: 1},
+        coverage: {posts: "available"}, formats: {messages: ["csv"]}, mediaBytes: 8192}];
     const candidates = ["studio", "live"].map(id => ({
       id, title: "Song (" + id + ")", artist: "Fixture Artist", album: null, duration: 180, versionMatches: false,
     }));
@@ -520,8 +521,8 @@ const fixture = `
       fixture.archives = fixture.archives.filter(archive => archive.id !== args.id);
       return;
     }
-    if (cmd === "personal_archive_records" && args.id === "private-fixture") {
-      if (args.consent !== true || args.category !== "messages") throw "Private records require consent";
+    if (cmd === "personal_archive_records" && args.id === "private-fixture" && args.category === "messages") {
+      if (args.consent !== true) throw "Private records require consent";
       const records = {rows: [{id: "message", title: "Mensaje privado sintético", source: "messages.csv", time: null, playedMs: null}],
         total: 1, start: null, end: null, playedMs: null};
       if (fixture.deferPrivateRecords) return new Promise(resolve => { fixture.finishPrivateRecords = () => resolve(records); });
@@ -532,6 +533,17 @@ const fixture = `
       total: 1, start: null, end: null, playedMs: null,
     };
     if (cmd === "personal_archive_match" && fixture.archivePlaylist) return fixture.archivePlaylist;
+    if (cmd === "personal_archive_choose" && args.provider === "linkedin" && fixture.archives) {
+      return {source: "linkedin.zip", bytes: 120, fingerprint: fixture.correctArchive ? "linkedin-fingerprint" : "other-fingerprint",
+        categories: ["posts", "messages", "contacts"].map(category => ({category, sensitive: category !== "posts",
+          availability: "available", files: 1, bytes: 40, records: 1, start: null, end: null, formats: ["csv"]}))};
+    }
+    if (cmd === "personal_archive_import" && fixture.correctArchive) {
+      const archive = fixture.archives.find(item => item.id === "private-fixture");
+      archive.categories.posts = 1;
+      archive.formats.posts = ["csv"];
+      return {archive, skippedFiles: 0};
+    }
     if (cmd === "personal_archive_choose") return {source: "facebook-export.zip", fingerprint: "fixture", bytes: 100,
       categories: [
         {category: "posts", availability: "empty", files: 1, records: 0, formats: ["json"]},
@@ -2004,6 +2016,34 @@ try {
   await page.evaluate(() => fixture.finishPrivateRecords());
   await page.waitForFunction(() => document.querySelector('[data-action="archive-reveal"]:enabled'));
   assert.equal(await privateMessage.count(), 0);
+
+  const contents = page.getByText("Contenido de la exportación", {exact: true});
+  await contents.press("Enter");
+  const extend = page.getByRole("button", {name: "Ampliar importación", exact: true});
+  await extend.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "archive-choose");
+  await page.getByText("LinkedIn · Cuenta de prueba · Archive", {exact: true}).waitFor();
+  await page.locator("#archive-choose").press("Enter");
+  await page.getByText("El archivo elegido pertenece a otra exportación.", {exact: false}).waitFor();
+  assert.equal(await page.locator("#archive-import-form").count(), 0);
+  await page.getByRole("button", {name: "Cerrar formulario", exact: true}).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "archive-continue");
+  await page.evaluate(() => { fixture.correctArchive = true; });
+  await extend.press("Enter");
+  await page.locator("#archive-choose").press("Enter");
+  const categoriesToImport = page.locator('input[name="archive-category"]:checked');
+  await categoriesToImport.first().waitFor();
+  assert.deepEqual(await categoriesToImport.evaluateAll(inputs => inputs.map(input => input.value)), ["posts"]);
+  assert.equal(await page.locator("#archive-account, #archive-destination").count(), 0);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_archive_choose").map(call => call.args.provider)), ["linkedin", "linkedin"]);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_import")), false);
+  await page.getByRole("button", {name: "Importar selección", exact: true}).press("Enter");
+  await page.locator('[data-action="archive-category"][data-id="posts"]').waitFor();
+  assert.equal(await page.locator('[data-action="archive-category"][data-id="messages"]').count(), 1);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.find(call => call.cmd === "personal_archive_import").args.selection), {
+    account: "Cuenta de prueba", destination: "Archive", from: "", to: "", fingerprint: "linkedin-fingerprint",
+    categories: ["posts"], sensitive: [],
+  });
 
   await page.locator(".archive-provenance summary").press("Enter");
   const removeArchive = page.getByRole("button", {name: "Retirar importación", exact: true});

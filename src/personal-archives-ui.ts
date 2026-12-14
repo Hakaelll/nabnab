@@ -135,6 +135,7 @@ export function createPersonalArchives(hooks: Hooks) {
   let offset = 0, requestId = 0;
   let privateOpen = false, confirming = false, privateExport = false;
   let loaded = false, busy = false, visible = false, adding = false;
+  let continuing: Archive | null = null;
   let error = "";
   let draft = { account: "", destination: "", from: "", to: "" };
   const included = new Set<Category>();
@@ -224,10 +225,18 @@ export function createPersonalArchives(hooks: Hooks) {
       hooks.render();
       const file = await hooks.command<Preview | null>("personal_archive_choose", { provider, requestId });
       if (!file) return;
+      if (continuing && file.fingerprint !== continuing.fingerprint) {
+        preview = null;
+        rangeReview = null;
+        included.clear();
+        throw new Error(t("El archivo elegido pertenece a otra exportación. Selecciona el paquete original.", "The selected file belongs to a different export. Choose the original package."));
+      }
       preview = file;
       rangeReview = null;
       included.clear();
-      for (const item of file.categories) if (!item.sensitive && selectable(item)) included.add(item.category);
+      for (const item of file.categories) {
+        if (!item.sensitive && !privateCategory(item.category) && selectable(item) && !continuing?.categories[item.category]) included.add(item.category);
+      }
     });
   }
 
@@ -263,6 +272,7 @@ export function createPersonalArchives(hooks: Hooks) {
 
   function categoryRow(item: CategoryPreview) {
     const info = [availability(item.availability)];
+    if (!item.sensitive && continuing?.categories[item.category]) info.push(t("Ya importada", "Already imported"));
     if (item.files) info.push(`${number(item.files)} ${item.files === 1 ? t("archivo", "file") : t("archivos", "files")}`, bytesLabel(item.bytes));
     if (item.records !== null) info.push(`${number(item.records)} ${item.records === 1 ? t("registro", "record") : t("registros", "records")}`);
     const range = dates(item.start, item.end);
@@ -337,14 +347,16 @@ export function createPersonalArchives(hooks: Hooks) {
   function importForm() {
     const omissions = selectionOmissions();
     return `<section class="archive-panel" aria-labelledby="archive-import-title">
-      <div class="archive-heading"><h2 id="archive-import-title">${t("Importar exportación", "Import an export")}</h2>
+      <div class="archive-heading"><h2 id="archive-import-title">${continuing ? t("Ampliar importación", "Extend import") : t("Importar exportación", "Import an export")}</h2>
         ${action("archive-close-form", t("Cerrar formulario", "Close form"), undefined, "secondary", disabled())}</div>
-      <p>${t("Elige una exportación oficial guardada en este equipo.", "Choose an official export saved on this device.")}</p>
+      ${continuing ? `<p class="field-note">${providers[continuing.provider]} · ${h(continuing.account)} · ${h(continuing.destination)}</p>
+        ${preview ? "" : `<p>${t("Elige de nuevo el paquete original", "Choose the original package again")} <strong>${h(continuing.source)}</strong>.</p>`}`
+        : `<p>${t("Elige una exportación oficial guardada en este equipo.", "Choose an official export saved on this device.")}</p>`}
       <div class="archive-choose">
-        <label for="archive-provider">${t("Proveedor", "Provider")}
+        ${continuing ? "" : `<label for="archive-provider">${t("Proveedor", "Provider")}
           <select id="archive-provider" ${disabled()}>${Object.entries(providers).map(([id, label]) => option(id, label, provider)).join("")}</select>
-        </label>
-        ${action("archive-choose", preview ? t("Cambiar archivo", "Change file") : t("Elegir archivo", "Choose file"), "folder", preview ? "secondary" : "primary", disabled())}
+        </label>`}
+        ${action("archive-choose", preview ? t("Cambiar archivo", "Change file") : t("Elegir archivo", "Choose file"), "folder", preview ? "secondary" : "primary", `id="archive-choose" ${disabled()}`)}
       </div>
       ${preview ? `<form id="archive-import-form">
         <p class="archive-file"><strong>${h(preview.source)}</strong> <span>${bytesLabel(preview.bytes)}</span></p>
@@ -355,8 +367,8 @@ export function createPersonalArchives(hooks: Hooks) {
           ${preview.categories.filter(item => item.sensitive).map(categoryRow).join("")}
         </fieldset>` : ""}
         <div class="archive-fields">
-          <label for="archive-account">${t("Cuenta", "Account")}<input id="archive-account" name="account" maxlength="72" required value="${h(draft.account)}" ${disabled()}></label>
-          <label for="archive-destination">${t("Carpeta lógica", "Archive group")}<input id="archive-destination" name="destination" maxlength="72" required value="${h(draft.destination)}" ${disabled()}></label>
+          ${continuing ? "" : `<label for="archive-account">${t("Cuenta", "Account")}<input id="archive-account" name="account" maxlength="72" required value="${h(draft.account)}" ${disabled()}></label>
+          <label for="archive-destination">${t("Carpeta lógica", "Archive group")}<input id="archive-destination" name="destination" maxlength="72" required value="${h(draft.destination)}" ${disabled()}></label>`}
           <label for="archive-from">${t("Desde (opcional)", "From (optional)")}<input id="archive-from" name="from" type="date" value="${h(draft.from)}" ${disabled()}></label>
           <label for="archive-to">${t("Hasta (opcional)", "To (optional)")}<input id="archive-to" name="to" type="date" value="${h(draft.to)}" ${disabled()}></label>
         </div>
@@ -707,6 +719,7 @@ export function createPersonalArchives(hooks: Hooks) {
       <summary id="archive-coverage-heading-${h(archive.id)}">${t("Contenido de la exportación", "Export contents")}</summary>
       ${rows.length ? `<p class="field-note">${t("Categorías públicas del paquete original.", "Public categories in the original package.")}</p><dl>${rows.join("")}</dl>`
         : `<p class="field-note">${t("Revisa el archivo original para conocer todas sus categorías.", "Review the original file to see all its categories.")}</p>`}
+      ${archive.fingerprint ? action("archive-continue", t("Ampliar importación", "Extend import"), "add", "secondary", `id="archive-continue" ${disabled()}`) : ""}
     </details>`;
   }
 
@@ -795,11 +808,31 @@ export function createPersonalArchives(hooks: Hooks) {
         if (category && privateCategory(category)) resetRecords(category);
         else { discardMediaPreview(); postAttachments = null; }
         adding = true; error = ""; hooks.render(); document.getElementById("archive-provider")?.focus(); break;
+      case "archive-continue": {
+        const archive = current();
+        if (busy || !archive?.fingerprint || archive.pendingRemoval) break;
+        if (category && privateCategory(category)) resetRecords(category);
+        else { discardMediaPreview(); postAttachments = null; }
+        continuing = archive;
+        provider = archive.provider;
+        draft = {account: archive.account, destination: archive.destination, from: "", to: ""};
+        adding = true; error = ""; hooks.render(); document.getElementById("archive-choose")?.focus();
+        break;
+      }
       case "archive-choose": await choose(); break;
       case "archive-review-range": await reviewRange(); break;
-      case "archive-close-form":
-        adding = false; preview = null; error = ""; hooks.render();
-        document.querySelector<HTMLElement>('[data-action="archive-new"]')?.focus({ preventScroll: true }); break;
+      case "archive-close-form": {
+        const returnId = continuing?.id;
+        if (continuing) draft = {account: "", destination: "", from: "", to: ""};
+        continuing = null;
+        adding = false; preview = null; rangeReview = null; included.clear(); error = ""; hooks.render();
+        const coverage = returnId && document.getElementById(`archive-coverage-${returnId}`);
+        if (coverage instanceof HTMLDetailsElement) coverage.open = true;
+        const target = coverage ? document.getElementById("archive-continue")
+          : document.querySelector<HTMLElement>('[data-action="archive-new"]');
+        target?.focus({preventScroll: true});
+        break;
+      }
       case "archive-open": {
         const id = button.dataset.id;
         if (id && id !== archiveId && archives.some(item => item.id === id)) await run(() => open(id));
@@ -1018,7 +1051,7 @@ export function createPersonalArchives(hooks: Hooks) {
         });
         archives = [...archives.filter(item => item.id !== archive.id), archive];
         loaded = true;
-        preview = null; rangeReview = null; adding = false; included.clear();
+        preview = null; rangeReview = null; adding = false; continuing = null; included.clear();
         draft = { account: "", destination: "", from: "", to: "" };
         await open(archive.id);
         const imported = skippedFiles
