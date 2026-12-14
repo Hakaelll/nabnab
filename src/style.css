@@ -224,11 +224,10 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
 .nav-work-dot { margin-left: auto; width: 5px; height: 5px; background: var(--muted); border-radius: 50%; }
 #main { min-width: 0; overflow: auto; position: relative; overscroll-behavior: contain; scrollbar-color: var(--border) transparent; }
 .home-page { min-height: calc(100dvh - var(--work-top) - var(--work-gutter) - var(--audio-player-height, 0px)); position: relative; display: flex; flex-direction: column; padding: 24px 0 72px; }
-:is(#field, .field-strands) { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .22; z-index: -1; }
-body[data-page="home"] :is(#field, .field-strands) { opacity: 1; }
-body[data-page="home"]:has(.home-page.has-media) :is(#field, .field-strands) { opacity: .64; }
-html[data-input="pointer"] :is(#field, .field-strands) { transition: opacity var(--surface-entry) var(--ease-out); }
-.field-strands { mask-image: linear-gradient(black, #000b 22%, transparent 36% 64%, #000b 78%, black); }
+#field { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .22; z-index: -1; }
+body[data-page="home"] #field { opacity: 1; }
+body[data-page="home"]:has(.home-page.has-media) #field { opacity: .64; }
+html[data-input="pointer"] #field { transition: opacity var(--surface-entry) var(--ease-out); }
 #home-content { position: relative; width: min(680px, calc(100% - 64px)); margin: auto; padding: 0; flex: 0 0 auto; }
 .home-identity { display: flex; align-items: center; flex-direction: column; margin-bottom: 32px; }
 #emblem { width: 72px; height: 72px; }
@@ -610,16 +609,16 @@ html:not([data-input="keyboard"]) .nav-item:not(:disabled):active { transform: s
 .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 .reduced-motion .is-loading .url-control::after { width: 100%; opacity: .5; }
 .reduced-transparency { --glass-smoke: #101114; --glass-raised: #17191d; --nav-smoke: #0e1013; --glass-reflection: none; --nav-reflection: none; --glass-blur: none; }
-.reduced-transparency body:not([data-page="home"]) :is(#field, .field-strands) { opacity: 0; }
+.reduced-transparency body:not([data-page="home"]) #field { opacity: 0; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root { --glass-smoke: #101114; --glass-raised: #17191d; --nav-smoke: #0e1013; --glass-reflection: none; --nav-reflection: none; --glass-blur: none; }
-  body:not([data-page="home"]) :is(#field, .field-strands) { opacity: 0; }
+  body:not([data-page="home"]) #field { opacity: 0; }
   .url-control, input, select, .destination-row, .nav-item[aria-current="page"] { border-color: #777c86; }
 }
 @media (forced-colors: active) {
   select:not([multiple]):not([size]) { appearance: auto; background-image: none; padding-inline-end: 10px; }
   :root { --glass-smoke: Canvas; --glass-raised: Canvas; --nav-smoke: Canvas; --glass-reflection: none; --nav-reflection: none; --glass-blur: none; --edge: ButtonBorder; }
-  :is(#field, .field-strands) { display: none; }
+  #field { display: none; }
   .sidebar, .url-control, .destination-row, .notification, .activity, .inspector, .detail-dialog, .button, .nav-item { box-shadow: none; }
   .nav-item[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -1px; }
   .nav-item[aria-current="page"]::before { background: Highlight; }

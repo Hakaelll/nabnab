@@ -1,18 +1,16 @@
 import sourcePoints from "./emblem-points.json";
-import { createFieldRenderer, type Glyph, type Wave } from "./field";
+import { createFieldRenderer, dotRadii, type FieldDot, type Wave } from "./field";
 import { fieldHue, fieldMix, fieldScenes, fieldVariation } from "./field-motion";
-import { createStrands } from "./field-strands";
 import { COLOR_WAVE_SECONDS, waveDelay, isFullColor, onColorModeChange, spectrumAt, tintPacked } from "./graphics-color";
 export { handleEmblemClick } from "./graphics-color";
 type Point = { x: number; y: number; z: number; edge: boolean; face: number; hue: number };
 const TAU = Math.PI * 2;
-const alphabet = "01aexz{}[]<>/+=:;*";
 
 export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasElement, windowVisible?: () => Promise<boolean>) {
   let gpu: ReturnType<typeof createFieldRenderer> = null;
   try { gpu = createFieldRenderer(background); }
   catch (error) {
-    console.warn("Using the Canvas character field:", error);
+    console.warn("Using the Canvas dot field:", error);
     const fallback = background.cloneNode() as HTMLCanvasElement;
     background.replaceWith(fallback); background = fallback;
   }
@@ -20,35 +18,24 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   const mark = emblem.getContext("2d", { willReadFrequently: true });
   if ((!gpu && !field) || !mark) return { setActive() {}, dispose() { gpu?.dispose(); } };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const strands = createStrands(background);
   const forcedColors = matchMedia("(forced-colors: active)");
   const motionReduced = () => reduced.matches || forcedColors.matches || document.documentElement.classList.contains("reduced-motion");
-  const atlas = document.createElement("canvas");
-  const ink = atlas.getContext("2d", { willReadFrequently: true })!;
   const masks: { x: number; y: number; coverage: number }[][] = [];
-  function prepareGlyphs(ratio: number) {
-    const cellWidth = Math.ceil(12 * ratio), cellHeight = Math.ceil(14 * ratio);
-    atlas.width = alphabet.length * cellWidth;
-    atlas.height = cellHeight * 2;
-    ink.fillStyle = "#fff";
-    ink.textBaseline = "top";
-    for (let row = 0; row < 2; row++) {
-      ink.font = `${(row ? 9 : 7) * ratio}px Consolas, monospace`;
-      for (let i = 0; i < alphabet.length; i++) ink.fillText(alphabet[i], i * cellWidth, row * cellHeight);
-    }
+  function prepareDotMasks(ratio: number) {
     if (gpu) return;
-    const atlasData = ink.getImageData(0, 0, atlas.width, atlas.height).data;
     masks.length = 0;
-    for (let row = 0; row < 2; row++) for (let glyph = 0; glyph < alphabet.length; glyph++) {
+    for (const radius of dotRadii) {
+      const edge = radius * ratio + .5;
+      const reach = Math.ceil(edge);
       const mask = [];
-      for (let y = 0; y < cellHeight; y++) for (let x = 0; x < cellWidth; x++) {
-        const alpha = atlasData[((row * cellHeight + y) * atlas.width + glyph * cellWidth + x) * 4 + 3];
-        if (alpha > 8) mask.push({ x, y, coverage: Math.max(1, alpha >>> 4) });
+      for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) {
+        const coverage = Math.round(Math.min(1, Math.max(0, edge - Math.hypot(x, y))) * 15);
+        if (coverage) mask.push({ x, y, coverage });
       }
       masks.push(mask);
     }
   }
-  // Preblend glyph ink once; a frame needs two canvas uploads instead of thousands of draw calls.
+  // Preblend dot ink so the software renderer uploads the field once per frame.
   const colors = new Uint32Array(64 * 16);
   for (let level = 0; level < 64; level++) for (let coverage = 0; coverage < 16; coverage++) {
     const alpha = level / 108 * coverage / 15;
@@ -79,7 +66,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   let fieldInterval = 1 / 20;
   let nextWave = elapsed + (isFullColor()?0:waveDelay(false,.5));
   let lastField = -1;
-  let glyphs: Glyph[] = [];
+  let dots: FieldDot[] = [];
   let waves: Wave[] = [];
   let seed = 41;
   const symbolSize = 360;
@@ -88,7 +75,6 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   function drawField(time: number) {
     const reducedMotion=motionReduced(),fullColor=isFullColor();
     const mix = fieldMix(reducedMotion ? 0 : time);
-    strands?.draw(width, height, reducedMotion ? 0 : time, mix, fullColor);
     if (gpu) { gpu.draw(time, reducedMotion?[]:waves, fullColor, mix); return; }
     if (!field) return;
     fieldPixels.fill(0xff0c0a09);
@@ -98,7 +84,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
     const [from, to, blend] = mix;
     const sceneHue = fieldHue(mix) + .026 * Math.sin(time * .18);
     const current = from === fieldScenes.current ? 1 - blend : to === fieldScenes.current ? blend : 0;
-    for (const g of glyphs) {
+    for (const g of dots) {
       const u = (g.x - width * 0.5) / span, v = (g.y - height * 0.48) / span;
       const first = u * 0.62 + Math.sin(u * 2.3 + drift * 0.75) * 0.16 + Math.cos(time * 0.04) * 0.13 - 0.5;
       const second = -u * 0.28 + Math.sin(u * 2.4 - drift * 0.55) * 0.16 + 0.49;
@@ -135,7 +121,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       const glints = filament * lattice * (.35 + .65 * sweep);
       const quiet = 1 - .83 * Math.exp(-Math.pow((x - width * .56) / (readingWidth * .68), 4) - Math.pow((y - height * .50) / (height * .31), 4));
       const variation = fieldVariation(u, v, time, mix);
-      const opacity = Math.min(.58, ((.027 + current * (ribbon * (.39 + .12 * crest) + filament * .17) + variation * .73)
+      const opacity = Math.min(.58, ((.032 + current * (ribbon * (.42 + .12 * crest) + filament * .17) + variation * .84)
         * depth * breathe * (.86 + .24 * twinkle) + light * .19 + etch * (.14 + .21 * current) + glints * .15 * current) * quiet);
       if (opacity < 0.025) continue;
       const level = Math.round(opacity * 108);
@@ -148,8 +134,8 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       const hue = .075 * fold + (fullColor ? spectrum.hue : sceneHue + x / width * .025 + y / height * .02);
       const tint = tinted ? tintPacked(hue, saturation) : 0xffffff;
       const redInk=(tint&255)/255,greenInk=((tint>>>8)&255)/255,blueInk=((tint>>>16)&255)/255;
-      const mask = masks[g.glyph + (g.depth > 0.55 ? alphabet.length : 0)];
-      const left = Math.round(x * ratio), top = Math.round(y * ratio);
+      const mask = masks[g.size];
+      const left = Math.floor(x * ratio), top = Math.floor(y * ratio);
       for (const pixel of mask) {
         const px = left + pixel.x, py = top + pixel.y;
         if (px < 0 || py < 0 || px >= pixelWidth || py >= pixelHeight) continue;
@@ -218,7 +204,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
   }
   function resize() {
     if (!canDraw()) return;
-    // CPU fallback keeps CSS glyph size and density, with a lower physical-resolution budget.
+    // The CPU fallback keeps dot density at a lower physical resolution.
     const nextRatio = Math.min(gpu ? 2 : 1.25, Math.max(1, window.devicePixelRatio || 1));
     if (width === background.clientWidth && height === background.clientHeight && ratio === nextRatio) return;
     width = background.clientWidth;
@@ -232,20 +218,21 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       fieldImage = field.createImageData(pixelWidth, pixelHeight);
       fieldPixels = new Uint32Array(fieldImage.data.buffer);
     }
-    prepareGlyphs(ratio);
+    prepareDotMasks(ratio);
     emblem.width = symbolSize;
     emblem.height = symbolSize;
     seed = 41;
     lastField = -1;
-    const step = 12;
-    glyphs = [];
+    const step = Math.max(9, Math.sqrt(width * height / 22000));
+    dots = [];
     for (let y = -24; y < height + 24; y += step) {
       for (let x = -24; x < width + 24; x += step) {
-        glyphs.push({ x: x + random() * 1.5, y: y + random() * 1.5,
-          phase: random() * TAU, depth: random(), glyph: Math.floor(random() * alphabet.length) });
+        const size = random();
+        dots.push({ x: x + random() * 4, y: y + random() * 4,
+          phase: random() * TAU, depth: random(), size: size < .55 ? 0 : size < .82 ? 1 : size < .96 ? 2 : 3 });
       }
     }
-    gpu?.resize(width, height, ratio, glyphs, atlas, alphabet.length);
+    gpu?.resize(width, height, ratio, dots);
     draw();
   }
   function tick(now: number) {
@@ -315,7 +302,6 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       clearTimeout(visibilityPoll);
       cancelAnimationFrame(frame); observer.disconnect();
       gpu?.dispose();
-      strands?.dispose();
       background.removeEventListener("webglcontextlost", contextLost);
       background.removeEventListener("webglcontextrestored", contextRestored);
       window.removeEventListener("resize", resize);

@@ -1,6 +1,7 @@
 export const fieldScenes = {
-  current: 0, aurora: 1, rosettes: 13, ribbons: 11, weave: 2, rain: 3, dunes: 4, contours: 5,
-  orbit: 6, constellation: 7, mosaic: 14, tide: 8, prism: 9, fan: 12, interference: 10,
+  current: 0, halos: 18, aurora: 1, rosettes: 13, ribbons: 11, ripples: 16, weave: 2,
+  rain: 3, dunes: 4, clusters: 17, contours: 5, orbit: 6, constellation: 7, spirals: 15,
+  mosaic: 14, tide: 8, prism: 9, fan: 12, interference: 10,
 } as const;
 type FieldScene = typeof fieldScenes[keyof typeof fieldScenes];
 export type FieldMix = readonly [from: FieldScene, to: FieldScene, blend: number];
@@ -14,6 +15,8 @@ const hues: Record<FieldScene, number> = {
   [fieldScenes.contours]: .32, [fieldScenes.orbit]: .66, [fieldScenes.constellation]: .60,
   [fieldScenes.tide]: .47, [fieldScenes.prism]: .78, [fieldScenes.fan]: .97,
   [fieldScenes.interference]: .48, [fieldScenes.rosettes]: .13, [fieldScenes.mosaic]: .53,
+  [fieldScenes.spirals]: .64, [fieldScenes.ripples]: .49, [fieldScenes.clusters]: .76,
+  [fieldScenes.halos]: .08,
 };
 
 export function fieldHue([from, to, blend]: FieldMix): number {
@@ -34,6 +37,31 @@ function fieldProfile(scene: FieldScene, u: number, v: number, time: number): nu
   switch (scene) {
     case fieldScenes.current:
       return 0;
+    case fieldScenes.spirals: {
+      const x = u + .72, y = (v - .29) * 1.2;
+      const radius = Math.hypot(x, y), angle = Math.atan2(y, x);
+      const arm = (.5 + .5 * Math.cos(angle * 3 - radius * 10 + time * .47)) ** 3;
+      return arm * Math.exp(-((radius - .58) ** 2) * 7) * (.5 + .5 * Math.sin(radius * 18 - time * .5) ** 2);
+    }
+    case fieldScenes.ripples: {
+      const first = Math.hypot(u - .83, v + .48), second = Math.hypot(u + .80, v - .49);
+      const ripple = (radius: number, phase: number) => (.5 + .5 * Math.cos(radius * 35 - time * .63 + phase)) ** 6
+        * Math.exp(-((radius - .49) ** 2) * 8);
+      return .85 * ripple(first, 0) + .71 * ripple(second, 2.4);
+    }
+    case fieldScenes.clusters: {
+      const x = u * 5.3 + .24 * Math.sin(v * 7 + time * .34);
+      const y = v * 5.8 + .29 * Math.sin(u * 5 - time * .30);
+      const near = Math.cos(x * Math.PI) * Math.cos(y * Math.PI);
+      return Math.max(0, near) ** 3 * (.52 + .48 * Math.sin(x * 1.1 + y * .7 + time * .55) ** 2);
+    }
+    case fieldScenes.halos: {
+      const first = Math.hypot((u + .59) * .78, (v + .37) * 1.24);
+      const second = Math.hypot((u - .64) * .90, (v - .35) * 1.20);
+      const pulse = .07 * Math.sin(time * .57);
+      return Math.exp(-((first - .44 - pulse) ** 2) * 155) * (.65 + .35 * Math.sin(u * 11 - v * 8 + time * .38))
+        + .86 * Math.exp(-((second - .39 + pulse) ** 2) * 195) * (.64 + .36 * Math.cos(u * 8 + v * 9 - time * .43));
+    }
     case fieldScenes.aurora: {
       const upper = v + .32 + .11 * Math.sin(u * 4.2 + time * .24) + .04 * Math.cos(u * 9 - time * .38);
       const lower = v - .40 + .10 * Math.sin(u * 3.5 - time * .21);

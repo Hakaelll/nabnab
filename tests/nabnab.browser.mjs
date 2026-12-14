@@ -247,10 +247,7 @@ try {
     assert.equal(await page.evaluate(()=>window.fixture.calls.find(call=>call.cmd==='queue_download').args.subtitleLanguage),'es');
     assert.equal(await source.inputValue(),'');
     await page.locator('.nav-item[data-page=downloads]').click();await page.locator('.job-row').waitFor();
-    await page.waitForFunction(()=>["#field",".field-strands"].every(selector=>{
-      const opacity=Number(getComputedStyle(document.querySelector(selector)).opacity);
-      return opacity<=.22;
-    }));
+    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("#field")).opacity)<=.22);
     await page.waitForTimeout(150);const stoppedFrames=await page.evaluate(()=>window.visualFrames);await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.visualFrames),stoppedFrames,'Background animation stops outside Home');
     const focusedJobId=await page.locator('[data-select-job]').first().getAttribute('data-select-job');
     await page.locator('[data-select-job]').first().focus();

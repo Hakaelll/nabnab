@@ -1,10 +1,11 @@
 import { fieldHue, fieldScenes, type FieldMix } from "./field-motion";
 import { COLOR_WAVE_SECONDS, CONTINUOUS_COLOR_CYCLE_SECONDS } from "./graphics-color";
 
-export type Glyph = { x: number; y: number; phase: number; depth: number; glyph: number };
+export type FieldDot = { x: number; y: number; phase: number; depth: number; size: number };
 export type Wave = { x: number; y: number; born: number; strength: number; ellipse: number };
+export const dotRadii = [.85, 1.05, 1.25, 1.55] as const;
 
-// One point per glyph: geometry runs on the GPU, and the atlas is uploaded only on resize.
+// Each GPU point is shaded as a soft disc.
 export function createFieldRenderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
   if (!gl) return null;
@@ -23,11 +24,36 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
     uniform float sceneHue;
     uniform vec3 morph;
     out float opacity;
-    flat out vec2 cell;
+    flat out float pixelRadius;
     flat out vec3 ink;
     // Keep the spatial profiles in sync with field-motion.ts.
     float fieldProfile(int scene, float u, float v) {
       switch (scene) {
+        case ${fieldScenes.spirals}: {
+          vec2 pos = vec2(u+.72,(v-.29)*1.2);
+          float radius=length(pos), angle=atan(pos.y,pos.x==0.?.0001:pos.x);
+          float arm=pow(.5+.5*cos(angle*3.-radius*10.+time*.47),3.);
+          float shine=sin(radius*18.-time*.5);
+          return arm*exp(-pow(abs(radius-.58),2.)*7.)*(.5+.5*shine*shine);
+        }
+        case ${fieldScenes.ripples}: {
+          float first=length(vec2(u-.83,v+.48)), second=length(vec2(u+.80,v-.49));
+          return .85*pow(.5+.5*cos(first*35.-time*.63),6.)*exp(-pow(abs(first-.49),2.)*8.)
+            +.71*pow(.5+.5*cos(second*35.-time*.63+2.4),6.)*exp(-pow(abs(second-.49),2.)*8.);
+        }
+        case ${fieldScenes.clusters}: {
+          float x=u*5.3+.24*sin(v*7.+time*.34),y=v*5.8+.29*sin(u*5.-time*.30);
+          float near=cos(x*3.14159265)*cos(y*3.14159265);
+          float shine=sin(x*1.1+y*.7+time*.55);
+          return pow(max(0.,near),3.)*(.52+.48*shine*shine);
+        }
+        case ${fieldScenes.halos}: {
+          float first=length(vec2((u+.59)*.78,(v+.37)*1.24));
+          float second=length(vec2((u-.64)*.90,(v-.35)*1.20));
+          float pulse=.07*sin(time*.57);
+          return exp(-pow(abs(first-.44-pulse),2.)*155.)*(.65+.35*sin(u*11.-v*8.+time*.38))
+            +.86*exp(-pow(abs(second-.39+pulse),2.)*195.)*(.64+.36*cos(u*8.+v*9.-time*.43));
+        }
         case ${fieldScenes.aurora}: {
           float upper=v+.32+.11*sin(u*4.2+time*.24)+.04*cos(u*9.-time*.38);
           float lower=v-.40+.10*sin(u*3.5-time*.21);
@@ -172,7 +198,7 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
       float current=from==${fieldScenes.current} ? 1.-blend : to==${fieldScenes.current} ? blend : 0.;
       float variation=fieldProfile(from,u,v);
       if (blend>0.) variation=mix(variation,fieldProfile(to,u,v),blend);
-      opacity = min(.58,((.027+current*(ribbon*(.39+.12*crest)+filament*.17)+variation*.73)*depth*breathe*(.86+.24*twinkle)
+      opacity = min(.58,((.032+current*(ribbon*(.42+.12*crest)+filament*.17)+variation*.84)*depth*breathe*(.86+.24*twinkle)
         +light*.19+etch*(.14+.21*current)+glints*.15*current)*quiet);
       float hue = mix(sceneHue+.026*sin(time*.18),time/${CONTINUOUS_COLOR_CYCLE_SECONDS.toFixed(1)},fullColor)
         + dot(p/size,vec2(.025,.02)) + .075*fold;
@@ -180,24 +206,21 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
       float saturation = clamp(mix(max(ambient,min(.72,chroma*.87)),max(.19+ambient,min(.85,chroma)),fullColor),0.,.88);
       vec3 spectrum = clamp(abs(fract(hue+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);
       ink = mix(vec3(1.),spectrum,saturation);
-      cell = vec2(detail.z,detail.y>.55 ? 1. : 0.);
-      vec2 position = (floor(p*ratio+.5)/ratio+7.)/size;
+      pixelRadius = detail.z*ratio;
+      vec2 position = (floor(p*ratio)+.5)/(size*ratio);
       gl_Position = vec4(position.x*2.-1.,1.-position.y*2.,0.,1.);
-      gl_PointSize = 14.*ratio;
+      gl_PointSize = 2.*pixelRadius+1.;
     }`;
   const fragment = `#version 300 es
     precision mediump float;
-    uniform sampler2D atlas;
-    uniform float letters;
     in float opacity;
-    flat in vec2 cell;
+    flat in float pixelRadius;
     flat in vec3 ink;
     out vec4 color;
     void main() {
-      vec2 p = gl_PointCoord*14.;
-      if (p.x>=12. || opacity<.025) discard;
-      vec2 uv = (cell*vec2(12.,14.)+p)/vec2(letters*12.,28.);
-      float coverage = texture(atlas,uv).a;
+      float distance = length(gl_PointCoord-.5)*(2.*pixelRadius+1.);
+      float coverage = clamp(pixelRadius+.5-distance,0.,1.);
+      if (coverage<=0. || opacity<.025) discard;
       color = vec4(vec3(9.,10.,12.)/255.+ink*(210./255.)*opacity*coverage,1.);
     }`;
   function compile(type: number, source: string) {
@@ -206,50 +229,42 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
     if (!gl!.getShaderParameter(shader, gl!.COMPILE_STATUS)) {
       const reason = gl!.getShaderInfoLog(shader);
       gl!.deleteShader(shader);
-      throw new Error(reason || "Character field shader could not compile.");
+      throw new Error(reason || "Dot field shader could not compile.");
     }
     return shader;
   }
   const program = gl.createProgram()!;
   const buffer = gl.createBuffer()!;
-  const texture = gl.createTexture()!;
   const shaders: WebGLShader[] = [];
   function dispose() {
     shaders.forEach(shader=>gl!.deleteShader(shader));
-    gl!.deleteProgram(program); gl!.deleteBuffer(buffer); gl!.deleteTexture(texture);
+    gl!.deleteProgram(program); gl!.deleteBuffer(buffer);
   }
   try {
     shaders.push(compile(gl.VERTEX_SHADER, vertex));
     shaders.push(compile(gl.FRAGMENT_SHADER, fragment));
     shaders.forEach(shader=>gl.attachShader(program,shader));
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "Character field could not link.");
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "Dot field could not link.");
   } catch (error) { dispose(); throw error; }
   const uniform = (name: string) => gl.getUniformLocation(program,name);
-  const uniforms = {size:uniform("size"),ratio:uniform("ratio"),time:uniform("time"),readingWidth:uniform("readingWidth"),waveCount:uniform("waveCount"),waves:uniform("waves[0]"),ellipses:uniform("ellipses"),letters:uniform("letters"),fullColor:uniform("fullColor"),sceneHue:uniform("sceneHue"),morph:uniform("morph")};
+  const uniforms = {size:uniform("size"),ratio:uniform("ratio"),time:uniform("time"),readingWidth:uniform("readingWidth"),waveCount:uniform("waveCount"),waves:uniform("waves[0]"),ellipses:uniform("ellipses"),fullColor:uniform("fullColor"),sceneHue:uniform("sceneHue"),morph:uniform("morph")};
   const waveData = new Float32Array(12), ellipseData = new Float32Array(3);
   let count = 0;
   return {
-    resize(width: number, height: number, ratio: number, glyphs: Glyph[], atlas: HTMLCanvasElement, letters: number) {
+    resize(width: number, height: number, ratio: number, dots: FieldDot[]) {
       gl.useProgram(program);
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      const data = new Float32Array(glyphs.length*5);
-      glyphs.forEach((g,i)=>data.set([g.x,g.y,g.phase,g.depth,g.glyph],i*5));
+      const data = new Float32Array(dots.length*5);
+      dots.forEach((dot,i)=>data.set([dot.x,dot.y,dot.phase,dot.depth,dotRadii[dot.size]],i*5));
       gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,20,0);
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,20,8);
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.uniform2f(uniforms.size,width,height); gl.uniform1f(uniforms.ratio,ratio);
       gl.uniform1f(uniforms.readingWidth,Math.min(width-64,width>=1500 ? 740 : width>=900 ? 600 : 480));
-      gl.uniform1f(uniforms.letters,letters);
       gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE,gl.ONE);
-      count = glyphs.length;
+      count = dots.length;
     },
     draw(time: number, waves: Wave[], fullColor: boolean, morph: FieldMix) {
       if (gl.isContextLost()) return;

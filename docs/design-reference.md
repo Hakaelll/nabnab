@@ -34,7 +34,7 @@ Ventana inicial 1180 × 780, mínimo 900 × 620. La navegación reserva 64 px y 
 
 El campo ocupa la ventana completa, incluida la zona detrás de la navegación y la barra nativa. Tres corrientes de caracteres se desplazan a ritmos distintos y los contornos de interferencia se concentran hacia los bordes. El centro tiene menos contraste para dejar espacio a la entrada. Fuera de Inicio se conserva el último fotograma con menos intensidad y se detiene el bucle gráfico. La barra lateral usa el mismo material translúcido en todas las secciones. El emblema central de 72 px conserva su giro y usa el monograma de dos planos.
 
-El fondo de Inicio recorre quince patrones en 210 segundos. Las rosetas dobles giran en extremos opuestos y el mosaico desplaza su luz por una cuadrícula oblicua. Cada patrón se mueve durante seis segundos antes de fundirse con el siguiente a lo largo de ocho. El color cambia con la escena, del azul y el verde azulado al violeta, el ámbar y el cobre. Las transiciones conservan la trama de caracteres y su contraste baja alrededor de la entrada. [Dunas en Inicio](home-field-dunes.png) · [Abanico radial en Inicio](home-field-fan.png)
+El fondo de Inicio recorre 19 patrones de puntos en 266 segundos. Las rosetas dobles giran en extremos opuestos, el mosaico desplaza su luz en diagonal y el ciclo incluye halos, ondas concéntricas, cúmulos y espirales. Cada patrón se mueve durante seis segundos antes de fundirse con el siguiente a lo largo de ocho. Los puntos tienen cuatro tamaños y el contraste baja alrededor de la entrada. [Fondo de Inicio](brand/home.webp)
 
 Inicio vacío equilibra el emblema de 72 px y la entrada de 680 px con espacio negativo. La entrada mide 54 px y crece con varios enlaces hasta unos 128 px. Al cargar contenido, la composición se compacta. La columna de 560 px en ventanas de hasta 900 px de alto recupera la densidad de la interfaz anterior; una ventana más alta permite 600 px. La previsualización de paisaje llena esa columna y conserva su proporción. Los retratos limitan su altura y mantienen su proporción natural. Sin imagen, queda un icono compacto junto al título.
 
@@ -50,7 +50,7 @@ Las capturas de OmniGet orientaron la organización de los apartados. Descargas 
 
 ## Acabado de la versión 0.4.0
 
-[Inicio](brand/home.webp) conserva el emblema y la trama. Dos haces de líneas recorren los bordes superior e inferior. Las cinco geometrías interpolan sus posiciones con el mismo reloj y los mismos tonos que los quince patrones de caracteres. El centro permanece despejado. La capa de líneas limita su resolución a 2000 × 1300 y comparte las pausas y el ajuste de movimiento del campo.
+La versión 0.4.0 combinaba una trama de caracteres con haces en los bordes. El fondo actual de [Inicio](brand/home.webp) dibuja puntos redondos en una sola capa y conserva el emblema. WebGL dibuja cada punto directamente. Canvas usa máscaras circulares precalculadas al cambiar el tamaño de la ventana.
 
 La entrada inicial mide 60 px de alto con texto de 15 px. Al analizar una fuente se compacta a 54 px. La acción principal se ilumina al introducir texto. El botón de borrar descarta el análisis pendiente y devuelve el foco al campo. La ayuda de Mayús + Intro desaparece en la vista previa.
 

@@ -19,11 +19,11 @@ await page.addInitScript(() => {
   }
   if (location.search !== "?home-motion") return;
   window.homeFrames = 0;
-  window.strandFrames = 0;
-  const clear = CanvasRenderingContext2D.prototype.clearRect;
-  CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-    if (this.canvas.classList.contains("field-strands")) window.strandFrames++;
-    return clear.apply(this, args);
+  window.fieldFrames = 0;
+  const drawPoints = WebGL2RenderingContext.prototype.drawArrays;
+  WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+    if (this.canvas.id === "field" && args[0] === this.POINTS) window.fieldFrames++;
+    return drawPoints.apply(this, args);
   };
   window.homeRendererStarts = 0;
   const originalContext = HTMLCanvasElement.prototype.getContext;
@@ -34,6 +34,7 @@ await page.addInitScript(() => {
   const originalUpload = CanvasRenderingContext2D.prototype.putImageData;
   CanvasRenderingContext2D.prototype.putImageData = function (...args) {
     if (this.canvas.id === "emblem") window.homeFrames++;
+    if (this.canvas.id === "field") window.fieldFrames++;
     return originalUpload.apply(this, args);
   };
 });
@@ -2284,7 +2285,8 @@ try {
 
   await page.goto(base + "?home-motion");
   await page.waitForFunction(() => homeFrames > 3 && fixture.homeWindowPolls > 0);
-  await page.waitForFunction(() => strandFrames > 2);
+  await page.waitForFunction(() => fieldFrames > 2);
+  assert.equal(await page.locator(".field-strands").count(), 0);
   const rendererStarts = await page.evaluate(() => homeRendererStarts);
   const lastVisiblePoll = await page.evaluate(() => {
     fixture.homeMinimized = true;
@@ -2306,10 +2308,10 @@ try {
   await page.emulateMedia({reducedMotion: "reduce"});
   await page.waitForFunction(start => performance.now() - start > 100, await page.evaluate(() => performance.now()));
   const staticFrames = await page.evaluate(() => homeFrames);
-  const staticStrands = await page.evaluate(() => strandFrames);
+  const staticField = await page.evaluate(() => fieldFrames);
   await page.waitForFunction(start => performance.now() - start > 550, await page.evaluate(() => performance.now()));
   assert.equal(await page.evaluate(() => homeFrames), staticFrames);
-  assert.equal(await page.evaluate(() => strandFrames), staticStrands);
+  assert.equal(await page.evaluate(() => fieldFrames), staticField);
 
   assert.deepEqual(errors, []);
   console.log("Social downloads, source and archive reviews, arXiv reading, Zenodo checksum cancellation, image comparisons, stem sample playback and cancellation, cache controls, course notes, library removal and playback, archive playlists, dubbing cancellation, and home motion passed.");
