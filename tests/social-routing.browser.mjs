@@ -447,7 +447,10 @@ const fixture = `
     if (cmd === "public_source_inspect") {
       if (fixture.arxiv) return fixture.arxiv;
       if (fixture.librivox) {
-        if (!args.url.startsWith("https://librivox.org/search/?")) return fixture.librivox;
+        if (!args.url.startsWith("https://librivox.org/search/?")) {
+          return {...fixture.librivox, assets: fixture.librivox.assets.slice(args.cursor ? 1 : 0, args.cursor ? 2 : 1),
+            nextCursor: args.cursor ? null : "2"};
+        }
         const entry = args.cursor
           ? {id: "123", title: "Edición recuperada", url: fixture.librivox.sourceUrl}
           : {id: "124", title: "Otra lectura", url: "https://librivox.org/api/feed/audiobooks/id/124"};
@@ -1637,6 +1640,26 @@ try {
   await edition.press("Enter");
   const savedChapter = page.getByRole("button", {name: "Ver capítulo 61 en Estantería"});
   await savedChapter.waitFor();
+  const firstChapter = page.getByRole("checkbox", {name: /^Capítulo 61 ·/});
+  const reviewChapters = page.getByRole("button", {name: "Solo seleccionados", exact: true});
+  const loadChapters = page.getByRole("button", {name: "Cargar más capítulos", exact: true});
+  const chapterCopies = page.getByRole("combobox", {name: "Copia local", exact: true});
+  await firstChapter.check();
+  await chapterCopies.selectOption("missing");
+  await page.getByText("Ningún capítulo cargado coincide con los filtros.").waitFor();
+  await reviewChapters.press("Enter");
+  assert.equal(await firstChapter.isChecked(), true);
+  assert.equal(await loadChapters.count(), 0);
+  assert.equal(await reviewChapters.evaluate(button => button === document.activeElement), true);
+  await reviewChapters.press("Enter");
+  await loadChapters.press("Enter");
+  const nextChapter = page.getByRole("checkbox", {name: /^Capítulo 62 ·/});
+  await nextChapter.waitFor();
+  assert.equal(await nextChapter.evaluate(checkbox => checkbox === document.activeElement), true);
+  assert.equal(await nextChapter.isChecked(), false);
+  assert.equal(await chapterCopies.inputValue(), "missing");
+  await chapterCopies.selectOption("all");
+  assert.equal(await firstChapter.isChecked(), true);
   assert.equal(await page.getByRole("button", {name: "Ver capítulo 62 en Estantería"}).count(), 0);
   if (process.env.NABNAB_LIBRIVOX_CHAPTER_CAPTURE) {
     await savedChapter.scrollIntoViewIfNeeded();

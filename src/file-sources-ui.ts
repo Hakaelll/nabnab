@@ -228,7 +228,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   async function inspectPublic(cursor: string | null = null, showMissingChapters = false) {
     const input = publicPage && cursor ? publicPage.sourceUrl : url.trim();
     if (!cursor && !busy) { publicPage = null; clearPublicSelection(); }
-    await perform("inspect", async requestId => {
+    return perform("inspect", async requestId => {
       const page = await hooks.command<PublicPage>("public_source_inspect", { url: input, cursor, requestId });
       if (activeRequest !== requestId) return;
       if (cursor && publicPage?.sourceUrl === page.sourceUrl) {
@@ -392,7 +392,9 @@ export function createFileSources(hooks: FileSourceHooks) {
       : provider === "librivox" ? reviewing ? t("Capítulos seleccionados", "Selected chapters") : t("Capítulos", "Chapters")
       : reviewing ? t("Archivos seleccionados", "Selected files") : t("Archivos disponibles", "Available files");
     const empty = reviewing ? provider === "librivox" ? t("No hay capítulos seleccionados.", "No chapters are selected.") : t("No hay archivos seleccionados.", "No files are selected.")
-      : provider === "librivox" ? t("No hay capítulos con estos filtros.", "No chapters match these filters.")
+      : provider === "librivox" ? publicPage.nextCursor
+        ? t("Ningún capítulo cargado coincide con los filtros.", "No loaded chapters match these filters.")
+        : t("No hay capítulos con estos filtros.", "No chapters match these filters.")
         : t("No hay archivos con este filtro.", "No files match this filter.");
     const markVisible = !reviewing && isArxivFamily(publicPage) && copies && publicPage.assets.length
       ? action("file-source-select-arxiv-missing", t("Marcar versiones sin copia", "Select versions without a copy"), "list", "quiet",
@@ -553,6 +555,15 @@ export function createFileSources(hooks: FileSourceHooks) {
     const canOpenVersions = isPublic && versionsUrl && !publicTrail.some(entry => entry.page.sourceUrl === versionsUrl);
     const hasPage = isPublic ? Boolean(publicPage) : Boolean(cloudPage);
     const cursor = isPublic ? publicPage?.nextCursor : cloudPage?.nextCursor;
+    const moreLabel = chapters ? t("Cargar más capítulos", "Load more chapters") : t("Cargar más", "Load more");
+    const paginationNote = languageBrowse
+      ? t(`Página ${Number(cursor) - 1} · ${entries.length} ediciones únicas`, `Page ${Number(cursor) - 1} · ${entries.length} unique editions`)
+      : chapters ? t("Los filtros también se aplican a los capítulos nuevos.", "Your filters also apply to new chapters.")
+        : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.");
+    const pagination = cursor && !reviewing ? `<div class="file-source-pagination">
+      ${!isSearch || languageBrowse ? `<p>${paginationNote}</p>` : ""}
+      ${action("file-source-more", moreLabel, "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>`
+      : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : "";
     return `${header}
       ${isPublic ? canReturn ? "" : `<form id="file-source-form" class="file-source-form"><label for="file-source-url">${t("Enlace, identificador o DOI", "Link, identifier or DOI")}</label><div><input id="file-source-url" type="text" required value="${h(url)}" maxlength="8192" placeholder="https://… · arXiv:2401.00001 · 10.5281/zenodo.1234" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button type="submit" class="button secondary" ${busy ? "disabled" : ""}>${icon("search")}${t("Explorar", "Browse")}</button></div><p class="field-note">GitHub Releases · Internet Archive · Wikimedia Commons · arXiv · Zenodo · LibriVox</p></form>${catalogSearch()}` : `<div class="file-source-cloud-toolbar"><div><strong>${h(cloudName(provider))}</strong><p class="field-note">${t("Solo los archivos a los que tu cuenta tiene acceso.", "Only files your account can access.")}</p></div>${action("file-source-cloud-root", t("Mis archivos", "My files"), "folder", "secondary", busy || !status(provider)?.connected ? "disabled" : "")}${action("cloud-configure-open", t("Conexión", "Connection"), "settings", "quiet", `data-provider="${tab}" ${busy ? "disabled" : ""}`)}</div><form id="cloud-shared-form" class="file-source-form"><label for="cloud-shared-url">${t("Enlace compartido, opcional", "Shared link, optional")}</label><div><input id="cloud-shared-url" type="url" value="${h(sharedUrl ?? "")}" maxlength="8192" placeholder="https://…" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}><button class="button secondary" type="submit" ${busy || !status(provider)?.connected ? "disabled" : ""}>${t("Abrir enlace", "Open link")}</button></div></form>${connectionEditor === tab || !status(provider)?.connected ? connectionCard(provider) : ""}`}
       ${isPublic && canReturn ? `<div class="file-source-return">${action("file-source-back-results", returnLabel, "back", "quiet", busy ? "disabled" : "")}</div>` : ""}
@@ -589,7 +600,7 @@ export function createFileSources(hooks: FileSourceHooks) {
             : zenodoFiles ? t(`${visibleAssets.length} de ${loadedCount} archivos cargados`, `${visibleAssets.length} of ${loadedCount} loaded files`)
               : `${loadedCount} ${t("cargados", "loaded")}`}</span>
         </div>` : ""}${isPublic ? publicRows(visibleAssets, reviewing, localChapters, savedFiles) : cloudRows()}
-        ${cursor ? `<div class="file-source-pagination">${!isSearch || languageBrowse ? `<p>${languageBrowse ? t(`Página ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} ediciones únicas`, `Page ${Number(cursor) - 1} · ${publicPage?.entries.length ?? 0} unique editions`) : t("Solo se ha cargado una parte del origen. La selección incluye únicamente archivos revisados.", "Only part of this source has loaded. Selection includes reviewed files only.")}</p>` : ""}${action("file-source-more", t("Cargar más", "Load more"), "add", "secondary", `data-cursor="${h(cursor)}" ${busy ? "disabled" : ""}`)}</div>` : !isPublic && cloudPage?.partial ? `<p class="field-note">${t("El origen informa de resultados parciales. Revisa los avisos antes de descargar.", "The source reports partial results. Review warnings before downloading.")}</p>` : ""}</div>` : !busy && isPublic && !canReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
+        ${pagination}</div>` : !busy && isPublic && !canReturn ? `<div class="file-source-intro">${icon("folder")}<h2>${t("Elige qué conservar", "Choose what to keep")}</h2><p>${t("Consulta versiones y archivos antes de descargar. No se selecciona ningún formato automáticamente.", "Review versions and files before downloading. No format is selected automatically.")}</p><div><span>GitHub</span><small>${t("Versiones y assets publicados", "Versions and published assets")}</small><span>Internet Archive</span><small>${t("Originales, derivados y procedencia", "Originals, derivatives and provenance")}</small><span>Commons</span><small>${t("Imágenes y atribución por archivo", "Images and attribution per file")}</small></div></div>` : ""}${selectionFooter()}<p class="file-source-footnote">${t("Descargar conserva una copia local. No ejecuta archivos, instala programas ni modifica el origen.", "Downloading keeps a local copy. It does not run files, install software or modify the source.")}</p></section>`;
   }
   function handleInput(element: HTMLElement): boolean {
     if (element instanceof HTMLInputElement) {
@@ -740,19 +751,28 @@ export function createFileSources(hooks: FileSourceHooks) {
           if (cloudPage?.nextCursor) await browseCloud(cloudPage.nextCursor);
           break;
         }
-        if (!publicPage?.nextCursor) break;
+        if (!publicPage?.nextCursor || publicSelectionReview) break;
         const previous = publicPage;
-        const known = new Set(previous.entries.map(entry => entry.id));
-        await inspectPublic(publicPage.nextCursor);
-        if (!isCatalogSearch(previous) || publicPage?.sourceUrl !== previous.sourceUrl) break;
+        const catalog = isCatalogSearch(previous);
+        const chapterList = previous.provider === "librivox" && previous.assets.length > 0;
+        const known = new Set((chapterList ? previous.assets : previous.entries).map(entry => entry.id));
+        const current = await inspectPublic(publicPage.nextCursor);
         const more = document.querySelector<HTMLElement>('[data-action="file-source-more"]');
-        if (document.activeElement !== document.body && document.activeElement !== more) break;
-        const firstNew = Array.from(document.querySelectorAll<HTMLElement>('[data-action="file-source-entry"]'))
-          .find(button => button.dataset.id && !known.has(button.dataset.id));
-        (firstNew ?? more ?? document.querySelector<HTMLElement>(".file-source-result-heading h2[tabindex='-1']"))?.focus();
+        if (!current || tab !== "public" || publicPage?.sourceUrl !== previous.sourceUrl
+          || document.activeElement !== document.body && document.activeElement !== more) break;
+        const firstNew = chapterList
+          ? Array.from(document.querySelectorAll<HTMLInputElement>("[data-file-source-select]:enabled"))
+            .find(input => input.dataset.fileSourceSelect && !known.has(input.dataset.fileSourceSelect))
+          : catalog ? Array.from(document.querySelectorAll<HTMLElement>('[data-action="file-source-entry"]'))
+            .find(button => button.dataset.id && !known.has(button.dataset.id)) : null;
+        (firstNew ?? more ?? document.querySelector<HTMLElement>(chapterList ? "#file-source-query" : ".file-source-result-heading h2[tabindex='-1']"))?.focus();
       } break;
       case "file-source-review":
-        if (!busy && canReviewPublicSelection()) { publicSelectionReview = !publicSelectionReview; hooks.render(); }
+        if (!busy && canReviewPublicSelection()) {
+          publicSelectionReview = !publicSelectionReview;
+          hooks.render();
+          document.querySelector<HTMLElement>('[data-action="file-source-review"]')?.focus();
+        }
         break;
       case "file-source-clear":
         if (!busy) {
