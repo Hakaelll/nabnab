@@ -6,7 +6,8 @@
   --sidebar-open-width: 200px;
 }
 .work-area {
-  --nav-overlap-mask: linear-gradient(to right, transparent 76px, black calc(var(--sidebar-open-width) - var(--sidebar-width)));
+  --nav-overlap: calc(var(--sidebar-open-width) - var(--sidebar-width));
+  --nav-overlap-mask: linear-gradient(to right, transparent calc(var(--nav-overlap) - 12px), black calc(var(--nav-overlap) + 12px));
   display: grid;
   isolation: isolate;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -71,9 +72,6 @@
 .nav-item[aria-current="page"] svg { stroke-width: 1.7; }
 .nav-item[aria-current="page"]::before { height: 19px; }
 .nav-label { min-width: 0; overflow: hidden; opacity: var(--sidebar-label-opacity, 0); white-space: nowrap; transition: opacity var(--feedback) var(--ease-out); }
-.sidebar:has(.nav-item:focus-visible), .sidebar:hover:not([data-dismissed]) {
-  backdrop-filter: var(--glass-blur);
-}
 .nav-item kbd {
   position: absolute; inset-inline-end: 10px; white-space: nowrap; padding: 2px 5px;
   border: 1px solid var(--edge-quiet); border-radius: 5px; color: var(--muted);

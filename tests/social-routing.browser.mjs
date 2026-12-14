@@ -58,6 +58,7 @@ const fixture = `
   }
   if (location.search === "?home-motion") {
     state.settings.reducedMotion = false;
+    state.settings.reducedTransparency = false;
     fixture.homeWindowPolls = 0;
     fixture.homeMinimized = false;
   }
@@ -2494,6 +2495,25 @@ try {
   const backgroundFrames = await page.evaluate(() => homeFrames);
   await page.waitForFunction(start => performance.now() - start > 550, await page.evaluate(() => performance.now()));
   assert.equal(await page.evaluate(() => homeFrames), backgroundFrames);
+  const rail = page.getByRole("navigation", {name: "Navegación principal", exact: true});
+  const appearance = () => rail.evaluate(element => {
+    const style = getComputedStyle(element);
+    return {tint: style.backgroundColor, blur: style.backdropFilter};
+  });
+  const collapsed = await appearance();
+  await page.mouse.move(400, 40);
+  await rail.getByRole("button", {name: "Biblioteca", exact: true}).hover();
+  await page.waitForFunction(() => document.querySelector(".sidebar")?.offsetWidth === 200);
+  const expanded = await appearance();
+  assert.deepEqual(expanded, collapsed);
+  assert.equal(expanded.blur, "none");
+  assert.match(expanded.tint, /^rgba\(9, 10, 12, 0\.0\d+\)$/);
+  const field = page.locator("#field");
+  assert.ok(await field.evaluate(canvas => Number(getComputedStyle(canvas).opacity)) >= 0.4);
+  await page.emulateMedia({contrast: "more"});
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("field")).opacity === "0");
+  assert.match((await appearance()).tint, /^rgb\(/);
+  await page.emulateMedia({contrast: null});
   await page.locator('button[data-page="home"]').click();
   await page.waitForFunction(frames => homeFrames > frames + 2, backgroundFrames);
   assert.equal(await page.evaluate(() => homeRendererStarts), rendererStarts);
