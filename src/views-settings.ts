@@ -41,7 +41,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
       const cacheBusy = Boolean(view.clearingCache || view.refreshingCache);
       const usage = (key: "cache" | "voiceCache") => {
         const status = view[key];
-        if (view.clearingCache === key) return t("Vaciando caché…", "Clearing cache…");
+        if (view.clearingCache === key || view.clearingCache === "both") return t("Vaciando caché…", "Clearing cache…");
         if (status === "unavailable") return t("No se pudo consultar la caché.", "The cache could not be read.");
         if (!status) return t("Consultando caché…", "Checking cache…");
         if (!status.files) return t("Caché vacía", "Cache is empty");
@@ -52,6 +52,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
         : "";
       const voiceCache = view.voiceCache;
       const measuredCaches = [cache, voiceCache].filter(status => status !== null && status !== "unavailable");
+      const canClearBoth = desktop && !cacheBusy && measuredCaches.length === 2 && measuredCaches.every(status => status.files > 0);
       const measuredBytes = bytesLabel(measuredCaches.reduce((bytes, status) => bytes + status.bytes, 0));
       const cacheSummary = view.refreshingCache || view.clearingCache
         ? t("Actualizando el uso de caché…", "Updating cache usage…")
@@ -65,14 +66,25 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
       content=`<div class="settings-prose"><p>${t("Las sesiones se importan solo con tu permiso y se protegen mediante Windows. Nunca se incluyen en los diagnósticos.", "Sessions are imported only with your permission and protected by Windows. They are never included in diagnostics.")}</p><form id="session-form" class="inline-form"><label>${t("Sitio", "Site")}<select id="session-site">${sessionSites.map(site=>option(site.id,site.label,"youtube")).join("")}</select></label><button class="button secondary" type="submit" ${!desktop?'disabled':''}>${t("Importar archivo de cookies", "Import cookie file")}</button></form>${view.sessions?.length?`<ul class="simple-list">${view.sessions.map(session=>`<li><span>${h(sessionSites.find(site=>site.id===session.site)?.label??session.site)}</span>${action("revoke-session",t("Eliminar sesión", "Remove session"),"close","quiet",`data-site="${h(session.site)}"`)}</li>`).join("")}</ul>`:`<p class="field-note">${t("No hay sesiones guardadas.", "No saved sessions.")}</p>`}<hr><p>${t("Sin telemetría, fuentes remotas ni servicios de conversión externos. No se vigila el portapapeles. La biblioteca y las herramientas preparadas funcionan sin conexión.", "No telemetry, remote fonts or external conversion services. The clipboard is not monitored. The library and prepared tools work offline.")}</p>
         <section class="preference-group" aria-labelledby="cache-storage-heading">
           <div class="cache-storage-heading">
-            <div><h3 id="cache-storage-heading">${t("Almacenamiento temporal", "Temporary storage")}</h3>
+            <div><h3 id="cache-storage-heading" tabindex="-1">${t("Almacenamiento temporal", "Temporary storage")}</h3>
               <p id="cache-storage-total" class="field-note" role="status">${cacheSummary}</p></div>
-            ${action("refresh-cache-usage", view.refreshingCache ? t("Comprobando…", "Checking…") : t("Actualizar tamaños", "Refresh sizes"),
-              "retry", "quiet", desktop ? `aria-disabled="${cacheBusy}"` : "disabled")}
+            <div class="button-group">
+              ${action("refresh-cache-usage", view.refreshingCache ? t("Comprobando…", "Checking…") : t("Actualizar tamaños", "Refresh sizes"),
+                "retry", "quiet", desktop ? `aria-disabled="${cacheBusy}"` : "disabled")}
+              ${action("clear-both-caches", t("Vaciar ambas cachés…", "Clear both caches…"), undefined, "secondary", canClearBoth ? "" : "disabled")}
+            </div>
           </div>
+          <dialog id="both-caches-confirm" class="action-confirm" aria-labelledby="both-caches-confirm-title" aria-describedby="both-caches-confirm-description">
+            <h2 id="both-caches-confirm-title">${t("¿Vaciar las dos cachés?", "Clear both caches?")}</h2>
+            <p id="both-caches-confirm-description">${measuredBytes} ${t("en miniaturas y segmentos de voz. Los archivos exportados, los borradores y las sesiones se conservan.", "in thumbnails and voice segments. Exported files, drafts, and sessions are kept.")}</p>
+            <form method="dialog" class="button-group">
+              <button class="button secondary" autofocus>${t("Cancelar", "Cancel")}</button>
+              ${action("confirm-clear-both-caches", t("Vaciar ambas cachés", "Clear both caches"), undefined, "primary")}
+            </form>
+          </dialog>
           <section class="cache-storage-row" aria-labelledby="thumbnail-cache-heading">
             <div><h4 id="thumbnail-cache-heading" tabindex="-1">${t("Caché de miniaturas", "Thumbnail cache")}</h4>
-            <p class="field-note" role="status"><strong>${usage("cache")}</strong>${view.clearingCache !== "cache" && cache && cache !== "unavailable" && cache.files ? ` · ${cache.files} ${cache.files === 1 ? t("miniatura", "thumbnail") : t("miniaturas", "thumbnails")}` : ""}</p>
+            <p class="field-note" role="status"><strong>${usage("cache")}</strong>${view.clearingCache !== "cache" && view.clearingCache !== "both" && cache && cache !== "unavailable" && cache.files ? ` · ${cache.files} ${cache.files === 1 ? t("miniatura", "thumbnail") : t("miniaturas", "thumbnails")}` : ""}</p>
             <p>${limit} ${t("nabnab retira las miniaturas más antiguas al alcanzar el límite.", "nabnab removes the oldest thumbnails when the limit is reached.")}</p></div>
             ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files && !cacheBusy ? "" : "disabled")}
             <dialog id="thumbnail-cache-confirm" class="action-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">

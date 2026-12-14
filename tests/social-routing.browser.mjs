@@ -510,6 +510,11 @@ const fixture = `
     }
     if (cmd === "voice_cache_status") return fixture.voiceCache ?? {bytes: 0, files: 0};
     if (cmd === "clear_cache") return new Promise((resolve, reject) => { fixture.finishClear = {resolve, reject}; });
+    if (cmd === "clear_voice_cache") {
+      if (fixture.voiceCacheBusy) throw "Voice is busy.";
+      fixture.voiceCache = {bytes: 0, files: 0};
+      return fixture.voiceCache;
+    }
     if (cmd === "personal_archive_list") return fixture.archives ?? [];
     if (cmd === "personal_archive_remove" && fixture.archives) {
       fixture.archives = fixture.archives.filter(archive => archive.id !== args.id);
@@ -1305,6 +1310,43 @@ try {
   await thumbnails.getByText(/3 miniaturas$/).waitFor();
   assert.equal(await cacheTotal.innerText(), "2.0 MB en las dos cachés");
   assert.equal(await clearThumbnails.isEnabled(), true);
+  const clearBoth = page.getByRole("button", {name: "Vaciar ambas cachés…", exact: true});
+  const confirmBoth = page.getByRole("dialog", {name: "¿Vaciar las dos cachés?"});
+  await clearBoth.press("Enter");
+  await confirmBoth.getByText(/^2\.0 MB en miniaturas y segmentos de voz\./).waitFor();
+  await confirmBoth.getByRole("button", {name: "Cancelar", exact: true}).press("Enter");
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "clear_cache").length), 2);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "clear_voice_cache")), false);
+  await page.evaluate(() => { fixture.voiceCacheBusy = true; delete fixture.finishClear; });
+  await clearBoth.press("Enter");
+  await confirmBoth.getByRole("button", {name: "Vaciar ambas cachés", exact: true}).press("Enter");
+  await page.waitForFunction(() => Boolean(fixture.finishClear));
+  await page.evaluate(() => {
+    fixture.thumbnailCache = {bytes: 0, files: 0};
+    fixture.finishClear.resolve(fixture.thumbnailCache);
+  });
+  await page.getByRole("alert").getByText("Miniaturas vaciadas. No se pudo vaciar la caché de voz.", {exact: true}).waitFor();
+  await thumbnails.getByRole("status").getByText("Caché vacía").waitFor();
+  assert.equal(await cacheTotal.innerText(), "1.0 MB en las dos cachés");
+  assert.equal(await clearBoth.isDisabled(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cache-storage-heading");
+  await page.evaluate(() => {
+    fixture.voiceCacheBusy = false;
+    fixture.thumbnailCache = {bytes: 2048, files: 1};
+    delete fixture.finishClear;
+  });
+  await refreshStorage.press("Enter");
+  await page.waitForFunction(() => document.querySelector('[data-action="clear-both-caches"]')?.matches(":enabled"));
+  await clearBoth.press("Enter");
+  await confirmBoth.getByRole("button", {name: "Vaciar ambas cachés", exact: true}).press("Enter");
+  await page.waitForFunction(() => Boolean(fixture.finishClear));
+  await page.evaluate(() => {
+    fixture.thumbnailCache = {bytes: 0, files: 0};
+    fixture.finishClear.resolve(fixture.thumbnailCache);
+  });
+  await page.getByRole("status").getByText("Se vaciaron las dos cachés.", {exact: true}).waitFor();
+  await voiceCache.getByRole("status").getByText("Caché vacía").waitFor();
+  await thumbnails.getByRole("status").getByText("Caché vacía").waitFor();
 
   await page.locator('button[data-page="library"]').click();
   await page.locator('[data-action="library-section"][data-section="archives"]').click();

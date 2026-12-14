@@ -992,6 +992,15 @@ async function importMedia(folders: boolean, intoTools=false): Promise<void> {
 }
 async function importUrlFile(path?: string): Promise<void> {const urls=await command<string[]>("import_url_file",path?{path}:undefined);if(urls.length){if(page!=='home')navigate('home');updateSourceInput(urls.join("\n"));}}
 async function actOnJobs(ids: string[], action: "cancel"|"retry"|"pause"|"discard-partial"): Promise<void> {if(ids.length)applySnapshot(await command<Snapshot>("job_action",{ids,action}));}
+async function clearMeasuredCache(key: "cache" | "voiceCache"): Promise<void> {
+  const voice = key === "voiceCache";
+  try {
+    preferences[key] = await command<CacheStatus>(voice ? "clear_voice_cache" : "clear_cache");
+  } catch (error) {
+    preferences[key] = await command<CacheStatus>(voice ? "voice_cache_status" : "cache_status").catch(() => "unavailable" as const);
+    throw error;
+  }
+}
 async function refreshCacheUsage(): Promise<void> {
   if (!desktop || preferences.refreshingCache || preferences.clearingCache) return;
   const renderStorage = () => { if (page === "settings" && preferences.section === "sessions") renderCurrent(); };
@@ -1408,6 +1417,32 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'rollback-engines':await command('rollback_engines');await loadSettingsSection();notify(t("Conjunto anterior de motores restaurado.", "Previous engine set restored."),'success');break;
     case 'export-diagnostics':{const path=await command<string|null>('export_diagnostics');if(path)notify(t("Diagnóstico sanitizado exportado.", "Sanitized diagnostic exported."),'success');break;}
     case 'refresh-cache-usage':await refreshCacheUsage();break;
+    case 'clear-both-caches':required<HTMLDialogElement>("#both-caches-confirm").showModal();break;
+    case 'confirm-clear-both-caches': {
+      if (preferences.clearingCache || preferences.refreshingCache) break;
+      required<HTMLDialogElement>("#both-caches-confirm").close();
+      preferences.clearingCache = "both";
+      renderCurrent();
+      required("#cache-storage-heading").focus();
+      try {
+        const [thumbnails, voice] = await Promise.allSettled([clearMeasuredCache("cache"), clearMeasuredCache("voiceCache")]);
+        if (thumbnails.status === "fulfilled" && voice.status === "fulfilled") {
+          notify(t("Se vaciaron las dos cachés.", "Both caches were cleared."), "success");
+        } else {
+          const message = thumbnails.status === "fulfilled"
+            ? t("Miniaturas vaciadas. No se pudo vaciar la caché de voz.", "Thumbnails cleared. The voice cache could not be cleared.")
+            : voice.status === "fulfilled"
+              ? t("Caché de voz vaciada. No se pudieron vaciar las miniaturas.", "Voice cache cleared. Thumbnails could not be cleared.")
+              : t("No se pudo vaciar ninguna de las dos cachés.", "Neither cache could be cleared.");
+          const details = [thumbnails, voice].flatMap(result => result.status === "rejected" ? [errorLabel(result.reason)] : []);
+          notify(message, "error", details.join("\n"));
+        }
+      } finally {
+        preferences.clearingCache = null;
+        if (page === "settings" && preferences.section === "sessions") preserveFocus(renderCurrent);
+      }
+      break;
+    }
     case 'clear-cache':{
       required<HTMLDialogElement>("#thumbnail-cache-confirm").showModal();
       break;
@@ -1427,11 +1462,8 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       renderCurrent();
       required(`#${id}-heading`).focus();
       try {
-        preferences[key] = await command<CacheStatus>(voice ? "clear_voice_cache" : "clear_cache");
+        await clearMeasuredCache(key);
         notify(voice ? t("Caché de voz vaciada.", "Voice cache cleared.") : t("Caché de miniaturas vaciada.", "Thumbnail cache cleared."), "success");
-      } catch (error) {
-        preferences[key] = await command<CacheStatus>(voice ? "voice_cache_status" : "cache_status").catch(() => "unavailable" as const);
-        throw error;
       } finally {
         preferences.clearingCache = null;
         if (page === "settings" && preferences.section === "sessions") preserveFocus(renderCurrent);
