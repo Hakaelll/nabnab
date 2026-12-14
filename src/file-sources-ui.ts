@@ -13,6 +13,7 @@ type CloudProvider = "drive" | "onedrive" | "dropbox";
 type SourceTab = "public" | "personal" | CloudProvider;
 type CatalogSearch = "arxiv" | "librivox";
 type CatalogLanguage = { id: number; name: string };
+type RemovedZenodoMark = { filename: string; reason: "missing" | "checksum" | "changed" };
 export interface PublicAsset {
   id: string; sourceUrl: string; filename: string; mime: string; size: number | null;
   title: string; version: string | null; original: boolean; author: string | null;
@@ -146,7 +147,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let query = "";
   let publicSelectionReview = false;
   let zenodoReviewStale = false;
-  let zenodoReviewUpdate: { kept: number; total: number } | null = null;
+  let zenodoReviewUpdate: { kept: number; removed: RemovedZenodoMark[] } | null = null;
   let busy: "inspect" | "verify" | "queue" | "connect" | "configure" | "revoke" | null = null;
   let checkedCopy: { id: string; matches: boolean } | null = null;
   let arxivDetails: { id: string; page: PublicPage } | null = null;
@@ -228,24 +229,31 @@ export function createFileSources(hooks: FileSourceHooks) {
     const sourceUrl = publicPage.sourceUrl;
     const previous = new Map(publicSelected);
     await perform("inspect", async requestId => {
-      const page = await hooks.command<PublicPage>("public_source_inspect", { url: sourceUrl, cursor: null, requestId });
+      const page = await hooks.command<PublicPage>("public_source_inspect", {
+        url: sourceUrl, cursor: null, requestId, reviewedIds: [...previous.keys()],
+      });
       if (activeRequest !== requestId) return;
       publicPage = page;
       url = page.sourceUrl;
       clearPublicSelection();
       if (page.provider !== "zenodo" || page.sourceUrl !== sourceUrl) return;
-      for (const asset of page.assets) {
-        const old = previous.get(asset.id);
-        if (old?.checksum && asset.checksum === old.checksum
+      const current = new Map(page.assets.map(asset => [asset.id, asset]));
+      const removed: RemovedZenodoMark[] = [];
+      for (const [id, old] of previous) {
+        const asset = current.get(id);
+        if (asset && old.checksum && asset.checksum === old.checksum
           && asset.filename === old.filename && asset.version === old.version && asset.size === old.size) {
-          publicSelected.set(asset.id, asset);
+          publicSelected.set(id, asset);
+        } else {
+          removed.push({filename: old.filename, reason: !asset ? "missing" : !old.checksum || !asset.checksum ? "checksum" : "changed"});
         }
       }
       query = "";
       localCopyFilter = "all";
-      zenodoReviewUpdate = { kept: publicSelected.size, total: previous.size };
+      zenodoReviewUpdate = { kept: publicSelected.size, removed };
     });
     if (zenodoReviewStale) document.querySelector<HTMLElement>('[data-action="file-source-queue"]')?.focus();
+    else if (zenodoReviewUpdate) document.getElementById("zenodo-refreshed-selection")?.focus();
     else focusPublicResult();
   }
   async function browseCloud(cursor: string | null = null) {
@@ -430,7 +438,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   }
   function selectionFooter(): string {
     const selected = tab === "public" ? [...publicSelected.values()] : [...cloudSelected.values()];
-    if (tab === "public" ? !publicPage?.assets.length : !cloudPage) return "";
+    if (tab === "public" ? !publicPage?.assets.length && !zenodoReviewUpdate : !cloudPage) return "";
     const size = selectionSize(selected);
     const known = size.unknown < selected.length ? fileSize(size.bytes, t) : "";
     const unknown = size.unknown ? size.unknown === 1
@@ -454,9 +462,16 @@ export function createFileSources(hooks: FileSourceHooks) {
         ${hooks.chooseFolder ? action("file-source-destination", t("Cambiar", "Change"), "folder", "quiet", busy ? "disabled" : "") : ""}
       </div>
       ${stale ? `<p class="field-note" role="alert">${t("La selección ya no coincide con la ficha guardada. Actualiza la lista para revisar qué archivos siguen siendo los mismos.", "The selection no longer matches the saved record. Refresh the list to check which files are unchanged.")}</p>`
-        : zenodoReviewUpdate ? `<p class="field-note" role="status">${t(
-          `Selección actualizada · ${zenodoReviewUpdate.kept} de ${zenodoReviewUpdate.total} marcas conservadas`,
-          `Selection refreshed · ${zenodoReviewUpdate.kept} of ${zenodoReviewUpdate.total} selections kept`)}</p>` : ""}
+        : zenodoReviewUpdate ? `<p id="zenodo-refreshed-selection" class="field-note" role="status" tabindex="-1">${t(
+          `Selección actualizada · ${zenodoReviewUpdate.kept} de ${zenodoReviewUpdate.kept + zenodoReviewUpdate.removed.length} marcas conservadas`,
+          `Selection refreshed · ${zenodoReviewUpdate.kept} of ${zenodoReviewUpdate.kept + zenodoReviewUpdate.removed.length} selections kept`)}</p>
+        ${zenodoReviewUpdate.removed.length ? `<details id="zenodo-removed-marks">
+          <summary>${t("Ver marcas retiradas", "Show removed selections")}</summary>
+          <ul ${zenodoReviewUpdate.removed.length > 4 ? 'tabindex="0"' : ""}>${zenodoReviewUpdate.removed.map(({filename, reason}) => `<li><strong>${h(filename)}</strong>
+            <span>${reason === "missing" ? t("Ya no figura en el registro", "No longer listed in the record")
+              : reason === "checksum" ? t("Sin checksum para comprobar la coincidencia", "No checksum to verify the match")
+              : t("Cambiaron los datos del archivo", "File details changed")}</span></li>`).join("")}</ul>
+        </details>` : ""}` : ""}
       ${action("file-source-queue", queueLabel, stale ? "retry" : review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length && !stale ? "disabled" : "")}
     </div>`;
   }

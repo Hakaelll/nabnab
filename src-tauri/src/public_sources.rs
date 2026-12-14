@@ -1340,11 +1340,28 @@ pub async fn inspect(
     cursor: Option<&str>,
     cancel: watch::Receiver<bool>,
 ) -> Result<Page, String> {
+    inspect_with_review(input, cursor, &[], cancel).await
+}
+
+pub async fn inspect_with_review(
+    input: &str,
+    cursor: Option<&str>,
+    reviewed_ids: &[String],
+    cancel: watch::Receiver<bool>,
+) -> Result<Page, String> {
     let target = target(input)?;
+    if !reviewed_ids.is_empty()
+        && (cursor.is_some()
+            || !matches!(&target, Target::Zenodo(zenodo::ZenodoTarget::Record(_) | zenodo::ZenodoTarget::Doi(_)))
+            || reviewed_ids.len() > 199
+            || reviewed_ids.iter().any(|id| id.len() > 2200 || id.chars().any(char::is_control)))
+    {
+        return Err("Invalid Zenodo selection to review.".into());
+    }
     let operation = async {
         match &target {
             Target::Arxiv(value) => arxiv::inspect(value, cursor).await,
-            Target::Zenodo(value) => zenodo::inspect(value, cursor).await,
+            Target::Zenodo(value) => zenodo::inspect(value, cursor, reviewed_ids).await,
             Target::Librivox(value) => librivox::inspect(value, cursor).await,
             Target::Github { .. } => github(&target, cursor).await,
             Target::Archive { .. } => archive(&target, cursor).await,

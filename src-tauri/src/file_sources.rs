@@ -175,9 +175,9 @@ pub async fn librivox_catalog_languages() -> Result<Vec<public_sources::CatalogL
 }
 
 #[tauri::command]
-pub async fn public_source_inspect(state: State<'_, Arc<AppState>>, url: String, cursor: Option<String>, request_id: u64, metadata_only: Option<bool>) -> Result<public_sources::Page, String> {
+pub async fn public_source_inspect(state: State<'_, Arc<AppState>>, url: String, cursor: Option<String>, request_id: u64, metadata_only: Option<bool>, reviewed_ids: Option<Vec<String>>) -> Result<public_sources::Page, String> {
     let cancel = begin(&state, request_id)?;
-    let result = public_sources::inspect(&url, cursor.as_deref(), cancel.clone()).await;
+    let result = public_sources::inspect_with_review(&url, cursor.as_deref(), reviewed_ids.as_deref().unwrap_or(&[]), cancel.clone()).await;
     finish(&state, request_id);
     let page = result?;
     if *cancel.borrow() { return Err(crate::engine::CANCELLED.into()); }

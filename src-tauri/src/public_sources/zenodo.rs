@@ -220,8 +220,12 @@ fn file_list(raw: &Value) -> Vec<&Value> {
     files["entries"].as_object().into_iter().flat_map(|entries| entries.values()).collect()
 }
 
+fn file_key(file: &Value) -> Option<&str> {
+    file["key"].as_str().or(file["filename"].as_str())
+}
+
 fn asset(raw: &Value, id: u64, file: &Value) -> Option<Asset> {
-    let key = file["key"].as_str().or(file["filename"].as_str())?;
+    let key = file_key(file)?;
     if key.contains(['/', '\\']) || key.len() > 512 { return None; }
     let name = filename(key)?;
     crate::direct::validate_filename(&name).ok()?;
@@ -328,7 +332,27 @@ fn community_page(target: &ZenodoTarget, title: String, raw: &Value, current: us
     Ok(result)
 }
 
-pub(super) async fn inspect(target: &ZenodoTarget, cursor: Option<&str>) -> Result<Page, String> {
+fn record_assets(raw: &Value, id: u64, files: &[&Value], start: usize, reviewed_ids: &[String]) -> Vec<Asset> {
+    let mut assets: Vec<_> = files.iter().skip(start).take(PAGE_SIZE)
+        .filter_map(|file| asset(raw, id, file)).collect();
+    if reviewed_ids.is_empty() {
+        return assets;
+    }
+    let prefix = format!("zenodo:{id}:");
+    let mut remaining: HashSet<_> = reviewed_ids.iter().filter_map(|id| id.strip_prefix(&prefix)).collect();
+    for existing in &assets {
+        if let Some(key) = existing.id.strip_prefix(&prefix) { remaining.remove(key); }
+    }
+    for file in files.iter().skip(start + PAGE_SIZE) {
+        if remaining.is_empty() { break; }
+        if file_key(file).is_some_and(|key| remaining.remove(key)) {
+            if let Some(reviewed) = asset(raw, id, file) { assets.push(reviewed); }
+        }
+    }
+    assets
+}
+
+pub(super) async fn inspect(target: &ZenodoTarget, cursor: Option<&str>, reviewed_ids: &[String]) -> Result<Page, String> {
     let current = numeric_page(cursor)?;
     if let ZenodoTarget::Versions(family) = target {
         if current > CATALOG_PAGE_LIMIT { return Err("Zenodo history is limited to 200 versions per exploration.".into()); }
@@ -364,7 +388,7 @@ pub(super) async fn inspect(target: &ZenodoTarget, cursor: Option<&str>) -> Resu
     }
     let files = file_list(&raw);
     let start = (current - 1) * PAGE_SIZE;
-    page.assets = files.iter().skip(start).take(PAGE_SIZE).filter_map(|file| asset(&raw, id, file)).collect();
+    page.assets = record_assets(&raw, id, &files, start, reviewed_ids);
     next_page(&mut page, current, start + PAGE_SIZE < files.len());
     Ok(page)
 }
@@ -401,6 +425,13 @@ mod tests {
         assert_eq!(updated.source_url, "https://zenodo.org/records/9");
         assert_eq!(updated.download_url, "https://zenodo.org/api/records/9/files/dataset.csv/content");
         assert_eq!(original.checksum.as_deref(), Some("md5:d41d8cd98f00b204e9800998ecf8427e"));
+        let files = (0..PAGE_SIZE + 3).map(|i| json!({"key": format!("file-{i}.csv"), "size": 20})).collect::<Vec<_>>();
+        let entries = files.iter().collect::<Vec<_>>();
+        let kept = format!("zenodo:8:file-{}.csv", PAGE_SIZE + 1);
+        let wrong_record = format!("zenodo:9:file-{}.csv", PAGE_SIZE + 2);
+        let review = record_assets(&raw, 8, &entries, 0, &[kept.clone(), wrong_record, "zenodo:8:file-0.csv".into()]);
+        assert_eq!(review.len(), PAGE_SIZE + 1);
+        assert_eq!(review.last().unwrap().id, kept);
         raw["metadata"]["access_right"] = json!("embargoed");
         assert!(!files_open(&raw));
     }

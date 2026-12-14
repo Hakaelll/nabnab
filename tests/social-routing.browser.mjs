@@ -455,8 +455,13 @@ const fixture = `
       }
       if (fixture.zenodoRefreshFails) throw "Zenodo is temporarily unavailable.";
       const sourceUrl = "https://zenodo.org/records/123";
-      return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [], nextCursor: null,
-        assets: [["large", 1610612736], ["unknown", null], ["small", 100]].map(([id, size]) => ({
+      const assets = [["large", 1610612736], ["unknown", null], ["small", 100]];
+      const visible = !fixture.paginateZenodo ? assets
+        : args.cursor ? assets.slice(0, 1)
+        : assets.filter(([id]) => id !== "large" || args.reviewedIds?.includes(id));
+      return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [],
+        nextCursor: fixture.paginateZenodo && !args.cursor ? "2" : null,
+        assets: visible.map(([id, size]) => ({
           id, size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
           version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e"
             : id === "small" ? "md5:" + (fixture.changedZenodoChecksum ? "2" : "1").repeat(32) : null,
@@ -866,6 +871,7 @@ try {
 
   await load();
   await page.setViewportSize({ width: 900, height: 620 });
+  await page.evaluate(() => { fixture.paginateZenodo = true; });
   await inspect("https://zenodo.org/records/123");
   const summary = page.locator(".file-source-selection-title");
   const files = page.locator("[data-file-source-select]");
@@ -874,6 +880,7 @@ try {
   assert.match(await summary.innerText(), /100 B/);
   assert.equal(await page.getByRole("button", {name: "Añadir a Descargas", exact: true}).isEnabled(), true);
   await file("small").uncheck();
+  await page.getByRole("button", {name: "Cargar más", exact: true}).click();
   await file("large").check();
   await page.getByRole("button", {name: "Revisar descarga", exact: true}).press("Enter");
   assert.equal(await page.getByRole("button", {name: "Solo seleccionados"}).getAttribute("aria-pressed"), "true");
@@ -913,10 +920,17 @@ try {
   await page.evaluate(() => { fixture.zenodoRefreshFails = false; fixture.changedZenodoChecksum = true; });
   await refreshFiles.press("Enter");
   await page.getByRole("status").getByText("Selección actualizada · 1 de 3 marcas conservadas", {exact: true}).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "zenodo-refreshed-selection");
+  await page.getByText("Ver marcas retiradas", {exact: true}).press("Enter");
+  const removedMarks = page.locator("#zenodo-removed-marks li");
+  await removedMarks.filter({hasText: "small.csv"}).getByText("Cambiaron los datos del archivo", {exact: true}).waitFor();
+  await removedMarks.filter({hasText: "unknown.csv"}).getByText("Sin checksum para comprobar la coincidencia", {exact: true}).waitFor();
   await file("large").waitFor();
   assert.equal(await file("large").isChecked(), true);
   assert.equal(await file("small").isChecked(), false);
   assert.equal(await file("unknown").isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "public_source_inspect").at(-1)?.args.reviewedIds),
+    ["large", "unknown", "small"]);
   assert.equal(await page.getByRole("button", {name: "Revisar descarga", exact: true}).isEnabled(), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
 
