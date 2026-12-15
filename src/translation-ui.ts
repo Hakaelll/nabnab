@@ -30,7 +30,7 @@ interface Hooks {
   render(): void;
   refresh(): Promise<void>;
   notify(message: string): void;
-  components(): void;
+  components(target?: "voice"): void;
   openTool(mode: Mode): Promise<void>;
   t: Copy;
 }
@@ -86,6 +86,7 @@ export function createTranslationTool(hooks: Hooks) {
       const cue = draft?.original[index];
       return cue ? `${timing(cue.start)} – ${timing(cue.end)}` : "";
     },
+    cueText: index => draft?.translated[index]?.replace(/<\/?(?:b|i|u)>/gi, "") ?? "",
     focusCue: async index => {
       dubbingCueToReview = index;
       showCue(index);

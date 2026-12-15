@@ -148,7 +148,7 @@ async function loadTranslationModule() {
     const { createTranslationTool } = await import("./translation-ui");
     translationTool ??= createTranslationTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,
       openTool:mode=>openToolDestination(()=>openLocalTool(mode),"subtitles"),
-      components:()=>openComponentSettings("translation")});
+      components:(target)=>openComponentSettings(target ?? "translation")});
     translationModuleFailed = false;
     return translationTool;
   } catch (error) {

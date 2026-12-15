@@ -25,11 +25,12 @@ interface Hooks {
   hasEdits(): boolean;
   focusCue(index: number): Promise<void>;
   cueTiming(index: number): string;
+  cueText(index: number): string;
   snapshot(): Snapshot;
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   render(): void;
   refresh(): Promise<void>;
-  components(): void;
+  components(target: "voice"): void;
   t: Copy;
 }
 
@@ -296,7 +297,10 @@ export function createDubbing(hooks: Hooks) {
         <label for="dub-cue">${t("Segmento de muestra", "Sample cue")}<input id="dub-cue" type="number" min="1" max="${draft.count}" value="${cue + 1}"></label>
         ${action("dub-sample", t("Escuchar muestra", "Play sample"), "play", "secondary", `id="dub-play-sample"`)}
       </fieldset>
-      ${sampleText ? `<div class="dub-sample"><span>${h(sampleText)}</span><div id="dub-sample-slot"></div>${sampleResult()}</div>` : ""}
+      ${cue >= 0 ? `<div class="dub-sample"${sampleText ? "" : ' data-preview="true"'}>
+        <div class="dub-sample-cue"><time>${h(hooks.cueTiming(cue))}</time>
+          <p>${h(sampleText || hooks.cueText(cue))}</p></div>
+        ${sampleText ? `<div id="dub-sample-slot"></div>${sampleResult()}` : ""}</div>` : ""}
       ${job && job.id !== wav?.id ? issues.length ? timingReview(issues)
         : `<div class="dub-result" role="status"><span>${stateLabel(job.state, t)} · WAV</span>${job.error ? `<p>${h(job.error.message)}</p>` : ""}</div>` : ""}
       <div class="asset-destination dub-export"><span>${t("Destino", "Destination")}<span class="path field-note">${h(voiceInProgress ? job.folder : hooks.snapshot().settings.folder)}</span></span>${voiceInProgress ? "" : action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", busy ? "disabled" : "")}
@@ -346,7 +350,7 @@ export function createDubbing(hooks: Hooks) {
       requestAnimationFrame(() => document.getElementById("dub-voice")?.focus());
       return true;
     }
-    if (actionName === "dub-settings") { hooks.components(); return true; }
+    if (actionName === "dub-settings") { hooks.components("voice"); return true; }
     if (actionName === "dub-cancel") {
       const command = inspection?.command;
       stopSample();

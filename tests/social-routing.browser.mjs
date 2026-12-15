@@ -2353,6 +2353,9 @@ try {
   await prepareCue.press("Enter");
   await page.waitForFunction(() => document.activeElement?.id === "dub-play-sample");
   assert.equal(await page.locator("#dub-cue").inputValue(), "2");
+  const cuePreview = page.locator(".dub-sample-cue");
+  assert.equal(await cuePreview.locator("time").innerText(), "00:00:17.000 – 00:00:18.500");
+  assert.equal(await cuePreview.locator("p").innerText(), "Frase breve");
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "dub_sample").length), samplesBefore);
 
   await page.goto(base + "?remove-playing");

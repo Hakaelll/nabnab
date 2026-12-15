@@ -65,6 +65,9 @@
 .dub-mix-tracks > .dub-instrumental-note { flex-basis: 100%; }
 .dub-sample { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 300px); gap: 10px; align-items: center; overflow-wrap: anywhere; }
 .dub-sample audio { display: block; width: 100%; height: 36px; }
+.dub-sample[data-preview="true"] { grid-template-columns: minmax(0, 1fr); }
+.dub-sample-cue { min-width: 0; padding-block: 4px; }
+.dub-sample-cue p { margin: 4px 0 0; white-space: pre-wrap; }
 .dub-sample-feedback { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; border-inline-start: 2px solid var(--border); background: var(--surface); border-radius: 6px; }
 .dub-sample-feedback [role="status"] { display: grid; gap: 4px; }
 .dub-sample-feedback strong { font-size: 13px; }

@@ -44,7 +44,7 @@ Abre **Herramientas → Subtítulos → Crear doblaje** o búscalo con **Ctrl + 
 
 **Escuchar muestra** compara la duración de la voz con el tiempo disponible. Si necesita acelerarse, reproduce el mismo ajuste que usa el WAV. El panel muestra el tiempo original, la duración ajustada y el intervalo disponible. Si la frase sigue siendo demasiado larga, **Editar este segmento** abre la traducción correspondiente.
 
-Desde **Comparar y editar**, usa **Preparar muestra** en un segmento guardado para abrir el doblaje con ese número seleccionado. Si hay ediciones pendientes, guárdalas primero. La voz se genera al pulsar **Escuchar muestra**.
+Desde **Comparar y editar**, usa **Preparar muestra** en un segmento guardado para abrir el doblaje con ese número seleccionado. El panel muestra su texto y su intervalo antes de sintetizarlo. Si hay ediciones pendientes, guárdalas primero. La voz se genera al pulsar **Escuchar muestra**.
 
 Durante la preparación de la muestra o la revisión de las pistas de vídeo, **Cancelar** solicita detener la operación y devuelve el foco a su botón. Puedes reintentar de inmediato. Una respuesta tardía de la operación cancelada se descarta.
 
