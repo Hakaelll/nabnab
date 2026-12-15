@@ -8,6 +8,8 @@ En **Plataformas → Archivos y documentos**, pega un enlace, un identificador o
 
 Si abriste la ficha con **Elegir archivos** desde una fuente seguida, pulsa **Volver a la fuente** para recuperar la página, los filtros y el foco de la fila.
 
+En **Biblioteca → Fuentes**, pulsa **Ignorar** para retirar un resultado de los pendientes de revisión. Para recuperarlo, filtra por **Ignorado** y pulsa **Volver a revisión**.
+
 ## arXiv
 
 - Busca por título, autor o categoría. Puedes abrir un identificador como `arXiv:2401.00001` o un enlace de artículo.

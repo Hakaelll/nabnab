@@ -300,6 +300,11 @@ const fixture = `
     fixture.calls.push({cmd, args});
     if (cmd === "startup") return { ...state, folder: state.settings.folder, enginesReady: true, engineError: null };
     if (cmd === "get_snapshot") return state;
+    if (cmd === "source_item_action" && location.search === "?followed") {
+      const source = state.sources.find(source => source.id === args.id);
+      for (const item of source.items) if (args.contentIds.includes(item.contentId)) item.state = args.action === "ignore" ? "ignored" : "review";
+      return source;
+    }
     if (cmd === "choose_job_folder" && location.search === "?thumbnail") {
       if (!fixture.jobFolderSelection) return null;
       state.jobs = state.jobs.map(job => job.id === args.id
@@ -1500,6 +1505,19 @@ try {
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "public_source_inspect").map(call => call.args.url)),
     ["https://zenodo.org/records/123"]);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_public_files")), false);
+
+  const ignoreResult = page.locator('[data-action="source-ignore-result"][data-id="catalog-item-100"]');
+  await ignoreResult.press("Enter");
+  const restoreResult = page.locator('[data-action="source-restore-result"][data-id="catalog-item-100"]');
+  await restoreResult.waitFor();
+  assert.equal(await restoreResult.evaluate(button => button === document.activeElement), true);
+  const sourceState = page.locator("#source-item-filter");
+  await sourceState.selectOption("ignored");
+  assert.equal(await page.locator(".source-review-item").count(), 1);
+  await restoreResult.press("Enter");
+  await page.waitForFunction(() => document.getElementById("source-item-filter") === document.activeElement);
+  assert.equal(await page.locator(".source-review-item").count(), 0);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "source_item_action").map(call => call.args.action)), ["ignore", "review"]);
 
   await page.goto(base + "?references");
   await page.locator('button[data-page="library"]').click();

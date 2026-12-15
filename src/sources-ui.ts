@@ -1,5 +1,6 @@
 import { arxivCopies } from "./arxiv-copies";
-import { escapeHtml as h, type Copy, type Snapshot } from "./contracts";
+import { escapeHtml as h, type Copy, type LibraryItem, type Snapshot } from "./contracts";
+import { searchKey } from "./presentation";
 import { action, icon, option, unknownDuration } from "./views-common";
 import { defaultSourceSettings, type FollowedSource, type SourceItem, type SourceItemState, type SourceKind, type SourceSettings, type SourceStatus } from "./source-types";
 
@@ -70,9 +71,9 @@ export function createSourcesController(hooks: SourceHooks) {
     return t(`${count} pendiente${count === 1 ? "" : "s"} de revisión`, `${count} awaiting review`);
   };
   function visibleItems(source: FollowedSource, stateOf = effectiveState) {
-    const needle = query.toLocaleLowerCase();
+    const needle = searchKey(query.trim());
     const items = source.items.filter(item => (itemFilter === "all" || stateOf(item) === itemFilter)
-      && `${item.title} ${item.creator ?? ""} ${source.kind === "publicSearch" ? item.contentId : ""}`.toLocaleLowerCase().includes(needle));
+      && searchKey(`${item.title} ${item.creator ?? ""} ${source.kind === "publicSearch" ? item.contentId : ""}`).includes(needle));
     if (source.kind === "publicSearch" && source.url.startsWith("https://arxiv.org/abs/")) {
       const revision = (id: string) => Number(/v(\d+)$/.exec(id)?.[1] ?? 0);
       items.sort((a, b) => revision(b.contentId) - revision(a.contentId));
@@ -97,6 +98,25 @@ export function createSourcesController(hooks: SourceHooks) {
       <div class="button-group"><button type="submit" class="button primary" ${busy ? "disabled" : ""}>${busy ? t("Explorando…", "Exploring…") : value.id ? t("Guardar fuente", "Save source") : t("Añadir y explorar", "Add and explore")}</button>${action("source-edit-cancel", t("Cancelar", "Cancel"), undefined, "quiet", busy ? "disabled" : "")}</div></form>`;
   }
 
+  function reviewRow(source: FollowedSource, item: SourceItem, state: SourceItemState, copy?: LibraryItem) {
+    const attrs = `data-id="${h(item.contentId)}" aria-describedby="source-item-${h(item.contentId)}"`;
+    const description = source.kind === "github"
+      ? item.mediaType === "github-prerelease" ? t("Previa", "Prerelease") : t("Estable", "Stable")
+      : item.contentId.startsWith("arxiv:") ? item.contentId.slice(6) : item.creator;
+    const metadata = [itemLabel(state), description, item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : ""].filter(Boolean).join(" · ");
+    const ignore = state === "review";
+    return `<article class="source-item source-review-item media-item"><div class="source-item-main">
+      <strong id="source-item-${h(item.contentId)}">${h(item.title)}</strong><span>${h(metadata)}</span>
+      ${item.reason ? `<small>${h(reasonLabel(item.reason))}</small>` : ""}</div>
+      <div class="button-group">
+        ${ignore || state === "ignored" ? action(ignore ? "source-ignore-result" : "source-restore-result",
+          ignore ? t("Ignorar", "Ignore") : t("Volver a revisión", "Return to review"), undefined, "quiet",
+          `${attrs} ${busy ? "disabled" : ""}`) : ""}
+        ${copy ? action("open-arxiv-copy", t("Abrir copia", "Open copy"), "arrow", "secondary", `data-id="${h(copy.id)}"`)
+          : action("source-release-files", t("Elegir archivos", "Choose files"), "arrow", "secondary", `${attrs} ${!hooks.openPublicSource ? "disabled" : ""}`)}
+      </div></article>`;
+  }
+
   function render(): string {
     const source = all().find(candidate => candidate.id === detailId);
     if (editor) return editFields(editor);
@@ -115,7 +135,7 @@ export function createSourcesController(hooks: SourceHooks) {
         <div class="library-controls"><span class="result-count">${source.baseline.inspected} ${t("posiciones inspeccionadas", "positions inspected")}${source.baseline.total === null ? "" : ` / ${source.baseline.total}`} · ${source.items.length} ${t("elementos conocidos", "known items")} · ${source.baseline.complete ? t("línea base completa", "complete baseline") : t("exploración parcial", "partial exploration")}</span></div>
         ${source.kind === "publicSearch" ? `<p class="field-note">${t("Abre un resultado para revisar las versiones o capítulos disponibles y seleccionar archivos.", "Open a result to review versions or chapters and choose files.")}</p>` : source.kind === "github" ? `<p class="field-note">${t("Abre una versión para seleccionar archivos. El seguimiento no descarga ni instala software automáticamente.", "Open a release to select files. Following never downloads or installs software automatically.")}</p>` : `<div class="selection-toolbar">${action("source-select-visible", t("Seleccionar visibles", "Select visible"), undefined, "quiet")}${action("source-clear-selection", t("Quitar selección", "Clear selection"), undefined, "quiet")}<span>${selectedItems.length} ${t("para añadir", "to add")}</span>${action("source-queue-selected", t("Añadir selección a la cola", "Add selection to queue"), "add", "primary", !selectedItems.length || busy ? "disabled" : "")}${action("source-ignore-selected", t("Ignorar selección", "Ignore selection"), undefined, "quiet", !selectedItems.length || busy ? "disabled" : "")}</div>`}
         ${source.status === "checking" ? `<p role="status">${t("Comprobando la fuente. Puedes seguir utilizando nabnab.", "Checking the source. You can keep using nabnab.")}</p>` : ""}
-        ${visible.length ? `<div class="source-items">${visible.map(item => { const state = stateOf(item); if (reviewFiles) { const copy = copies.get(item.contentId); return `<article class="source-item media-item"><div class="source-item-main"><strong>${h(item.title)}</strong><span>${h(itemLabel(state))} · ${source.kind === "github" ? (item.mediaType === "github-prerelease" ? t("Previa", "Prerelease") : t("Estable", "Stable")) : h(item.contentId.startsWith("arxiv:") ? item.contentId.slice(6) : item.creator)}${item.publishedAt ? ` · ${h(new Date(item.publishedAt).toLocaleDateString())}` : ""}</span>${item.reason ? `<small>${h(reasonLabel(item.reason))}</small>` : ""}</div>${copy ? action("open-arxiv-copy", t("Abrir copia", "Open copy"), "arrow", "secondary", `data-id="${h(copy.id)}"`) : action("source-release-files", t("Elegir archivos", "Choose files"), "arrow", "secondary", `data-id="${h(item.contentId)}" ${!hooks.openPublicSource ? "disabled" : ""}`)}</article>`; } return `<article class="source-item media-item"><label class="source-item-check"><input type="checkbox" data-source-item="${h(item.contentId)}" aria-label="${h(t("Seleccionar ", "Select ") + item.title)}" ${selected.has(item.contentId) ? "checked" : ""} ${["queued", "downloaded", "unavailable"].includes(state) ? "disabled" : ""}></label><div class="source-item-main"><strong>${h(item.title)}</strong><span>${h(itemLabel(state))} · ${source.kind === "gallery" ? h(item.mediaType === "video" ? t("Vídeo", "Video") : item.mediaType === "animation" ? t("Animación o WebP", "Animation or WebP") : t("Imagen", "Image")) : unknownDuration(item.duration, t)} · ${item.discovery === "published" ? t("Publicación nueva", "New publication") : item.discovery === "added" ? t("Nueva incorporación a la lista", "New playlist addition") : item.discovery === "history" ? t("Historial", "History") : t("Requiere revisión", "Requires review")}</span>${item.reason ? `<small>${h(reasonLabel(item.reason))}</small>` : ""}</div></article>`; }).join("")}</div>` : `<div class="empty-state">${icon("link")}<h2>${source.lastCheck ? t("Sin elementos en esta vista", "No items in this view") : t("Explora esta fuente", "Explore this source")}</h2><p>${t("Comprueba la fuente o cambia los filtros. Los elementos descubiertos no son archivos locales.", "Check the source or change the filters. Discovered items are not local files.")}</p></div>`}
+        ${visible.length ? `<div class="source-items">${visible.map(item => { const state = stateOf(item); if (reviewFiles) return reviewRow(source, item, state, copies.get(item.contentId)); return `<article class="source-item media-item"><label class="source-item-check"><input type="checkbox" data-source-item="${h(item.contentId)}" aria-label="${h(t("Seleccionar ", "Select ") + item.title)}" ${selected.has(item.contentId) ? "checked" : ""} ${["queued", "downloaded", "unavailable"].includes(state) ? "disabled" : ""}></label><div class="source-item-main"><strong>${h(item.title)}</strong><span>${h(itemLabel(state))} · ${source.kind === "gallery" ? h(item.mediaType === "video" ? t("Vídeo", "Video") : item.mediaType === "animation" ? t("Animación o WebP", "Animation or WebP") : t("Imagen", "Image")) : unknownDuration(item.duration, t)} · ${item.discovery === "published" ? t("Publicación nueva", "New publication") : item.discovery === "added" ? t("Nueva incorporación a la lista", "New playlist addition") : item.discovery === "history" ? t("Historial", "History") : t("Requiere revisión", "Requires review")}</span>${item.reason ? `<small>${h(reasonLabel(item.reason))}</small>` : ""}</div></article>`; }).join("")}</div>` : `<div class="empty-state">${icon("link")}<h2>${source.lastCheck ? t("Sin elementos en esta vista", "No items in this view") : t("Explora esta fuente", "Explore this source")}</h2><p>${t("Comprueba la fuente o cambia los filtros. Los elementos descubiertos no son archivos locales.", "Check the source or change the filters. Discovered items are not local files.")}</p></div>`}
         ${matching.length > 100 ? `<div class="library-pagination"><span>${itemOffset + 1}–${Math.min(matching.length, itemOffset + 100)} / ${matching.length}</span><div class="button-group">${action("source-items-previous", t("Anterior", "Previous"), undefined, "quiet", itemOffset === 0 ? "disabled" : "")}${action("source-items-next", t("Siguiente", "Next"), undefined, "quiet", itemOffset + 100 >= matching.length ? "disabled" : "")}</div></div>` : ""}
         ${source.baseline.hasMore ? `<div class="library-pagination"><p>${source.baseline.cursor >= source.settings.explorationLimit ? (source.kind === "publicSearch" && source.settings.explorationLimit === 200 ? t("Se alcanzó el límite de 200 posiciones. Puedes acotar la búsqueda en Plataformas.", "The 200-position limit was reached. You can narrow the search in Platforms.") : t("Alcance inicial alcanzado. Amplía el límite en Configurar para continuar.", "Initial scope reached. Increase the limit in Configure to continue.")) : t("Queda contenido sin inspeccionar. Una página parcial no representa toda la fuente.", "Some content has not been inspected. A partial page is not the whole source.")}</p>${action("source-continue", `${t("Cargar otro bloque", "Load another page")} · ${source.settings.pageSize}`, undefined, "secondary", busy || source.baseline.cursor >= source.settings.explorationLimit ? "disabled" : "")}</div>` : ""}
         <details class="inspector-secondary"><summary>${t("Eliminar seguimiento", "Remove source following")}</summary><p>${t("Cancela futuras comprobaciones y conserva todos los archivos locales.", "Stops future checks and keeps all local files.")}</p><label><input type="checkbox" id="source-remove-pending">${t("Cancelar también sus trabajos pendientes y pausados", "Also cancel its pending and paused jobs")}</label>${action("source-remove", t("Eliminar fuente y conservar archivos", "Remove source and keep files"), "close", "quiet danger", busy ? "disabled" : "")}</details>`;
@@ -213,6 +233,18 @@ export function createSourcesController(hooks: SourceHooks) {
       case "source-items-next": itemOffset += 100; break;
       case "source-clear-selection": selected.clear(); break;
       case "source-check": case "source-continue": if (source) await perform(() => hooks.command("check_source", { id: source.id, continuation: actionName === "source-continue" })); break;
+      case "source-ignore-result":
+      case "source-restore-result": {
+        const contentId = element.dataset.id;
+        const ignore = actionName === "source-ignore-result";
+        const item = source?.items.find(item => item.contentId === contentId);
+        if (!source || !item || !fileReview(source.kind) || busy || effectiveState(item) !== (ignore ? "review" : "ignored")) return true;
+        await perform(() => hooks.command("source_item_action", { id: source.id, contentIds: [item.contentId], action: ignore ? "ignore" : "review" }));
+        const opposite = ignore ? "source-restore-result" : "source-ignore-result";
+        (document.querySelector<HTMLElement>(`[data-action="${opposite}"][data-id="${CSS.escape(item.contentId)}"]`)
+          ?? document.getElementById("source-item-filter"))?.focus({ preventScroll: true });
+        return true;
+      }
       case "source-queue-selected": case "source-ignore-selected": if (source) {
         const contentIds = validSelection(source).map(item => item.contentId);
         await perform(async () => { await hooks.command("source_item_action", { id: source.id, contentIds, action: actionName === "source-queue-selected" ? "queue" : "ignore" }); selected.clear(); hooks.notify(actionName === "source-queue-selected" ? t("Selección añadida a la cola.", "Selection added to queue.") : t("Selección ignorada.", "Selection ignored."), "success"); });
