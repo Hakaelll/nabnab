@@ -1963,6 +1963,17 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_course_assets").length), 0);
   await queueSelection.getByRole("button", {name: "Quitar selección"}).press("Enter");
   await guide.press("Space");
+  await lessonSearch.fill("pausada");
+  const selectMatches = page.getByRole("button", {name: "Seleccionar materiales encontrados", exact: true});
+  assert.equal(await selectMatches.count(), 0);
+  await lessonSearch.fill("diseno");
+  await selectMatches.press("Enter");
+  assert.deepEqual(await queueSelection.locator("li > span").allTextContents(), ["Guía de mezcla.pdf", "Diseño de pistas.pdf"]);
+  assert.equal(await queueReview.evaluate(element => element === document.activeElement && element.parentElement.open), true);
+  assert.equal(await lessonSearch.inputValue(), "diseno");
+  await queueSelection.getByRole("button", {name: "Quitar selección"}).press("Enter");
+  await lessonSearch.fill("");
+  await guide.press("Space");
   await page.locator("#course-section-bulk > summary").click();
   await page.locator('#course-section-bulk [data-action="course-select-section"]').press("Enter");
   await queueSelection.getByText("200 materiales seleccionados", {exact: true}).waitFor();

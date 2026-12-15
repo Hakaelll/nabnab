@@ -10,6 +10,8 @@ Desde cualquier sección, pulsa **Ctrl + K** y escribe el título de un curso gu
 
 Dentro de un curso, busca por unidad, título de lección o nombre del adjunto. La búsqueda admite texto con o sin tildes y agrupa las coincidencias por unidad, incluidas las que estaban cerradas. Cada material que coincide aparece con el nombre de su lección debajo. Pulsa **Intro** sobre un material para llevar el foco a su ficha en **Materiales**. Al borrar el texto se recupera la expansión anterior y queda abierta la unidad de la lección elegida.
 
+**Seleccionar materiales encontrados** añade los resultados que todavía se pueden descargar y abre la revisión del lote. Conserva las marcas anteriores, aunque no coincidan con el filtro, y admite hasta 200 materiales en total.
+
 ![Una lección encontrada en una unidad cerrada, con datos de prueba](course-search.png)
 
 [Dos adjuntos encontrados y foco en el material elegido, con datos de prueba](course-material-search.webp)

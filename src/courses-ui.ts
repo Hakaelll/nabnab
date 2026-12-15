@@ -131,6 +131,8 @@ export function createCoursesController(hooks: CourseHooks) {
     }
   }
   const active = (job: Job) => cancellableStates.includes(job.state);
+  const matchingMaterials = (lesson: CourseLesson, filter: string) => lesson.assets
+    .filter(asset => searchKey(asset.title).includes(filter));
   function downloadFor(asset: CourseAsset): Job | undefined {
     if (!asset.jobIds.length) return;
     const jobs = hooks.getSnapshot().jobs.filter(job => asset.jobIds.includes(job.id));
@@ -659,11 +661,14 @@ export function createCoursesController(hooks: CourseHooks) {
       <label class="search-control">${icon("search")}<input id="course-search" type="search" value="${h(query)}" placeholder="${searchLabel}" aria-label="${searchLabel}"></label>`;
     if (filter) {
       let count = 0;
+      let canSelect = false;
       const groups = course.sections.map(section => {
         const title = sectionTitle(section);
         const unitMatches = searchKey(title).includes(filter);
         const rows = section.lessons.flatMap(lesson => {
-          const matches = lesson.assets.filter(asset => searchKey(asset.title).includes(filter)).map(asset => lessonRow(lesson, asset));
+          const assets = matchingMaterials(lesson, filter);
+          canSelect ||= assets.some(asset => !selected.has(asset.id) && available(asset));
+          const matches = assets.map(asset => lessonRow(lesson, asset));
           if (unitMatches || searchKey(lessonTitle(lesson)).includes(filter)) matches.unshift(lessonRow(lesson));
           return matches;
         });
@@ -672,7 +677,9 @@ export function createCoursesController(hooks: CourseHooks) {
       }).join("");
       const summary = count === 0 ? t("No hay coincidencias en este curso.", "No matches in this course.")
         : count === 1 ? t("1 resultado", "1 result") : t(`${count} resultados`, `${count} results`);
-      return `${navigation}<p class="field-note course-search-status" role="status">${h(summary)}</p>${groups}</nav>`;
+      return `${navigation}<p class="field-note course-search-status" role="status">${h(summary)}</p>
+        ${canSelect ? action("course-select-matches", t("Seleccionar materiales encontrados", "Select matching materials"),
+          "list", "quiet", busy || selected.size >= queueLimit ? "disabled" : "") : ""}${groups}</nav>`;
     }
     return `${navigation}${course.sections.map(section => {
       const selectable = section.lessons.some(lesson => lesson.assets.some(asset => !selected.has(asset.id) && available(asset)));
@@ -1093,12 +1100,18 @@ export function createCoursesController(hooks: CourseHooks) {
         selected.delete(element.dataset.id ?? ""); hooks.render();
         (document.getElementById("course-queue-summary") ?? document.getElementById("course-materials-heading"))?.focus({ preventScroll: true });
         return true;
-      case "course-select-section": {
-        const section = course?.sections.find(section => section.id === element.dataset.id);
-        if (!course || !section || busy) return true;
+      case "course-select-section":
+      case "course-select-matches": {
+        if (!course || busy) return true;
+        const filter = searchKey(query.trim());
+        const section = course.sections.find(section => section.id === element.dataset.id);
+        const assets = name === "course-select-matches"
+          ? filter ? course.sections.flatMap(section => section.lessons.flatMap(lesson => matchingMaterials(lesson, filter))) : []
+          : section?.lessons.flatMap(lesson => lesson.assets) ?? [];
+        if (!assets.length) return true;
         const count = selectedMaterials(course).reduce((total, group) => total + group.assets.length, 0);
         let remaining = queueLimit - count;
-        for (const asset of section.lessons.flatMap(lesson => lesson.assets)) {
+        for (const asset of assets) {
           if (remaining <= 0) break;
           if (!selected.has(asset.id) && available(asset)) {
             selected.add(asset.id);
