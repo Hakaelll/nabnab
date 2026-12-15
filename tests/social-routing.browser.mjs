@@ -347,6 +347,13 @@ const fixture = `
     }
     if (cmd === "personal_server_copy") {
       if (fixture.staleServerSelection) throw "The server listing changed. Refresh the folder and review your selection.";
+      if (args.referenceId) {
+        const job = {id: "queued-reference-copy", state: "pending", updatedAt: 2, runId: 1,
+          title: "example.pdf", provider: "WebDAV", folder: "C:/Reviewed copies", outputs: [],
+          source: {kind: "personalFile", selection: args.selections[0]}};
+        state.jobs.push(job);
+        return [job];
+      }
       return [];
     }
     if (cmd === "translation_drafts") return [fixture.translation?.id, fixture.alternateTranslation?.id].filter(Boolean);
@@ -1516,6 +1523,22 @@ try {
   await returnToReferences.click();
   await copyReference.click();
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy").map(call => call.args.referenceId)), ["reference"]);
+  const copyJob = page.locator("#personal-reference-copy-job");
+  await copyJob.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "personal-reference-copy-job");
+  assert.equal(await copyJob.getAttribute("data-id"), "queued-reference-copy");
+  assert.equal(await copyReference.count(), 0);
+  await page.locator(".personal-transfer-locations").getByText("C:/Reviewed copies", {exact: true}).waitFor();
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const queued = fixture.state.jobs.find(job => job.id === "queued-reference-copy");
+    const job = {...queued, state: "paused", updatedAt: 3};
+    await emit("job-update", job);
+  });
+  await page.getByText("Copia · Pausado", {exact: true}).waitFor();
+  await copyJob.press("Enter");
+  await page.locator(':is(#inspector, #detail-dialog) [data-action="close-inspector"]').click();
+  await page.locator('button[data-page="library"]').click();
   await page.evaluate(() => { fixture.serverMode = "tree"; });
   await page.getByRole("button", {name: "Abrir servidores", exact: true}).click();
   await page.locator('[data-action="personal-browse"][data-id="webdav-fixture"]').click();

@@ -1,6 +1,6 @@
-import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
+import { escapeHtml as h, type Copy, type Job, type LibraryItem } from "./contracts";
 import { bytesLabel, searchKey } from "./presentation";
-import { action, icon, option } from "./views-common";
+import { action, icon, option, stateLabel } from "./views-common";
 
 type Kind = "webdav" | "sftp" | "nas";
 const kinds: Kind[] = ["webdav", "sftp", "nas"];
@@ -27,6 +27,7 @@ interface Hooks {
   refresh(): Promise<void>;
   notify(message: string, kind?: "info" | "success" | "error"): void;
   library(): readonly LibraryItem[];
+  jobs(): readonly Job[];
   folder(): string;
   chooseFolder(): void;
   openBrowser(): void;
@@ -73,6 +74,20 @@ export function createPersonalServers(hooks: Hooks) {
   const disabled = () => busy ? "disabled" : "";
   const label = (value: string[]) => value.join("/");
   const sameStamp = (left: Stamp, right: Stamp) => left.size === right.size && left.modified === right.modified && left.etag === right.etag;
+  const activeCopy = (job: Job) => job.state !== "completed" && job.state !== "cancelled" && job.state !== "error";
+  function referenceCopy(ref: Reference) {
+    let active: Job | undefined;
+    let latest: Job | undefined;
+    for (const job of hooks.jobs()) {
+      if (job.source.kind !== "personalFile") continue;
+      const { selection } = job.source;
+      if (selection.serverId !== ref.selection.serverId || label(selection.path) !== label(ref.selection.path)
+        || !sameStamp(selection.stamp, ref.selection.stamp)) continue;
+      if (activeCopy(job) && (!active || job.updatedAt >= active.updatedAt)) active = job;
+      if (!latest || job.updatedAt >= latest.updatedAt) latest = job;
+    }
+    return active ?? (latest?.state === "error" ? latest : undefined);
+  }
   const referenceIssue = (ref: Reference) => {
     const check = referenceIssues.get(ref.id);
     return check && sameStamp(check.stamp, ref.selection.stamp) ? check.issue : null;
@@ -223,11 +238,11 @@ export function createPersonalServers(hooks: Hooks) {
     return `<div class="file-source-destination"><span>${t("Destino local", "Local destination")}</span><strong title="${h(hooks.folder())}">${h(hooks.folder())}</strong>${action("personal-destination", t("Cambiar", "Change"), "folder", "quiet", disabled())}</div>`;
   }
 
-  function transferLocations(server: string, folder: string[]) {
+  function transferLocations(server: string, folder: string[], queuedFolder?: string) {
     const origin = [server, ...folder].join(" / ");
     return `<div class="personal-transfer-locations">
       <div class="file-source-destination"><span>${t("Carpeta remota", "Remote folder")}</span><strong title="${h(origin)}">${h(origin)}</strong></div>
-      ${destination()}
+      ${queuedFolder === undefined ? destination() : `<div class="file-source-destination"><span>${t("Destino local", "Local destination")}</span><strong>${h(queuedFolder)}</strong></div>`}
     </div>`;
   }
 
@@ -422,6 +437,8 @@ export function createPersonalServers(hooks: Hooks) {
     };
     const localCopy = chosen && copies.get(chosen.contentId);
     const canOpenCopy = localCopy && localCopy.kind !== "file";
+    const copyJob = chosen && referenceCopy(chosen);
+    const copying = Boolean(copyJob && activeCopy(copyJob));
     return `<section class="file-sources personal-servers" aria-labelledby="personal-references-title"><div class="page-heading"><div><h1 id="personal-references-title">${t("Referencias remotas", "Remote references")}</h1>
       <p>${t("Guarda una copia local para abrir el archivo sin conexión.", "Save a local copy to open the file offline.")}</p></div>${action("personal-open", t("Abrir servidores", "Open servers"), "folder", "secondary", disabled())}</div>
       ${feedback()}${references.length ? `<div class="file-source-filter personal-folder-filter">
@@ -448,9 +465,12 @@ export function createPersonalServers(hooks: Hooks) {
           <div><strong>${t("Copia local", "Local copy")}</strong><small>${h(localCopy.path)}</small></div>
           <div class="button-group">${canOpenCopy ? action("open-media", t("Abrir copia local", "Open local copy"), "arrow", "primary", `data-id="${h(localCopy.id)}"`) : ""}
             ${action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", canOpenCopy ? "quiet" : "primary", `data-id="${h(localCopy.id)}"`)}</div>
-        </div>` : missingCopies.has(chosen.contentId) ? `<p class="field-note">${t("La copia registrada ya no está en su ubicación. Puedes obtener otra copia cuando el servidor esté accesible.", "The saved copy is missing from its location. You can get another copy when the server is available.")}</p>` : ""}${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1))}<div class="button-group">
+        </div>` : missingCopies.has(chosen.contentId) ? `<p class="field-note">${t("La copia registrada ya no está en su ubicación. Puedes obtener otra copia cuando el servidor esté accesible.", "The saved copy is missing from its location. You can get another copy when the server is available.")}</p>` : ""}
+        ${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1), copying ? copyJob?.folder : undefined)}
+        ${copyJob ? `<p class="field-note" role="status">${copyJob.state === "error" ? t("La última copia falló.", "The last copy failed.") : t("Copia", "Copy") + " · " + stateLabel(copyJob.state, t)}</p>` : ""}<div class="button-group">
           ${action("personal-review-reference", t("Revisar en servidor", "Review on server"), "folder", "secondary", busy || !connected(chosen) ? "disabled" : "")}
-          ${action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
+          ${copyJob ? action("inspect-job", t("Ver en Descargas", "View in Downloads"), "downloads", copying ? "primary" : "quiet", `id="personal-reference-copy-job" data-id="${h(copyJob.id)}" data-focus-inspector`) : ""}
+          ${copying ? "" : action("personal-copy-reference", t("Obtener copia local", "Get local copy"), "downloads", localCopy ? "quiet" : "primary", busy || !connected(chosen) || referenceIssue(chosen) ? "disabled" : "")}
         </div></div>` : ""}</section>`;
   }
 
@@ -640,7 +660,10 @@ export function createPersonalServers(hooks: Hooks) {
       case "personal-copy-reference": {
         const reference = activeReference();
         const useReference = name === "personal-copy-reference";
-        if (useReference && reference && referenceIssue(reference)) break;
+        if (useReference && reference) {
+          const current = referenceCopy(reference);
+          if (referenceIssue(reference) || current && activeCopy(current)) break;
+        }
         const recovering = name === "personal-copy-version";
         const reviewed = recovering && reviewing?.kind === "copy" && !copyQueued && !copyReviewExpired() ? entries?.[reviewedIndex()] : undefined;
         const files = recovering ? reviewed ? [{ serverId, path: reviewed.path, stamp: reviewed.stamp }] : []
@@ -651,10 +674,11 @@ export function createPersonalServers(hooks: Hooks) {
           if (recovering) copyQueued = true;
           selected.clear();
           onlySelected = false;
-          referenceId = "";
+          if (!useReference) referenceId = "";
           await hooks.refresh();
           if (!recovering) hooks.notify(t("Copia añadida a Descargas.", "Copy added to Downloads."), "success");
         });
+        if (useReference && !error) document.getElementById("personal-reference-copy-job")?.focus({ preventScroll: true });
         if (recovering && copyQueued) document.getElementById("personal-review-status")?.focus();
         else if (recovering && copyReviewExpired()) document.getElementById("personal-review-copy-again")?.focus();
       } break;

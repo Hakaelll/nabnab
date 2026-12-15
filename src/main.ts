@@ -113,6 +113,7 @@ const palettes=createPalettes({command,snapshot:()=>snapshot,refresh,render:rend
 const personalServers=createPersonalServers({
   command, refresh, render: renderCurrent, notify, t,
   library: () => snapshot.library,
+  jobs: () => snapshot.jobs,
   folder: () => snapshot.settings.folder,
   chooseFolder: () => { void chooseFolder().then(renderCurrent).catch(showError); },
   openBrowser: () => { platformModule = "fileSources"; navigate("platforms"); fileSources.openPersonal(); },
@@ -1646,6 +1647,7 @@ if(desktop){
       if(page==="tools"&&localToolModule==="stems"&&!showToolCatalog&&current?.state!==payload.state)stemsTool.observe(payload);
       if(page==="tools"&&localToolModule==="portable"&&current?.state!==payload.state&&portable.isExportJob(payload.id))renderCurrent();
       if(page==="platforms"&&platformModule==="courses"&&current?.state!==payload.state)courses.observeJob(payload.id);
+      if(page==="library"&&librarySection==="references"&&payload.source.kind==="personalFile"&&current?.state!==payload.state)renderCurrent();
       scheduleJobsRender();
     });
     await listen('library-update',()=>void refresh().catch(showError));
