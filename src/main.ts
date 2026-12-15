@@ -1646,6 +1646,9 @@ if(desktop){
       if(page==="tools"&&(localToolModule==="translation"||localToolModule==="dubbing"))translationTool?.observe(payload,localToolModule);
       if(page==="tools"&&localToolModule==="stems"&&!showToolCatalog&&current?.state!==payload.state)stemsTool.observe(payload);
       if(page==="tools"&&localToolModule==="portable"&&current?.state!==payload.state&&portable.isExportJob(payload.id))renderCurrent();
+      if(page==="tools"&&!showToolCatalog&&current?.state!==payload.state
+        && (payload.source.kind==="sticker" ? localToolModule==="stickers"
+          : (payload.source.kind==="upscale"||payload.source.kind==="background")&&localToolModule===payload.source.kind))renderCurrent();
       if(page==="platforms"&&platformModule==="courses"&&current?.state!==payload.state)courses.observeJob(payload.id);
       if(page==="library"&&librarySection==="references"&&payload.source.kind==="personalFile"&&current?.state!==payload.state)renderCurrent();
       scheduleJobsRender();

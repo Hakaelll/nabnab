@@ -31,6 +31,8 @@ The memory estimate covers uncompressed input and output RGBA pixels. Additional
 
 Review the destination and select **Queue upscale**. The queue checks the source fingerprint again and publishes a new PNG linked to each original in Library. Jobs process stored pixel orientation and accept inputs up to 64 MiB. The output limit is 8192 pixels per side and 24 million pixels total. Cancelling a preview or job stops its local processes. Leaving the tool cancels its pending review or preview and releases the preview images. The selection, options, and queued jobs are kept.
 
+**Latest export** shows the status and destination of each unfinished file in the latest batch. **View in Downloads** opens its job, where you can manage pauses, cancellations and failures. Available outputs appear in the same list.
+
 To work on the enlarged copy, select **Remove background** next to its name in **Latest export**, or open the completed job in Downloads and select the same action. The background tool opens with the enlarged PNG selected. Generate a new sample there to check its edges before exporting. [Remove background](REMOVE-BACKGROUND.md)
 
 ![Removing the background from an enlarged test export](upscale-to-background.webp)

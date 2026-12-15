@@ -1,6 +1,6 @@
 import { escapeHtml as h, type Copy, type Job, type JobSource, type LibraryItem, type Snapshot } from "./contracts";
 import { bytesLabel } from "./presentation";
-import { action, icon } from "./views-common";
+import { action, icon, stateLabel } from "./views-common";
 
 type ImageExportSource = Extract<JobSource, { kind: "upscale" | "background" | "sticker" }>;
 
@@ -28,16 +28,23 @@ export function imageExports(snapshot: Snapshot, kind: ImageExportSource["kind"]
   const latest = jobs.at(-1);
   if (!latest) return "";
   const batch = latest.groupId ? jobs.filter(job => job.groupId === latest.groupId) : [latest];
-  const files = batch.flatMap(job => {
-    const item = publishedImageOutput(job, snapshot.library);
-    return item ? [{ job, item }] : [];
-  });
-  if (!files.length) return "";
+  const rows = batch.map(job => ({ job, item: publishedImageOutput(job, snapshot.library) }));
+  const available = rows.filter(row => row.item).length;
+  const visible = rows.filter(({ job, item }) => item || job.state !== "completed");
+  if (!visible.length) return "";
   const share = t("Enviar a dispositivo", "Send to device");
   return `<section class="asset-review asset-exports" aria-labelledby="asset-exports-title">
     <div class="section-heading"><h3 id="asset-exports-title">${t("Última exportación", "Latest export")}</h3>
-      ${batch.length > 1 ? `<span>${t(`${files.length} de ${batch.length} disponibles`, `${files.length} of ${batch.length} available`)}</span>` : ""}</div>
-    <ul class="asset-export-files">${files.map(({ job, item }) => {
+      ${batch.length > 1 ? `<span role="status">${t(`${available} de ${batch.length} disponibles`, `${available} of ${batch.length} available`)}</span>` : ""}</div>
+    <ul class="asset-export-files">${visible.map(({ job, item }) => {
+      if (!item) {
+        const label = t("Ver en Descargas", "View in Downloads");
+        return `<li><div class="asset-export-file">${icon("downloads")}
+          <span><strong>${h(job.title)}</strong><small><span role="status">${stateLabel(job.state, t)}</span> · ${h(job.folder)}</small></span></div>
+          ${action("inspect-job", label, "arrow", "secondary",
+            `data-id="${h(job.id)}" data-focus-inspector aria-label="${h(`${label} · ${job.title}`)}"`)}
+        </li>`;
+      }
       const id = h(item.id);
       const dimensions = item.width && item.height ? `${item.width} × ${item.height} px · ` : "";
       const next = nextImageAction(job, item, t);

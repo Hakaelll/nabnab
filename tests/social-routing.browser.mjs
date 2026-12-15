@@ -441,7 +441,8 @@ const fixture = `
         const path = "C:/Downloads/fixture.upscaled.png";
         const job = {id: "saved-upscale", runId: 1, title: "Upscale fixture", state: "completed", createdAt: 1, updatedAt: 1,
           folder: state.settings.folder, outputs: [path], source: {kind: "upscale", selection: {libraryId: args.ids[0], options: args.options}}};
-        state.jobs.push(job);
+        fixture.upscaleResult = job;
+        state.jobs.push(fixture.upscalePending ? {...job, state: "pending", outputs: []} : job);
         state.library.push({id: "upscale-output", path, kind: "image", name: "fixture.upscaled.png", width: 1280, height: 960,
           size: 4096, parentId: args.ids[0], collections: [], tags: []});
         return [job];
@@ -1086,7 +1087,17 @@ try {
     assert.equal(approvals.length, 2);
     assert.ok(approvals[0] > 0 && approvals[1] > approvals[0]);
   };
+  await page.evaluate(() => { fixture.upscalePending = true; });
   await checkExpiredImagePreview("Ampliar en la cola", page.locator("#upscale-before"), "queue_upscale");
+  const imageExport = page.getByRole("region", {name: "Última exportación"});
+  await imageExport.getByRole("status").getByText("Pendiente").waitFor();
+  await imageExport.getByRole("button", {name: /^Ver en Descargas ·/}).waitFor();
+  await page.evaluate(async () => {
+    const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+    const job = fixture.upscaleResult;
+    await emit("job-update", {...job, updatedAt: job.updatedAt + 1});
+  });
+  await imageExport.getByRole("button", {name: /Eliminar fondo · fixture.upscaled.png/}).waitFor();
   const cropSlider = page.locator("#upscale-x");
   const cropHandle = await cropSlider.elementHandle();
   await cropSlider.press("Home");
