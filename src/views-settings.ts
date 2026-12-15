@@ -51,6 +51,14 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
         ? t(`Hasta ${bytesLabel(cache.maxBytes)} o ${cache.maxFiles} miniaturas.`, `Up to ${bytesLabel(cache.maxBytes)} or ${cache.maxFiles} thumbnails.`)
         : "";
       const voiceCache = view.voiceCache;
+      const cacheMeter = (key: "cache" | "voiceCache", heading: string) => {
+        const status = view[key];
+        if (!status || status === "unavailable" || !status.maxBytes) return "";
+        const size = bytesLabel(status.bytes), limit = bytesLabel(status.maxBytes);
+        const ratio = t(`${size} de ${limit}`, `${size} of ${limit}`);
+        return `<meter class="cache-meter" aria-labelledby="${heading}" aria-valuetext="${ratio}"
+          min="0" max="${status.maxBytes}" value="${Math.min(status.bytes, status.maxBytes)}"></meter>`;
+      };
       const measuredCaches = [cache, voiceCache].filter(status => status !== null && status !== "unavailable");
       const canClearBoth = desktop && !cacheBusy && measuredCaches.length === 2 && measuredCaches.every(status => status.files > 0);
       const measuredBytes = bytesLabel(measuredCaches.reduce((bytes, status) => bytes + status.bytes, 0));
@@ -85,6 +93,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
           <section class="cache-storage-row" aria-labelledby="thumbnail-cache-heading">
             <div><h4 id="thumbnail-cache-heading" tabindex="-1">${t("Caché de miniaturas", "Thumbnail cache")}</h4>
             <p class="field-note" role="status"><strong>${usage("cache")}</strong>${view.clearingCache !== "cache" && view.clearingCache !== "both" && cache && cache !== "unavailable" && cache.files ? ` · ${cache.files} ${cache.files === 1 ? t("miniatura", "thumbnail") : t("miniaturas", "thumbnails")}` : ""}</p>
+            ${cacheMeter("cache", "thumbnail-cache-heading")}
             <p>${limit} ${t("nabnab retira las miniaturas más antiguas al alcanzar el límite.", "nabnab removes the oldest thumbnails when the limit is reached.")}</p></div>
             ${action("clear-cache",t("Vaciar miniaturas…", "Clear thumbnails…"),undefined,"secondary",desktop && cache && cache !== "unavailable" && cache.files && !cacheBusy ? "" : "disabled")}
             <dialog id="thumbnail-cache-confirm" class="action-confirm" aria-labelledby="thumbnail-cache-confirm-title" aria-describedby="thumbnail-cache-confirm-description">
@@ -99,6 +108,7 @@ export function settingsView(snapshot: Snapshot, view: SettingsView, t: Copy, de
           <section class="cache-storage-row" aria-labelledby="voice-cache-heading">
             <div><h4 id="voice-cache-heading" tabindex="-1">${t("Caché de voz", "Voice cache")}</h4>
             <p class="field-note" role="status"><strong>${usage("voiceCache")}</strong></p>
+            ${cacheMeter("voiceCache", "voice-cache-heading")}
             <p>${t("Segmentos reutilizables de narración y doblaje.", "Reusable narration and dubbing segments.")} ${voiceLimit}</p></div>
             ${action("clear-voice-cache", t("Vaciar caché de voz…", "Clear voice cache…"), undefined, "secondary", desktop && voiceCache && voiceCache !== "unavailable" && voiceCache.files && !cacheBusy ? "" : "disabled")}
             <dialog id="voice-cache-confirm" class="action-confirm" aria-labelledby="voice-cache-confirm-title" aria-describedby="voice-cache-confirm-description">

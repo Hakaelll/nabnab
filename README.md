@@ -78,7 +78,7 @@ The animated dot field on Home blends between 19 patterns, including halos, ripp
 
 ### Storage and optional components
 
-Open **Settings → Sessions and privacy → Temporary storage** to see how much space thumbnails and reusable narration or dubbing segments occupy. nabnab caps the thumbnail cache at 128 MiB or 512 thumbnails and removes unfinished thumbnail writes on startup. It trims the voice cache to 512 MiB or 4,096 segments once voice generation is idle. When both caches contain files, **Clear both caches…** shows their combined size before you confirm. If one cache cannot be cleared, the app reports which one and updates its size. Exported files and narration plans are kept. [Local voice cache](docs/LOCAL-VOICE.md)
+Open **Settings → Sessions and privacy → Temporary storage** to see how much space thumbnails and reusable narration or dubbing segments occupy. Each meter shows disk usage against that cache’s space limit. nabnab caps the thumbnail cache at 128 MiB or 512 thumbnails and removes unfinished thumbnail writes on startup. It trims the voice cache to 512 MiB or 4,096 segments once voice generation is idle. When both caches contain files, **Clear both caches…** shows their combined size before you confirm. If one cache cannot be cleared, the app reports which one and updates its size. Exported files and narration plans are kept. [Local voice cache](docs/LOCAL-VOICE.md)
 
 [Combined cache usage with test data](docs/cache-usage-total.webp)
 

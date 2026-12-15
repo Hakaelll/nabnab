@@ -371,6 +371,12 @@ body[data-page="settings"] .settings-prose > .preference-group > p { margin: 0 0
 .cache-storage-row > div { flex: 1 1 205px; }
 .cache-storage-row h4 { margin: 0 0 4px; font-size: 13px; }
 .cache-storage-row p { margin: 0; }
+.cache-meter { display: block; width: min(100%, 22rem); height: 8px; margin-block: 6px; }
+@media (forced-colors: none) {
+  .cache-meter { appearance: none; }
+  .cache-meter::-webkit-meter-bar { background: var(--border); border: 0; border-radius: 4px; }
+  .cache-meter::-webkit-meter-optimum-value { background: var(--action); border-radius: 4px; }
+}
 .action-confirm { width: min(420px,calc(100% - 32px)); padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--secondary); color: var(--text); }
 .action-confirm::backdrop { background: #0009; }
 .action-confirm h2 { margin: 0 0 10px; font-size: 19px; }

@@ -1381,12 +1381,16 @@ try {
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_send").length), 4);
 
   await load();
-  await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2}; });
+  await page.evaluate(() => { fixture.thumbnailCache = {bytes: 4096, files: 2, maxBytes: 8192, maxFiles: 512}; });
   await page.locator('button[data-page="settings"]').click();
   await page.locator('[data-section="sessions"]').click();
   const thumbnails = page.getByRole("region", {name: "Caché de miniaturas"});
   const cacheTotal = page.locator("#cache-storage-total");
   const clearThumbnails = thumbnails.getByRole("button", {name: "Vaciar miniaturas…"});
+  const thumbnailMeter = thumbnails.getByRole("meter", {name: "Caché de miniaturas"});
+  await thumbnailMeter.waitFor();
+  assert.equal(await thumbnailMeter.getAttribute("value"), "4096");
+  assert.equal(await thumbnailMeter.getAttribute("max"), "8192");
   const confirmClear = () => page.getByRole("dialog", {name: "¿Vaciar la caché de miniaturas?"})
     .getByRole("button", {name: "Vaciar miniaturas", exact: true}).click();
   await clearThumbnails.click();
@@ -1414,6 +1418,7 @@ try {
   });
   await refreshStorage.press("Enter");
   await thumbnails.getByRole("status").getByText("No se pudo consultar la caché.").waitFor();
+  assert.equal(await thumbnailMeter.count(), 0);
   await voiceCache.getByRole("status").getByText("1.0 MB en uso", {exact: true}).waitFor();
   assert.equal(await cacheTotal.innerText(), "1.0 MB medidos · falta una caché");
   assert.equal(await refreshStorage.evaluate(button => button === document.activeElement), true);
