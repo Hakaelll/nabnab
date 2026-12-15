@@ -2269,6 +2269,18 @@ try {
   });
   await page.locator('[data-action="dub-cancel"]').press("Enter");
 
+  await page.locator('[data-action="translation-edit-draft"]').press("Enter");
+  await page.getByRole("searchbox", {name: "Buscar segmentos"}).fill("third");
+  const prepareCue = page.getByRole("button", {name: "Preparar muestra del segmento 2", exact: true});
+  await editDubCue.fill("Otro texto");
+  assert.equal(await prepareCue.isDisabled(), true);
+  await editDubCue.fill("Frase breve");
+  const samplesBefore = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "dub_sample").length);
+  await prepareCue.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "dub-play-sample");
+  assert.equal(await page.locator("#dub-cue").inputValue(), "2");
+  assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "dub_sample").length), samplesBefore);
+
   await page.goto(base + "?remove-playing");
   await page.locator('button[data-page="library"]').click();
   await page.locator("#audio-toggle").click();

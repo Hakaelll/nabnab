@@ -277,7 +277,9 @@ export function createTranslationTool(hooks: Hooks) {
       const dubIssue = dubIssues.has(index);
       return `<li class="translation-cue">
         <div class="translation-time"><span>${h(cue.identifier ?? String(index + 1))}</span>
-          <time>${timing(cue.start)} – ${timing(cue.end)}</time></div>
+          <time>${timing(cue.start)} – ${timing(cue.end)}</time>
+          ${action("dub-open", t("Preparar muestra", "Prepare sample"), "audio", "quiet",
+            `data-index="${index}" aria-label="${t(`Preparar muestra del segmento ${index + 1}`, `Prepare sample for cue ${index + 1}`)}" ${busy || edits.size ? "disabled" : ""}`)}</div>
         <div class="translation-columns">
           <div class="translation-original"><span class="field-note">${t("Original", "Original")}</span>
             <p>${styled(cue.text)}</p></div>
@@ -405,10 +407,10 @@ export function createTranslationTool(hooks: Hooks) {
 
   async function click(kind: string, button: HTMLElement) {
     if (kind === "dub-open") {
-      if (busy || edits.size) return true;
-      const index = dubbingCueToReview;
+      if (!draft || busy || edits.size) return true;
+      const index = button.dataset.index === undefined ? dubbingCueToReview : Number(button.dataset.index);
       dubbingCueToReview = null;
-      if (index !== null) dubbing.selectSampleCue(index);
+      if (index !== null && Number.isInteger(index) && index >= 0 && index < draft.original.length) dubbing.selectSampleCue(index);
       await hooks.openTool("dubbing");
       return true;
     }
@@ -486,12 +488,9 @@ export function createTranslationTool(hooks: Hooks) {
       hint.textContent = details ? warning(details) : "";
     }
     const locked = busy || edits.size > 0;
-    for (const id of ["translation-draft", "translation-confirm-remove", "translation-remove", "dub-open"]) {
-      const control = document.getElementById(id);
-      if (control instanceof HTMLButtonElement || control instanceof HTMLSelectElement) {
-        control.disabled = locked;
-      }
-    }
+    for (const control of document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(
+      '#translation-draft, #translation-confirm-remove, #translation-remove, button[data-action="dub-open"]',
+    )) control.disabled = locked;
     const exportButton = document.getElementById("translation-export-button");
     if (exportButton instanceof HTMLButtonElement) {
       const current = draft;
