@@ -2,6 +2,8 @@
 
 In **Settings → Engines → Optional components**, install **Real-ESRGAN · ncnn Vulkan**. The Windows x64 package requires a Vulkan-compatible GPU and driver. The download is 45,474,481 bytes and the installed runtime and selected models total 43,636,188 bytes. The installer verifies SHA-256, extracts the executable, its OpenMP DLL and the supported model files, then clears the temporary ZIP. Disable the component to keep its files or remove it to reclaim the space.
 
+Use **View components** in the tool to jump directly to its model card. The same shortcut is available in **Remove background**, **Separate stems** and **Translate subtitles**.
+
 Open **Tools → Image and composition → Upscale image**. Select up to 12 still PNG, JPEG or WebP images from Library. Choose the model and the factor it supports.
 
 | Model | Scales |

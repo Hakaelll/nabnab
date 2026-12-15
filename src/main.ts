@@ -134,9 +134,9 @@ const articles=createArticles({command,snapshot:()=>snapshot,refresh,render:rend
 const ocr=createOcr({command,snapshot:()=>snapshot,refresh,render:renderLibraryModules,notify,t,settings:()=>{preferences.section="engines";navigate("settings");void loadSettingsSection().catch(showError);}});
 const imageAssets=createImageAssets({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const stickerTool=createStickerTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
-const upscaleTool=createUpscaleTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>{preferences.section='engines';navigate('settings');}});
-const backgroundTool=createBackgroundTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>{preferences.section='engines';navigate('settings');}});
-const stemsTool=createStemsTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>{preferences.section='engines';navigate('settings');},
+const upscaleTool=createUpscaleTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("upscale")});
+const backgroundTool=createBackgroundTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("background")});
+const stemsTool=createStemsTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("stems"),
   compare:(id,group)=>audioPlayer.compareTrack(id,group),comparison:()=>audioPlayer.comparison(),restoreComparison:()=>audioPlayer.restoreComparison(),
   playingId:()=>audioPlayer.current()?.id,pausePlayback:()=>audioPlayer.pause(),share:ids=>deviceShare.open({ids})});
 let translationTool: ReturnType<typeof import("./translation-ui").createTranslationTool> | undefined;
@@ -148,7 +148,7 @@ async function loadTranslationModule() {
     const { createTranslationTool } = await import("./translation-ui");
     translationTool ??= createTranslationTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,
       openTool:mode=>openToolDestination(()=>openLocalTool(mode),"subtitles"),
-      components:()=>{preferences.section='engines';navigate('settings');}});
+      components:()=>openComponentSettings("translation")});
     translationModuleFailed = false;
     return translationTool;
   } catch (error) {
@@ -837,7 +837,11 @@ async function locateMedia(id: string): Promise<void> {
   applySnapshot(next);
   renderInspector(true);
 }
-function navigate(next: Page): void {
+function openComponentSettings(component: string): void {
+  preferences.section = "engines";
+  navigate("settings", component);
+}
+function navigate(next: Page, component?: string): void {
   arxivReaderId = null;
   if (next !== "platforms" || platformModule !== "fileSources") fileSources.leave();
   if(next!=='downloads')courseDownloadOrigin=null;
@@ -852,7 +856,7 @@ function navigate(next: Page): void {
   if(changed&&next==='tools')void mediaEdits.load();
   if(next==='tools')void loadLocalTool().catch(showError);
   if(changed)enterSurface(required(next==='home'?'#home-content':'#page-content'));
-  if(next==='settings')void loadSettingsSection().catch(showError);
+  if(next==='settings')void loadSettingsSection(component).catch(showError);
   if(showingPersonalArchives())void loadPersonalArchives().catch(showError);
   if(changed&&next==='library')void refreshLibraryFiles().catch(showError);
 }
@@ -1017,7 +1021,7 @@ async function refreshCacheUsage(): Promise<void> {
     renderStorage();
   }
 }
-async function loadSettingsSection(): Promise<void> {
+async function loadSettingsSection(component?: string): Promise<void> {
   if(!desktop)return;const section=preferences.section;
   if(section==='engines'){await platforms.loadComponents();preferences.engines=await command<EngineStatus[]>("engine_status");enginesReady=preferences.engines.length>=4&&preferences.engines.every(engine=>engine.status==='installed');}
   else if(section==='automation')await automation.open();
@@ -1029,7 +1033,15 @@ async function loadSettingsSection(): Promise<void> {
     ]);
   }
   else if(section==='browser')preferences.bridge=await command<BridgeStatus>("bridge_status");
-  if(page==='settings'&&section===preferences.section)renderCurrent();
+  if(page==='settings'&&section===preferences.section){
+    const destination = component && section === "engines" ? platforms.showComponent(component) : undefined;
+    renderCurrent();
+    if (destination) {
+      const heading = document.getElementById(destination);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    }
+  }
 }
 async function engineOperation(mode: "repair"|"check"|"install"|"rollback"): Promise<void> {
   if(preferences.working)return;preferences.working=true;renderCurrent();

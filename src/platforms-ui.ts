@@ -130,6 +130,14 @@ export function createPlatformsController(hooks:Hooks){
   async function handleSubmit(form:HTMLFormElement){if(await federatedAuth.handleSubmit(form)||await galleryAuth.handleSubmit(form))return true;if(form.id!=='platform-form')return false;if(current?.gallery&&(!isTwitterPost(url)||inspectedVideoUrl===url))await inspect();else hooks.openLink(url);return true;}
   function openGallery(input:string,videoInspected=false){inspectedVideoUrl=videoInspected?input:null;current=platforms.find(p=>p.gallery&&p.host.split(' · ').some(host=>{try{const actual=new URL(input).hostname;return actual===host||actual.endsWith(`.${host}`);}catch{return false;}}))??null;if(!current)return false;url=input;gallery=null;selected.clear();consent=false;collection=current.name;if(current.id==='pixiv')void galleryAuth.load().catch(hooks.showError);return true;}
   async function loadComponents(){components=await hooks.command<Component[]>('optional_components');}
+  function showComponent(target: string): string {
+    const matches = components?.filter(component => target === "translation"
+      ? component.id.startsWith("translate-") : component.id === target) ?? [];
+    const component = matches.find(item => !item.installed || !item.enabled) ?? matches[0];
+    if (!component) return "optional-components-title";
+    if (componentScope !== "all" && component.installed !== (componentScope === "installed")) componentScope = "all";
+    return `component-name-${component.id}`;
+  }
   function focusComponent(id: string | undefined) {
     (document.getElementById(`component-primary-${id}`)
       ?? document.getElementById(`component-scope-${componentScope}`))?.focus({ preventScroll: true });
@@ -166,7 +174,7 @@ export function createPlatformsController(hooks:Hooks){
       const installLabel = !component.available ? t("Preparación requerida", "Setup required")
         : installing ? t("Instalando…", "Installing…") : t("Instalar", "Install");
       return `<article class="component-row" aria-labelledby="component-name-${id}">
-        <header class="component-heading"><h4 id="component-name-${id}">${h(component.name)}</h4>
+        <header class="component-heading"><h4 id="component-name-${id}" tabindex="-1">${h(component.name)}</h4>
           <span class="component-status" data-enabled="${component.enabled}">${component.enabled ? icon("check") : ""}${status}</span></header>
         <p class="component-size">${[size, estimate].filter(Boolean).join(" · ") || t("Usa archivos del sistema o de nabnab", "Uses system or bundled files")}</p>
         ${component.note ? `<p class="component-requirements">${h(component.note)}</p>` : ""}
@@ -180,7 +188,7 @@ export function createPlatformsController(hooks:Hooks){
         </div></article>`;
     }).join("");
     return `<section class="optional-components" aria-labelledby="optional-components-title">
-      <h3 id="optional-components-title">${t("Componentes opcionales", "Optional components")}</h3>
+      <h3 id="optional-components-title" tabindex="-1">${t("Componentes opcionales", "Optional components")}</h3>
       <p class="field-note">${t("Desactiva un componente para dejar de usarlo. Elimínalo para liberar espacio.", "Disable a component to stop using it. Remove it to free disk space.")}</p>
       ${components?.length ? `<div class="component-toolbar">
         <div class="segmented component-scopes" role="group" aria-label="${t("Filtrar componentes", "Filter components")}">${filters.map(([id, label, count]) => `
@@ -194,5 +202,5 @@ export function createPlatformsController(hooks:Hooks){
         : `<p role="status">${t("Cargando componentes…", "Loading components…")}</p>`}</div></section>`;
   }
   function bind(){if(!gallery)return;const galleryId=gallery.id;for(const image of document.querySelectorAll<HTMLImageElement>('[data-gallery-preview]')){const id=image.dataset.galleryPreview;if(!id)continue;const cached=previews.get(id);if(cached){image.src=cached;image.hidden=false;continue;}if(attempted.has(id)||previewing.size>=4)continue;attempted.add(id);previewing.add(id);void hooks.command<[string,number[]]>('gallery_preview',{galleryId,assetId:id}).then(([mime,bytes])=>{if(!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(mime)||bytes.length>2097152)return;let binary='';for(let index=0;index<bytes.length;index+=8192)binary+=String.fromCharCode(...bytes.slice(index,index+8192));const source='data:'+mime+';base64,'+btoa(binary);if(previews.size>=100)previews.clear();previews.set(id,source);if(image.isConnected){image.src=source;image.hidden=false;}}).catch(()=>{}).finally(()=>{previewing.delete(id);queueMicrotask(bind);});}}
-  return {render,bind,handleClick,handleInput,handleSubmit,openGallery,showCatalog,loadComponents,renderComponents};
+  return {render,bind,handleClick,handleInput,handleSubmit,openGallery,showCatalog,loadComponents,renderComponents,showComponent};
 }

@@ -236,6 +236,8 @@ const fixture = `
         size: 94371840, installedSize: 46137344, installed: true, enabled: true, available: true},
       {id: "ocr", name: "OCR local · Tesseract", version: "fixture", license: "Apache-2.0", source: "https://example.org/ocr",
         size: 12582912, installed: true, enabled: true, available: true},
+      {id: "upscale", name: "Real-ESRGAN · ncnn Vulkan", version: "fixture", license: "MIT", source: "https://example.org/upscale",
+        size: 45000000, installed: false, enabled: false, available: true},
     ];
   }
   if (location.search === "?thumbnail") {
@@ -1915,6 +1917,13 @@ try {
   await secondTranslation.getByRole("button", {name: "Eliminar"}).click();
   await sharedTranslation.waitFor({state: "hidden"});
   await optional.getByRole("status").getByText("44.0 MiB", {exact: true}).waitFor();
+  await page.locator('button[data-page="tools"]').click();
+  await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="image"]').click();
+  await page.locator('.tool-catalog [data-action="tool-module"][data-id="upscale"]').click();
+  await page.getByRole("button", {name: "Ver componentes", exact: true}).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "component-name-upscale");
+  assert.equal(await componentFilters.getByRole("button", {name: "Todos", exact: true}).getAttribute("aria-pressed"), "true");
+  await optional.getByRole("article", {name: "Real-ESRGAN · ncnn Vulkan"}).getByRole("button", {name: "Instalar"}).waitFor();
 
   await page.goto(base + "?course-notes");
   await page.locator("#url").waitFor();
