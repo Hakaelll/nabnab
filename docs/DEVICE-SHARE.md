@@ -10,7 +10,7 @@ Al abrir la revisión con el teclado, el foco pasa al título **Revisa antes de 
 
 [Revisión de un archivo de prueba a 900 píxeles](device-share-keyboard-review.webp)
 
-Si el dispositivo ya no está accesible al confirmar la revisión, nabnab vuelve a consultar los dispositivos y conserva lo que habías elegido enviar. Cuando el dispositivo vuelva a estar accesible, pulsa **Actualizar dispositivos** y prepara una revisión nueva.
+Si el dispositivo ya no está accesible al confirmar la revisión, nabnab vuelve a consultar los dispositivos y conserva lo que habías elegido enviar. Cuando esté accesible, pulsa **Actualizar dispositivos**. Si vuelve a aparecer el mismo dispositivo emparejado, recupera su selección y prepara una revisión nueva. Otro dispositivo con el mismo nombre requiere que lo elijas.
 
 Si un archivo de la selección falta en el disco, aparece por separado como no disponible. Pulsa **Quitar del envío** para revisar o empaquetar los archivos restantes. La entrada del archivo ausente sigue en Biblioteca.
 

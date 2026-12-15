@@ -34,6 +34,7 @@ export function createDeviceShare(hooks: Hooks) {
   let result: { receipt: Receipt; review: Review } | null = null;
 
   const supported = () => mode === "text" ? status?.shareText : status?.share;
+  const reachableDevice = () => status?.devices.find(device => device.id === deviceId);
   const textBytes = () => utf8.encode(text).byteLength;
   const textCount = (size: number) => `${size} / ${maxTextBytes} B`;
   const textLimitNote = (size: number) => size > maxTextBytes
@@ -51,11 +52,6 @@ export function createDeviceShare(hooks: Hooks) {
   function discard() {
     if (preview) void hooks.command("device_share_discard", { token: preview.token }).catch(() => {});
     preview = null;
-  }
-
-  function updateDevices(next: Status) {
-    status = next;
-    if (!next.devices.some(device => device.id === deviceId)) deviceId = "";
   }
 
   function textField() {
@@ -100,6 +96,7 @@ export function createDeviceShare(hooks: Hooks) {
     if (!dialog) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
     const devices = status?.devices ?? [];
+    const selected = reachableDevice();
     const deviceLabel = (device: Device) => devices.some(other => other.id !== device.id && other.name === device.name)
       ? `${device.name} · ${device.id.slice(-8)}` : device.name;
     const entries = (review: Review) => `<ul aria-label="${t("Contenido revisado", "Reviewed content")}" ${mode === "text" || review.entries.length > 4 ? 'tabindex="0"' : ""}>${review.entries.map(item => `<li><span>${h(item.name)}</span><small>${h(bytesLabel(item.bytes))}</small></li>`).join("")}</ul>`;
@@ -152,13 +149,13 @@ export function createDeviceShare(hooks: Hooks) {
             ${unavailable ? "" : `<p class="field-note">${t("Podrás revisar el envío en Colección portátil cuando el ZIP esté listo.", "You can review the share in Portable collection once the ZIP is ready.")}</p>`}</div>` : ""}</div>` : mode === "link"
           ? `<label for="share-url">${t("Enlace HTTP o HTTPS", "HTTP or HTTPS link")}<input id="share-url" type="url" maxlength="2048" value="${h(link)}" ${busy ? "disabled" : ""}></label><p class="field-note">${t("Para enlaces privados o con firma, elige el archivo local en Archivos.", "For private or signed links, choose the local file under Files.")}</p>`
           : textField()}
-        <label for="share-device">${t("Dispositivo emparejado", "Paired device")}<select id="share-device" ${busy || !devices.length ? "disabled" : ""}>${option("", t("Elige un dispositivo", "Choose a device"), deviceId)}${devices.map(device => option(device.id, deviceLabel(device), deviceId)).join("")}</select></label>
+        <label for="share-device">${t("Dispositivo emparejado", "Paired device")}<select id="share-device" ${busy || !devices.length ? "disabled" : ""}>${option("", t("Elige un dispositivo", "Choose a device"), selected?.id ?? "")}${devices.map(device => option(device.id, deviceLabel(device), selected?.id ?? "")).join("")}</select></label>
         ${help ? `<p class="field-note" role="status">${h(help)}</p>` : ""}
         ${status?.state === "ready" && !supported() ? `<p class="field-note">${t("Esta instalación de KDE Connect no admite este tipo de envío.", "This KDE Connect installation does not support this share type.")}</p>` : ""}
         ${busy === "discover" ? `<p class="field-note" role="status">${t("Consultando KDE Connect…", "Checking KDE Connect…")}</p>` : ""}
         <div class="device-share-footer">${button("refresh", t("Actualizar dispositivos", "Refresh devices"), "quiet", Boolean(busy))}
           ${status && ["missing", "offline", "incompatible"].includes(status.state) ? button("choose", t("Seleccionar ejecutable", "Choose executable"), "secondary", Boolean(busy)) : ""}
-          ${button("review", busy === "review" ? t("Preparando revisión…", "Preparing review…") : t("Revisar envío", "Review share"), "primary", Boolean(busy || !deviceId || !supported() || !selection()))}</div></section>`}
+          ${button("review", busy === "review" ? t("Preparando revisión…", "Preparing review…") : t("Revisar envío", "Review share"), "primary", Boolean(busy || !selected || !supported() || !selection()))}</div></section>`}
       ${error ? `<p class="notice error device-share-error" role="alert" tabindex="-1">${h(error)}</p>` : ""}`;
     if (previous) dialog.querySelector<HTMLElement>(`#${CSS.escape(previous)}`)?.focus({ preventScroll: true });
   }
@@ -178,9 +175,8 @@ export function createDeviceShare(hooks: Hooks) {
             mode === "files" ? hooks.refreshLibrary().catch(() => {}) : undefined,
           ]);
           if (revision === generation && devices) {
-            const previousDevice = deviceId;
-            updateDevices(devices);
-            if (devices.state === "ready" && previousDevice && !deviceId) {
+            status = devices;
+            if (devices.state === "ready" && deviceId && !reachableDevice()) {
               error = t("El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse.", "The device is no longer reachable. Refresh the list after it reconnects.");
             } else if (devices.state !== "ready") {
               error = t("KDE Connect no está disponible. Revisa la conexión antes de preparar otro envío.", "KDE Connect is unavailable. Check the connection before preparing another share.");
@@ -204,7 +200,7 @@ export function createDeviceShare(hooks: Hooks) {
           : null,
       ]);
       if (revision !== generation) return;
-      updateDevices(next);
+      status = next;
       sourceUrl = suggested;
     });
   }
@@ -239,9 +235,10 @@ export function createDeviceShare(hooks: Hooks) {
     }
     if (name === "review") {
       const data = selection();
-      if (!data || !supported() || !deviceId) return;
+      const device = reachableDevice();
+      if (!data || !supported() || !device) return;
       const current = await perform("review", async revision => {
-        const result = await hooks.command<Preview>("device_share_prepare", { deviceId, selection: data });
+        const result = await hooks.command<Preview>("device_share_prepare", { deviceId: device.id, selection: data });
         if (revision === generation) preview = result;
         else void hooks.command("device_share_discard", { token: result.token }).catch(() => {});
       });
@@ -282,7 +279,7 @@ export function createDeviceShare(hooks: Hooks) {
         else if (element.id === "share-text-value") { text = element.value; syncTextField(element); }
         else if (element.id === "share-device") deviceId = element.value;
         const review = dialog?.querySelector<HTMLButtonElement>("#share-review");
-        if (review) review.disabled = Boolean(busy || !deviceId || !supported() || !selection());
+        if (review) review.disabled = Boolean(busy || !reachableDevice() || !supported() || !selection());
       });
       document.body.append(dialog);
     }
