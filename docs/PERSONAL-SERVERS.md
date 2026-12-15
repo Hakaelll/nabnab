@@ -18,6 +18,8 @@ Al pedir una copia, la ficha conserva la referencia abierta y muestra el estado 
 
 **Buscar en esta carpeta** filtra por nombre, también si escribes sin tildes. El filtro usa el listado que ya está cargado y conserva las marcas de los archivos que oculta. Pulsa **Solo seleccionados** para revisar esas marcas, el tamaño total y el destino antes de copiar. Pulsa el botón otra vez para recuperar la búsqueda.
 
+**Marcar archivos visibles** añade los resultados del filtro hasta el límite de 200 archivos y abre **Solo seleccionados**. Las subcarpetas quedan fuera del lote y cualquier marca anterior se conserva.
+
 ![Ruta navegable, carpeta remota y destino local en una selección de prueba a 900 píxeles](personal-server-selected.png)
 
 Si pulsas **Actualizar** en la carpeta, se conservan las marcas cuyos metadatos visibles coinciden con el listado anterior, aunque cambie el orden. Los archivos modificados o ausentes quedan fuera de la selección. Vuelve a marcar un archivo modificado para elegir la versión actual. Si falla la consulta, **Carpeta no disponible** aparece junto a la ruta y muestra cuántas marcas quedan pendientes de verificar. Pulsa **Volver a intentar** para consultar esa carpeta de nuevo. Al copiar o indexar, nabnab comprueba que los metadatos seleccionados corresponden al último listado.

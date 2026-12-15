@@ -4,6 +4,7 @@ import { action, icon, option, stateLabel } from "./views-common";
 
 type Kind = "webdav" | "sftp" | "nas";
 const kinds: Kind[] = ["webdav", "sftp", "nas"];
+const selectionLimit = 200;
 const staleListingErrors = new Set([
   "Browse the server again before selecting files.",
   "Select files from the current folder listing.",
@@ -324,13 +325,19 @@ export function createPersonalServers(hooks: Hooks) {
     </section>`;
   }
 
-  function folderContents() {
-    if (!entries) return "";
+  function visibleFolderEntries() {
     const needle = searchKey(folderQuery.trim());
-    const visible = entries.flatMap((entry, index) => {
+    return (entries ?? []).flatMap((entry, index) => {
       const name = entry.path.at(-1) ?? "";
       return (onlySelected ? selected.has(index) : searchKey(name).includes(needle)) ? [{ entry, index, name }] : [];
     });
+  }
+
+  function folderContents() {
+    if (!entries) return "";
+    const needle = searchKey(folderQuery.trim());
+    const visible = visibleFolderEntries();
+    const canMark = !reviewing && !onlySelected && visible.some(({ entry, index }) => !entry.directory && !selected.has(index));
     const hidden = selected.size - visible.filter(({ index }) => selected.has(index)).length;
     const searchLabel = t("Buscar en esta carpeta", "Search this folder");
     const count = `${visible.length} ${visible.length === 1 ? t("resultado", "result") : t("resultados", "results")}`;
@@ -342,6 +349,8 @@ export function createPersonalServers(hooks: Hooks) {
     return `${entries.length || needle || onlySelected ? `<div class="file-source-filter personal-folder-filter">
       <label>${icon("search")}<input type="search" id="personal-folder-query" value="${h(onlySelected ? "" : folderQuery)}"
         aria-label="${searchLabel}" placeholder="${searchLabel}" maxlength="255" ${onlySelected ? "disabled" : disabled()}></label>
+      ${canMark ? action("personal-mark-visible", t("Marcar archivos visibles", "Select visible files"), "list", "quiet",
+        busy || selected.size >= selectionLimit ? "disabled" : "") : ""}
       ${action("personal-only-selected", t("Solo seleccionados", "Selected only"), "check", "secondary",
         `id="personal-only-selected" aria-pressed="${onlySelected}" aria-controls="personal-folder-entries" ${!onlySelected && !selected.size ? "disabled" : disabled()}`)}
       <span role="status">${count}${hidden ? ` · ${outsideSearch}` : ""}</span>
@@ -349,7 +358,7 @@ export function createPersonalServers(hooks: Hooks) {
     <div id="personal-folder-entries" class="file-source-list" role="group" aria-label="${t("Archivos del servidor", "Server files")}">
       ${visible.length ? visible.map(({ entry, index, name }) => entry.directory
         ? `<button class="file-source-entry" data-action="personal-folder" data-index="${index}" ${disabled()}><span>${icon("folder")} ${h(name)}</span>${icon("arrow")}</button>`
-        : `<label class="file-source-row ${selected.has(index) ? "is-selected" : ""}"><input id="personal-file-${index}" type="checkbox" data-personal-file="${index}" ${selected.has(index) ? "checked" : ""} ${disabled()}>
+        : `<label class="file-source-row ${selected.has(index) ? "is-selected" : ""}"><input id="personal-file-${index}" type="checkbox" data-personal-file="${index}" ${selected.has(index) ? "checked" : ""} ${busy || selected.size >= selectionLimit && !selected.has(index) ? "disabled" : ""}>
           <span class="file-source-file-icon">${icon("file")}</span><span class="file-source-row-main"><strong>${h(name)}</strong>${entry.mime ? `<small>${h(entry.mime)}</small>` : ""}</span>
           <span class="file-source-size">${entry.stamp.size === null ? t("Tamaño desconocido", "Unknown size") : bytesLabel(entry.stamp.size)}</span></label>`).join("")
         : `<p class="file-source-empty">${empty}</p>`}
@@ -507,7 +516,7 @@ export function createPersonalServers(hooks: Hooks) {
     if (element.dataset.personalFile !== undefined) {
       const index = Number(element.dataset.personalFile);
       if (entries?.[index] && !entries[index].directory) {
-        if (element.checked && selected.size < 200) {
+        if (element.checked && selected.size < selectionLimit) {
           selected.add(index);
           const key = label(entries[index].path);
           selectionChanges = selectionChanges.filter(item => item.path !== key);
@@ -580,6 +589,21 @@ export function createPersonalServers(hooks: Hooks) {
         hooks.render();
         if (!onlySelected && !selected.size) document.getElementById("personal-folder-query")?.focus({ preventScroll: true });
         break;
+      case "personal-mark-visible": {
+        if (reviewing || onlySelected) break;
+        const marked = new Set<string>();
+        for (const { entry, index } of visibleFolderEntries()) {
+          if (selected.size >= selectionLimit) break;
+          if (entry.directory || selected.has(index)) continue;
+          selected.add(index);
+          marked.add(label(entry.path));
+        }
+        selectionChanges = selectionChanges.filter(item => !marked.has(item.path));
+        onlySelected = selected.size > 0;
+        hooks.render();
+        document.getElementById("personal-only-selected")?.focus({ preventScroll: true });
+        if (selected.size >= selectionLimit) hooks.notify(t("Límite de 200 archivos por lote alcanzado.", "The 200-file batch limit is reached."));
+      } break;
       case "personal-add": {
         const kind = element.dataset.kind;
         if (kind === "webdav" || kind === "sftp" || kind === "nas") {
