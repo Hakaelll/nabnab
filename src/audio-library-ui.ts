@@ -550,7 +550,11 @@ export function createAudioLibrary(hooks: Hooks) {
     const remote = entries.filter(entry => entry.kind === "remote").length;
     const missing = entries.length - available.length - remote;
     const current = player.current();
-    const canQueue = !(current && isAudiobook(current)) && available.some(item => item.id !== current?.id && !isAudiobook(item));
+    const canQueueTrack = (item: LibraryItem) => !(current && isAudiobook(current))
+      && item.id !== current?.id && !isAudiobook(item);
+    const canQueue = available.some(canQueueTrack);
+    const playTrackLabel = t("Reproducir pista", "Play track");
+    const nextTrackLabel = t("Reproducir a continuación", "Play next");
     const length = available.length && available.every(item => item.duration !== null)
       ? durationLabel(available.reduce((sum, item) => sum + (item.duration ?? 0), 0)) : "";
     const summary = [
@@ -578,7 +582,12 @@ export function createAudioLibrary(hooks: Hooks) {
         return `<li class="audio-playlist-entry"><span>${index + 1}</span><div><strong id="audio-list-title-${index}">${h(item ? audioTitle(item) : entry.title)}</strong><small>${h(description)}</small></div>
           ${editing ? `<div class="button-group">${action("audio-list-up", t("Subir", "Move up"), undefined, "quiet", `data-index="${index}" ${index === 0 ? "disabled" : disabled()}`)}${action("audio-list-down", t("Bajar", "Move down"), undefined, "quiet", `data-index="${index}" ${index + 1 === entries.length ? "disabled" : disabled()}`)}
             ${action("audio-list-delete-entry", t("Quitar de lista", "Remove from playlist"), "close", "icon-button", `data-index="${index}" ${disabled()}`)}</div>` : playable
-            ? action("audio-list-play", t("Reproducir pista", "Play track"), "play", "icon-button", `data-index="${index}"`)
+            ? `<div class="button-group">
+              ${action("audio-list-play", playTrackLabel, "play", "icon-button",
+                `data-index="${index}" title="${h(playTrackLabel)}" aria-describedby="audio-list-title-${index}"`)}
+              ${action("audio-list-queue-next", nextTrackLabel, "next", "icon-button",
+                `data-index="${index}" title="${h(nextTrackLabel)}" aria-describedby="audio-list-title-${index}" ${canQueueTrack(item) ? disabled() : "disabled"}`)}
+            </div>`
             : action("audio-rematch-list", t("Buscar grabación", "Find recording"), "search", "quiet", `id="audio-review-entry-${index}" data-index="${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`)}</li>`;
       }).join("")}</ol>` : `<p class="field-note">${t("Selecciona pistas en Audio para añadirlas a una lista.", "Select tracks in Audio to add them to a playlist.")}</p>`}
       ${editing ? `<div class="button-group"><button class="button primary" type="submit" form="audio-playlist-form" ${disabled()}>${t("Guardar lista", "Save playlist")}</button>
@@ -1091,7 +1100,9 @@ export function createAudioLibrary(hooks: Hooks) {
       } break;
       case "audio-list-play-all":
       case "audio-list-queue-next": if (list && !editing) {
-        const ids = list.entries.flatMap(entry => entry.kind === "local" && isLocalAvailable(entry) ? [entry.id] : []);
+        const fromRow = name === "audio-list-queue-next" && button.dataset.index !== undefined;
+        const entries = fromRow ? list.entries.slice(index, index + 1) : list.entries;
+        const ids = entries.flatMap(entry => entry.kind === "local" && isLocalAvailable(entry) ? [entry.id] : []);
         if (!ids.length) break;
         if (name === "audio-list-play-all") {
           const restart = player.current()?.id === ids[0];
@@ -1099,7 +1110,8 @@ export function createAudioLibrary(hooks: Hooks) {
           player.play(ids, 0);
           if (restart) player.seek(0);
         } else if (player.playNext(ids)) {
-          hooks.notify(t("Lista colocada a continuación.", "Playlist queued next."));
+          hooks.notify(fromRow ? t("Pista colocada a continuación.", "Track queued next.")
+            : t("Lista colocada a continuación.", "Playlist queued next."));
         }
       } break;
       case "audio-add-list": {

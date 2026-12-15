@@ -2343,6 +2343,14 @@ try {
   await page.getByText(/Termina la edición o revisión/).waitFor();
   assert.equal(await playlistDraft.inputValue(), "Borrador nocturno");
   await page.getByRole("button", {name: "Cancelar", exact: true}).press("Enter");
+  await choosePlaylist("musica de manana", "Música de mañana");
+  const queueTrack = page.locator(".audio-list-entries").getByRole("button", {name: "Reproducir a continuación", exact: true});
+  await queueTrack.press("Enter");
+  const moved = await savedQueue();
+  assert.equal(moved.tracks[moved.order[moved.cursor + 1]], "following");
+  assert.equal(moved.tracks.filter(id => id === "following").length, 1);
+  assert.equal(await engine.evaluate(media => media.dataset.localPlayer), "playing");
+  assert.equal(await engine.evaluate(media => media.paused), false);
   await page.locator('[data-action="library-section"][data-section="files"]').press("Enter");
   const removeFile = async id => {
     const row = page.locator(".media-item").filter({hasText: id + ".wav"});

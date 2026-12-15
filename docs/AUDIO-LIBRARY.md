@@ -64,6 +64,8 @@ Pulsa **Escuchar** debajo de una grabación para reproducirla desde el inicio en
 
 La cabecera de una lista guardada muestra las pistas disponibles, su duración si se conoce y las referencias remotas o ausentes. **Reproducir lista** empieza en la primera pista disponible y usa el orden de la lista cuando el modo aleatorio está desactivado. **Lista a continuación** coloca las pistas disponibles tras la que está sonando. Si la cola está vacía, deja la primera preparada en pausa.
 
+Para colocar una sola pista tras la actual, usa **Reproducir a continuación** en su fila. Si ya estaba más adelante en la cola, se mueve a la próxima posición.
+
 ![Lista con archivos locales, referencias pendientes y la cola de reproducción](audio-playlist-playback.png)
 
 Cuando incorpores más música, abre la lista guardada y pulsa **Revisar referencias**. Verás las entradas remotas o ausentes en su posición original, con las grabaciones disponibles en Biblioteca. Elige una grabación, pulsa **Preparar cambios** y después **Guardar lista**. La lista conserva el título de origen y, si la exportación los incluía, el identificador, el artista, la duración y la versión. Si la copia local deja de estar disponible, nabnab usa esos datos en la siguiente revisión y te deja confirmar la grabación. Las entradas antiguas usan el título, el identificador o la ruta que ya tengan guardados.
