@@ -552,7 +552,9 @@ const fixture = `
     }
     if (cmd === "personal_archive_records" && args.id === "private-fixture" && args.category === "messages") {
       if (args.consent !== true) throw "Private records require consent";
-      const records = {rows: [{id: "message", title: "Mensaje privado sintético", source: "messages.csv", time: null, playedMs: null}],
+      const message = args.query === "otro" ? {id: "other", title: "Otro mensaje"}
+        : {id: "message", title: "Mensaje privado sintético"};
+      const records = {rows: [{...message, source: "messages.csv", time: null, playedMs: null}],
         total: 1, start: null, end: null, playedMs: null};
       if (fixture.deferPrivateRecords) return new Promise(resolve => { fixture.finishPrivateRecords = () => resolve(records); });
       return records;
@@ -2142,12 +2144,24 @@ try {
   await revealPrivate.press("Enter");
   await page.locator("#archive-query").fill("sintético");
   await privateMessage.check();
+  await page.locator("#archive-query").fill("otro");
+  await page.locator("#archive-query").press("Enter");
+  const otherMessage = page.getByRole("checkbox", {name: "Otro mensaje", exact: true});
+  await otherMessage.check();
+  const reviewArchiveSelection = page.getByRole("button", {name: "Solo seleccionados", exact: true});
+  await reviewArchiveSelection.press("Enter");
+  assert.equal(await privateMessage.isChecked(), true);
+  assert.equal(await otherMessage.isChecked(), true);
+  await otherMessage.press("Space");
+  assert.equal(await otherMessage.count(), 0);
+  assert.equal(await reviewArchiveSelection.evaluate(node => node === document.activeElement), true);
   await page.getByRole("button", {name: "Exportar CSV", exact: true}).click();
   await privateExport.waitFor();
   await hidePrivate.press("Enter");
   assert.equal(await revealPrivate.evaluate(button => button === document.activeElement), true);
   assert.equal(await privateMessage.count(), 0);
   assert.equal(await privateExport.count(), 0);
+  assert.equal(await reviewArchiveSelection.count(), 0);
   await revealPrivate.click();
   await privateMessage.waitFor();
   assert.equal(await page.locator("#archive-query").inputValue(), "");

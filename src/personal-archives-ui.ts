@@ -140,6 +140,8 @@ export function createPersonalArchives(hooks: Hooks) {
   let draft = { account: "", destination: "", from: "", to: "" };
   const included = new Set<Category>();
   const selected = new Map<string, Row>();
+  let selectedOnly = false;
+  const visibleRows = () => selectedOnly ? [...selected.values()] : result?.rows ?? [];
   const name = (value: Category) => ({
     posts: t("Publicaciones", "Posts"), saved: t("Guardados", "Saved"), media: t("Multimedia", "Media"),
     likes: t("Me gusta", "Likes"), bookmarks: t("Marcadores", "Bookmarks"), listening: t("Escuchas", "Listening"),
@@ -171,6 +173,7 @@ export function createPersonalArchives(hooks: Hooks) {
     privateOpen = false;
     privateExport = false;
     selected.clear();
+    selectedOnly = false;
   }
 
   async function run(task: () => Promise<void>) {
@@ -669,15 +672,19 @@ export function createPersonalArchives(hooks: Hooks) {
       ${category === "listening" && !page.listeningGroups ? listening(page) : ""}
       ${page.listeningGroups ? listeningGroups(page.listeningGroups) : `
       <div class="archive-actions">
-        <span>${number(selected.size)} ${t("seleccionados", "selected")}</span>
+        <span role="status">${number(selected.size)} ${t("seleccionados", "selected")}</span>
+        ${selected.size || selectedOnly ? action("archive-selected", t("Solo seleccionados", "Selected only"), "list", "quiet",
+          `id="archive-selected" aria-pressed="${selectedOnly}" ${disabled()}`) : ""}
         ${action("archive-export", t("Exportar CSV", "Export CSV"), undefined, "secondary", selected.size ? disabled() : "disabled")}
         ${privateCategory(category) ? "" : action("archive-links", t("Preparar enlaces", "Prepare links"), undefined, "secondary", linkCount && linkCount <= 100 ? disabled() : "disabled")}
       </div>
       ${privateExport ? `<div class="archive-confirm"><p>${t("El CSV guardará los registros privados seleccionados como texto legible.", "The CSV will store the selected private records as readable text.")}</p>
         ${action("archive-export-confirm", t("Guardar CSV privado", "Save private CSV"), undefined, "primary", disabled())}
         ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</div>` : ""}
-      ${page.rows.length ? `<ul class="archive-records">${page.rows.map(recordRow).join("")}</ul>` : `<p>${t("No hay registros para esta búsqueda.", "No records match this search.")}</p>`}
-      ${pageControls(page.total)}`}` : ""}`;
+      ${visibleRows().length ? `<ul class="archive-records">${visibleRows().map(recordRow).join("")}</ul>`
+        : `<p>${selectedOnly ? t("No hay registros seleccionados.", "No records are selected.")
+          : t("No hay registros para esta búsqueda.", "No records match this search.")}</p>`}
+      ${selectedOnly ? "" : pageControls(page.total)}`}` : ""}`;
   }
 
   function accountIndex() {
@@ -791,7 +798,7 @@ export function createPersonalArchives(hooks: Hooks) {
   }
 
   async function exportSelected() {
-    if (!category) return;
+    if (!category || !selected.size || privateCategory(category) && (!privateOpen || !privateExport)) return;
     await run(async () => {
       const saved = await hooks.command<boolean>("personal_archive_export", {
         id: archiveId, category, records: [...selected.keys()], consent: privateExport,
@@ -867,7 +874,7 @@ export function createPersonalArchives(hooks: Hooks) {
       case "archive-listening-view": {
         const view = listeningViews.find(view => view === button.dataset.id);
         if (category === "listening" && view && view !== listeningView) {
-          await run(async () => { listeningView = view; offset = 0; result = null; await read(); });
+          await run(async () => { listeningView = view; offset = 0; result = null; selectedOnly = false; await read(); });
           document.querySelector<HTMLElement>(`[data-action="archive-listening-view"][data-id="${view}"]`)?.focus({ preventScroll: true });
         }
         break;
@@ -883,13 +890,13 @@ export function createPersonalArchives(hooks: Hooks) {
       case "archive-listening-back": {
         const previous = listeningSelection;
         if (previous) {
-          await run(async () => { listeningSelection = null; offset = previous.offset; search = previous.search; appliedSearch = previous.applied; result = null; await read(); });
+          await run(async () => { listeningSelection = null; offset = previous.offset; search = previous.search; appliedSearch = previous.applied; result = null; selectedOnly = false; await read(); });
           document.querySelector<HTMLElement>(`[data-action="archive-listening-group"][data-id="${CSS.escape(previous.group.key)}"]`)?.focus();
         }
         break;
       }
       case "archive-thread": {
-        const anchor = result?.rows.find(row => row.id === button.dataset.id && row.hasThread)?.id;
+        const anchor = visibleRows().find(row => row.id === button.dataset.id && row.hasThread)?.id;
         if (anchor && category === "posts" && current()?.provider === "x") await openThread(anchor);
         break;
       }
@@ -909,7 +916,7 @@ export function createPersonalArchives(hooks: Hooks) {
         break;
       case "archive-attachments": {
         const post = thread ? thread.page.posts.find(item => item.row.id === button.dataset.id)?.row
-          : result?.rows.find(row => row.id === button.dataset.id);
+          : visibleRows().find(row => row.id === button.dataset.id);
         if (post?.attachmentCount && category === "posts") await openAttachments(post);
         break;
       }
@@ -946,6 +953,13 @@ export function createPersonalArchives(hooks: Hooks) {
         if (category && privateCategory(category)) { privateExport = true; hooks.render(); }
         else await exportSelected();
         break;
+      case "archive-selected":
+        if (!busy && (selected.size || selectedOnly)) {
+          selectedOnly = !selectedOnly;
+          hooks.render();
+          (document.getElementById("archive-selected") ?? document.getElementById("archive-query"))?.focus();
+        }
+        break;
       case "archive-export-confirm": await exportSelected(); break;
       case "archive-links": await run(async () => {
         const records = [...selected.values()].filter(row => row.link).map(row => row.id);
@@ -953,7 +967,7 @@ export function createPersonalArchives(hooks: Hooks) {
         if (links.length) await hooks.prepareLinks(links);
       }); break;
       case "archive-media-preview": {
-        const rows = postAttachments?.page.rows ?? result?.rows;
+        const rows = postAttachments?.page.rows ?? visibleRows();
         const row = rows?.find(item => item.id === button.dataset.id);
         if (!busy && row?.media && visualMedia.test(row.media)) await openMedia(postAttachments ? { ...row, title: attachmentName(row) } : row);
         break;
@@ -1007,12 +1021,13 @@ export function createPersonalArchives(hooks: Hooks) {
       if (!privateCategory(key)) resetRangeReview();
       syncImportSelection();
     } else if (target instanceof HTMLInputElement && target.name === "archive-record") {
-      const row = result?.rows.find(item => item.id === target.value);
+      const row = visibleRows().find(item => item.id === target.value);
       if (row && target.checked && selected.size < 200) selected.set(row.id, row);
       if (!target.checked) selected.delete(target.value);
       privateExport = false;
       hooks.render();
-      document.querySelector<HTMLInputElement>(`input[name="archive-record"][value="${CSS.escape(target.value)}"]`)?.focus({ preventScroll: true });
+      (document.querySelector<HTMLInputElement>(`input[name="archive-record"][value="${CSS.escape(target.value)}"]`)
+        ?? document.getElementById("archive-selected"))?.focus({ preventScroll: true });
     } else return false;
     return true;
   }
@@ -1032,6 +1047,7 @@ export function createPersonalArchives(hooks: Hooks) {
           selected.clear();
           privateExport = false;
         }
+        selectedOnly = false;
         appliedSearch = filters;
         offset = 0;
       });

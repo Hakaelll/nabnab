@@ -17,6 +17,8 @@ The import footer totals the selected categories and flags any private categorie
 
 The account index groups exports by provider and account and lists each package with its archive group. Open a package and select a category in the workspace. Search applies to that category. Use the row checkboxes to export a selection to CSV or open its public links in the batch preparer. Selecting **Prepare links** starts metadata preparation. Downloading from that batch requires a separate action.
 
+Use **Selected only** to review marked records from other pages or searches before exporting. Uncheck any record to remove it from the selection. Hiding a private category clears its review and selected records.
+
 Open **Export contents** to compare what you saved with the public categories found in the original package. The summary distinguishes categories that are available to import, empty, missing from the package, or in an unsupported format. When the readable files are empty and another file in the category is unsupported, the preview reports the format problem and leaves the record count unknown. The summary reflects the package as inspected before any date filter. For an older index, preview the original file again to see those details.
 
 ![An imported package with saved posts and three different states for other public categories](personal-archive-coverage.png)
