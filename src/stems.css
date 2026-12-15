@@ -42,6 +42,9 @@
 .stems-timeline-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .stems-timeline input { min-height: 28px; margin: 0; padding: 0; accent-color: var(--action); }
 .stems-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stems-review-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.stems-review-actions p { margin: 0; }
+.stems-review-actions button[aria-pressed="true"] { border-color: var(--border); background: var(--surface); color: var(--text); }
 .stems-empty { margin-top: 12px; }
 .stems-output { display: grid; gap: 10px; margin-top: 16px; }
 .stems-output .section-heading { gap: 8px; flex-wrap: wrap; }

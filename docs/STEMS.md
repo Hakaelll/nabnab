@@ -6,6 +6,8 @@ En **Herramientas → Audio y voz → Separar pistas**, elige un audio o vídeo 
 
 Puedes reproducir la muestra, buscar una posición y cambiar entre Original, Voz e Instrumental sobre el mismo reloj de reproducción. Al cambiar de pista mientras suena, los niveles se cruzan brevemente para suavizar el corte. [Transiciones de ganancia en Web Audio](https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime)
 
+Activa **Repetir muestra** para escuchar el mismo tramo en bucle al comparar las pistas. Las tres vuelven al inicio en el mismo punto. Al desactivar el bucle, la pista sigue sonando desde la posición actual hasta el final de la muestra.
+
 Las tres formas de onda usan la misma escala y comparten un cursor. Puedes ver dónde aparece señal en cada pista y pulsar su fila para escucharla desde el mismo punto. La barra inferior permite buscar con el ratón o las flechas del teclado.
 
 Al reproducir la muestra, nabnab pausa la pista que sonaba en Biblioteca. Si la reanudas desde el reproductor, la muestra queda en pausa en el mismo punto.

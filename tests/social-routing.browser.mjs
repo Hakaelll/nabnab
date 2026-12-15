@@ -2349,6 +2349,18 @@ try {
   await sampleTransport.press("Enter");
   await page.waitForFunction(position => Number(document.getElementById("stems-position").value) > position + 0.1, pausedPosition);
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
+  const repeatSample = page.getByRole("button", {name: "Repetir muestra", exact: true});
+  await repeatSample.press("Enter");
+  assert.equal(await repeatSample.getAttribute("aria-pressed"), "true");
+  await sampleCursor.evaluate(slider => {
+    slider.valueAsNumber = Number(slider.max) - 0.25;
+    slider.dispatchEvent(new Event("input", {bubbles: true}));
+  });
+  await page.waitForFunction(() => Number(document.getElementById("stems-position").value) < 1);
+  assert.equal(await sampleTransport.getByText("Pausar", {exact: true}).count(), 1);
+  assert.equal(await instrumentalLane.getAttribute("aria-pressed"), "true");
+  await repeatSample.press("Enter");
+  assert.equal(await repeatSample.getAttribute("aria-pressed"), "false");
   const exportStems = page.getByRole("button", {name: "Exportar pistas", exact: true});
   await exportStems.press("Enter");
   const stemsJob = page.locator(".stems-job");

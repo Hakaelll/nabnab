@@ -59,6 +59,7 @@ export function createStemsTool(hooks: Hooks) {
   let buffers: AudioBuffer[] = [], gains: GainNode[] = [], nodes: AudioBufferSourceNode[] = [];
   let waveforms: string[] = [];
   let chosen = 0, position = 0, began = 0, frame = 0;
+  let repeat = false, playbackEnd = 0;
   let playbackGeneration = 0;
   const labels = () => [t("Original", "Original"), t("Voz", "Vocals"), t("Instrumental", "Instrumental")];
   const sources = () => hooks.snapshot().library.filter(isPlayable);
@@ -157,7 +158,8 @@ export function createStemsTool(hooks: Hooks) {
 
   function clock() {
     if (!context || !nodes.length) return position;
-    return Math.min(preview?.seconds ?? 0, Math.max(0, context.currentTime - began));
+    const elapsed = Math.max(0, context.currentTime - began);
+    return repeat && playbackEnd > 0 ? elapsed % playbackEnd : Math.min(playbackEnd, elapsed);
   }
 
   const progress = (time: number) => `${100 * time / (preview?.seconds || 1)}%`;
@@ -194,7 +196,8 @@ export function createStemsTool(hooks: Hooks) {
 
   function play() {
     if (!context || !preview || !buffers.length) return;
-    if (position >= preview.seconds - 0.01) position = 0;
+    playbackEnd = repeat ? Math.min(preview.seconds, ...buffers.map(buffer => buffer.duration)) : preview.seconds;
+    if (position >= playbackEnd - 0.01) position = 0;
     const audio = context;
     const when = audio.currentTime + 0.02;
     began = when - position;
@@ -207,6 +210,8 @@ export function createStemsTool(hooks: Hooks) {
     nodes = buffers.map((buffer, index) => {
       const node = audio.createBufferSource();
       node.buffer = buffer;
+      node.loop = repeat;
+      node.loopEnd = playbackEnd;
       node.connect(gains[index]);
       node.start(when, position);
       return node;
@@ -255,7 +260,8 @@ export function createStemsTool(hooks: Hooks) {
           <span class="stems-time" aria-hidden="true"><span id="stems-position-label">${durationLabel(time)}</span> / ${durationLabel(preview.seconds)}</span></span>
           <input id="stems-position" type="range" min="0" max="${preview.seconds}" step="0.01" value="${time}"></label>
       </div>
-      <p class="field-note">${t("Las pistas comparten la misma posición. Puedes cambiar de pista mientras escuchas.", "Tracks share one position. Switch between them while listening.")}</p>
+      <div class="stems-review-actions"><p class="field-note">${t("Las pistas comparten la misma posición.", "Tracks share one position.")}</p>
+        ${action("stems-repeat", t("Repetir muestra", "Repeat sample"), "retry", "quiet", `id="stems-repeat" aria-pressed="${repeat}"`)}</div>
       ${preview.originalChannels > preview.channels ? `<p class="field-note">${t("La entrada multicanal se mezcla a estéreo.", "The multichannel input is downmixed to stereo.")}</p>` : ""}
     </div>`;
   }
@@ -402,6 +408,15 @@ export function createStemsTool(hooks: Hooks) {
         hooks.render();
         document.getElementById("stems-play")?.focus({ preventScroll: true });
         return true;
+      case "stems-repeat": {
+        if (!preview) return true;
+        const playing = nodes.length > 0;
+        if (playing) stop();
+        repeat = !repeat;
+        if (playing) play();
+        button.setAttribute("aria-pressed", String(repeat));
+        return true;
+      }
       case "stems-compare": {
         const id = button.dataset.id;
         const group = resultGroup();
