@@ -513,6 +513,13 @@ const fixture = `
     if (cmd === "verify_library_copy") return new Promise(resolve => fixture.libraryChecks.push({resolve, ...args}));
     if (cmd === "queue_public_files") {
       if (fixture.staleZenodo) throw "ZENODO_REVIEW_CHANGED";
+      if (fixture.acceptDataset) {
+        const job = {id: "queued-dataset", title: "large.csv", state: "pending", runId: 1, createdAt: 1,
+          updatedAt: 1, outputs: [], folder: state.settings.folder,
+          source: {kind: "publicFile", selection: {sourceUrl: args.sourceUrl, assetId: "large", filename: "large.csv"}}};
+        state.jobs.push(job);
+        return [job];
+      }
       return [];
     }
     if (cmd === "thumbnail") {
@@ -932,7 +939,10 @@ try {
   await load();
   await page.setViewportSize({ width: 900, height: 620 });
   await page.evaluate(() => { fixture.paginateZenodo = true; });
-  await inspect("https://zenodo.org/records/123");
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('[data-action="open-fileSources"][data-id="zenodo"]').click();
+  await page.locator("#file-source-url").fill("https://zenodo.org/records/123");
+  await page.locator('#file-source-form button[type="submit"]').click();
   const summary = page.locator(".file-source-selection-title");
   const files = page.locator("[data-file-source-select]");
   const file = id => page.locator(`[data-file-source-select="${id}"]`);
@@ -993,6 +1003,17 @@ try {
     ["large", "unknown", "small"]);
   assert.equal(await page.getByRole("button", {name: "Revisar descarga", exact: true}).isEnabled(), true);
   assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "queue_public_files").length), 1);
+  await page.evaluate(() => { fixture.staleZenodo = false; fixture.acceptDataset = true; });
+  await file("small").check();
+  await page.getByRole("button", {name: "Revisar descarga", exact: true}).press("Enter");
+  await page.getByRole("button", {name: "Confirmar descarga", exact: true}).press("Enter");
+  const result = page.getByRole("region", {name: "1 archivo añadido a Descargas"});
+  await result.getByText("De 2 seleccionados · C:/Downloads").waitFor();
+  assert.equal(await result.getByRole("heading").evaluate(heading => heading === document.activeElement), true);
+  const queuedDataset = result.getByRole("button", {name: "Ver en Descargas · large.csv"});
+  assert.equal(await queuedDataset.getAttribute("data-id"), "queued-dataset");
+  await queuedDataset.press("Enter");
+  await page.locator("#detail-dialog").getByRole("heading", {name: "large.csv", exact: true}).waitFor();
 
   for (const viewport of [{ width: 900, height: 620 }, wideViewport]) {
     await load();

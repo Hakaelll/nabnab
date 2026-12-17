@@ -1,6 +1,6 @@
 import "./file-sources.css";
 import { arxivCopies } from "./arxiv-copies";
-import { escapeHtml as h, type Copy, type LibraryItem } from "./contracts";
+import { escapeHtml as h, type Copy, type Job, type LibraryItem } from "./contracts";
 import type { AudiobookChapter } from "./library-types";
 import { librivoxLanguageLabel } from "./librivox-language";
 import { searchKey } from "./presentation";
@@ -134,6 +134,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let languages: CatalogLanguage[] = [];
   let loadingLanguages = false;
   let publicPage: PublicPage | null = null;
+  let queuedResearch: { url: string; selected: number; jobs: Job[] } | null = null;
   const publicTrail: { page: PublicPage; label: string; restore(): void }[] = [];
   let returnToSource: (() => void) | null = null;
   let cloudPage: CloudPage | null = null;
@@ -481,6 +482,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       : review ? t("Confirmar descarga", "Confirm download")
       : t("Añadir a Descargas", "Add to Downloads");
     return `<div class="file-source-selection">
+      ${researchQueueResult()}
       <div class="file-source-selection-title"><strong>${selected.length} ${t(selected.length === 1 ? "seleccionado" : "seleccionados", "selected")}</strong>
         <span>${selected.length ? h(total) : t("Selecciona los archivos que quieras conservar", "Select the files you want to keep")}</span>
         ${selected.length ? action("file-source-clear", t("Quitar selección", "Clear selection"), undefined, "quiet", busy ? "disabled" : "") : ""}
@@ -502,6 +504,23 @@ export function createFileSources(hooks: FileSourceHooks) {
         </details>` : ""}` : ""}
       ${action("file-source-queue", queueLabel, stale ? "retry" : review && !publicSelectionReview ? "list" : "downloads", "primary", busy || !selected.length && !stale ? "disabled" : "")}
     </div>`;
+  }
+  function researchQueueResult(): string {
+    if (tab !== "public" || !queuedResearch || queuedResearch.url !== publicPage?.sourceUrl) return "";
+    const { jobs, selected } = queuedResearch;
+    const [first] = jobs;
+    const count = jobs.length;
+    const heading = count === 1 ? t("1 archivo añadido a Descargas", "1 file added to Downloads")
+      : t(`${count} archivos añadidos a Descargas`, `${count} files added to Downloads`);
+    const inspect = (job: Job) => action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "quiet",
+      `data-id="${h(job.id)}" data-focus-inspector aria-label="${h(t(`Ver en Descargas · ${job.title}`, `View in Downloads · ${job.title}`))}"`);
+    return `<section class="file-source-queue-result" aria-labelledby="file-source-queue-title">
+      <div><h3 id="file-source-queue-title" tabindex="-1">${heading}</h3>
+        <p class="field-note">${count < selected ? `${t(`De ${selected} seleccionados`, `From ${selected} selected`)} · ` : ""}${h(first.folder)}</p></div>
+      ${count === 1 ? inspect(first) : `<details><summary>${t("Ver trabajos añadidos", "Show queued jobs")}</summary>
+        <ul>${jobs.map(job => `<li><span>${h(job.title)}</span>${inspect(job)}</li>`).join("")}</ul>
+      </details>`}
+    </section>`;
   }
   function connectionCard(provider: CloudProvider): string {
     const connection = status(provider);
@@ -845,10 +864,19 @@ export function createFileSources(hooks: FileSourceHooks) {
         const selections = [...cloudSelected.values()].map(entry => ({ ...entry.selection, exportMime: entry.exports.length ? exports.get(entry.selection.id) ?? entry.selection.exportMime ?? entry.exports[0]?.mime ?? null : null }));
         if (tab === "public" ? !sourceUrl || !assetIds.length : !selections.length) break;
         const restoreQueueFocus = document.activeElement === element;
+        const trackResult = tab === "public" && publicPage && ["arxiv", "zenodo", "librivox"].includes(publicPage.provider);
+        let showResult = false;
         await perform("queue", async () => {
           const request = { collection: collection.trim(), clientRequest: crypto.randomUUID() };
           try {
-            if (tab === "public") await hooks.command("queue_public_files", { ...request, sourceUrl, assetIds, reviewedFiles });
+            if (tab === "public") {
+              const accepted = await hooks.command<Job[]>("queue_public_files", { ...request, sourceUrl, assetIds, reviewedFiles });
+              const jobs = trackResult ? accepted.filter(job => job.source.kind === "publicFile") : [];
+              if (sourceUrl && jobs.length) {
+                queuedResearch = { url: sourceUrl, selected: assetIds.length, jobs };
+                showResult = true;
+              }
+            }
             else await hooks.command("queue_cloud_files", { ...request, selections });
           } catch (failure) {
             if (!reviewedFiles || errorMessage(failure) !== "ZENODO_REVIEW_CHANGED") throw failure;
@@ -857,8 +885,9 @@ export function createFileSources(hooks: FileSourceHooks) {
           }
           clearSelection(); await hooks.refresh(); hooks.notify(t("Selección añadida a Descargas.", "Selection added to Downloads."), "success");
         });
-        if (zenodoReviewStale && restoreQueueFocus) {
-          document.querySelector<HTMLElement>('[data-action="file-source-queue"]')?.focus();
+        if (restoreQueueFocus) {
+          if (zenodoReviewStale) document.querySelector<HTMLElement>('[data-action="file-source-queue"]')?.focus();
+          else if (showResult && document.activeElement === document.body) document.getElementById("file-source-queue-title")?.focus();
         }
       } break;
       case "cloud-status": await loadConnections(); break;

@@ -104,6 +104,14 @@ label.file-source-row { cursor: pointer; }
 .file-source-selection > label { color: var(--muted); font-size: 12px; display: grid; gap: 8px; }
 .file-source-selection > label input { width: 100%; }
 .file-source-selection > .field-note { grid-column: 1 / -1; margin: 0; }
+.file-source-queue-result { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--edge-quiet); }
+.file-source-queue-result > div { flex: 1 1 15rem; min-width: 0; overflow-wrap: anywhere; }
+.file-source-queue-result h3 { margin: 0; font-size: 14px; }
+.file-source-queue-result p { margin: 4px 0 0; }
+.file-source-queue-result details { flex-basis: 100%; }
+.file-source-queue-result summary { cursor: pointer; }
+.file-source-queue-result ul { max-height: 12rem; overflow: auto; margin: 6px 0 0; padding: 0; list-style: none; }
+.file-source-queue-result li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; }
 #zenodo-removed-marks { grid-column: 1 / -1; min-width: 0; }
 #zenodo-removed-marks summary { width: fit-content; cursor: pointer; }
 #zenodo-removed-marks ul { display: grid; gap: 6px; max-height: 11rem; overflow: auto; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); list-style: none; }
