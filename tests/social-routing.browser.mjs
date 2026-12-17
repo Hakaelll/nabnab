@@ -1863,7 +1863,14 @@ try {
   assert.equal(await stickerExport.isDisabled(), true);
   await finishStickerPreview(1);
   await stickerExport.waitFor();
+  const stickerImage = page.locator("#sticker-preview-stage img");
+  const retainedSticker = await stickerImage.elementHandle();
+  assert.ok(retainedSticker);
+  await page.getByRole("button", {name: "Elegir archivo", exact: true}).press("Enter");
+  assert.ok(await retainedSticker.evaluate(image => image === document.querySelector("#sticker-preview-stage img")));
+  await page.getByRole("button", {name: "Cerrar selección", exact: true}).press("Enter");
   await page.locator("#sticker-fit").selectOption("crop");
+  assert.equal(await retainedSticker.evaluate(image => image.isConnected), false);
   const horizontal = page.locator("#sticker-x");
   await horizontal.fill("");
   await stickerPreview.click();

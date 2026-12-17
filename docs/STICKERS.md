@@ -15,6 +15,8 @@ For a still from a GIF or video, enter the frame time. For animation, set the st
 
 An animated WebP preview opens on the first frame. Select **Play animation** to review movement or **Stop animation** to return to the first frame. Use **Inspect on** to switch between a checkerboard and light or dark backgrounds while checking transparency and the outline. Changing the background leaves playback and the export intact.
 
+The preview stays in place when the latest export updates or you reopen the file picker. Choosing another file or changing an encoding option clears it.
+
 ![A native sticker preview with transparent padding and an outline](sticker-preview.png)
 
 Choose the destination and select **Queue export**. Changes to the source or options require a fresh preview. The job uses the normal processing limit and publishes a new file linked to the original in Library.

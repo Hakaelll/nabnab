@@ -72,6 +72,7 @@ export function createStickerTool(hooks: Hooks) {
   let start = "0", duration = "1.5", error = "", playAnimation = false;
   const request = createImageToolRequest(hooks, (_, message) => { error = message ?? ""; });
   let preview: Omit<Preview, "data"> | null = null;
+  let previewMedia: HTMLImageElement | HTMLVideoElement | null = null;
   let previewUrl = "", posterUrl = "";
   let surface: Surface = "grid";
   const items = () => hooks.snapshot().library.filter(item => !item.missing && inputTypes.test(item.name) && (item.kind === "image" || item.kind === "video"));
@@ -87,6 +88,8 @@ export function createStickerTool(hooks: Hooks) {
   const number = (value: number, digits = 0) => new Intl.NumberFormat(t("es", "en"), { maximumFractionDigits: digits }).format(value);
 
   function invalidate() {
+    if (previewMedia instanceof HTMLVideoElement) previewMedia.pause();
+    previewMedia = null;
     if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
     posterUrl = "";
@@ -189,6 +192,14 @@ export function createStickerTool(hooks: Hooks) {
       ${animatedWebp ? action("sticker-play", playAnimation ? t("Detener animación", "Stop animation") : t("Reproducir animación", "Play animation"), playAnimation ? "pause" : "play", "secondary", 'id="sticker-play" aria-controls="sticker-preview-stage"') : ""}
     </div>
     <p class="sticker-result">${preview.width} × ${preview.height} px · ${number(preview.bytes / 1000, 1)} / ${number(preview.limit / 1000)} KB${preview.durationMs !== null ? ` · ${number(preview.durationMs / 1000, 2)} s` : ""}</p>`;
+  }
+
+  function bind() {
+    const candidate = document.querySelector<HTMLImageElement | HTMLVideoElement>("#sticker-preview-stage :is(img, video)");
+    if (!candidate) return;
+    if (previewMedia && candidate.tagName === previewMedia.tagName && candidate.src === previewMedia.src) {
+      if (candidate !== previewMedia) candidate.replaceWith(previewMedia);
+    } else previewMedia = candidate;
   }
 
   function render() {
@@ -331,5 +342,5 @@ export function createStickerTool(hooks: Hooks) {
     }
     return true;
   }
-  return { render, click, input, submit, selectInput, leave };
+  return { render, bind, click, input, submit, selectInput, leave };
 }

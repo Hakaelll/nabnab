@@ -681,6 +681,7 @@ function renderCurrent(): void {
     renderInspector();libraryFeatures.bind();if(page==='platforms'&&platformModule==='catalog')platforms.bind();updateActivity();observeThumbnails();screenCapture.bind();voice.bind();if(showingDubbing)translationTool?.bind();
     if(page==='tools'&&localToolModule==='background'&&!showToolCatalog)backgroundTool.bind();
     if(page==='tools'&&localToolModule==='upscale'&&!showToolCatalog)upscaleTool.bind();
+    if(page==='tools'&&localToolModule==='stickers'&&!showToolCatalog)stickerTool.bind();
   });
   audioLibrary.bindLyrics(page === "library" && librarySection === "audio");
 }
