@@ -1294,7 +1294,19 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
     case 'library-previous':library.offset=Math.max(0,library.offset-60);renderCurrent();focusLibraryPage();break;
     case 'import-files':await importMedia(false);break;
     case 'import-folder':await importMedia(true);break;
-    case 'inspect-media':library.detailId=id;if(page!=='library')navigate('library');else renderCurrent();if(snapshot.library.some(item=>item.id===id&&item.kind==='document'))await documents.open(id);const contentHit=libraryContentHits.find(hit=>hit.fileId===id&&(hit.kind==='article'||hit.kind==='ocr'));if(library.query&&contentHit)await openContentHit(contentHit,library.query);else{if(snapshot.library.some(item=>item.id===id&&item.kind==='article'))await articles.open(id);if(snapshot.library.some(item=>item.id===id&&item.details?.ocrRef))await ocr.open(id);}break;
+    case 'inspect-media': {
+      library.detailId=id;
+      if(page!=='library'){librarySection='files';navigate('library');}else renderCurrent();
+      if(button.hasAttribute('data-focus-inspector'))inspectorBody.querySelector<HTMLElement>('[data-action="close-inspector"]')?.focus();
+      if(snapshot.library.some(item=>item.id===id&&item.kind==='document'))await documents.open(id);
+      const contentHit=libraryContentHits.find(hit=>hit.fileId===id&&(hit.kind==='article'||hit.kind==='ocr'));
+      if(library.query&&contentHit)await openContentHit(contentHit,library.query);
+      else{
+        if(snapshot.library.some(item=>item.id===id&&item.kind==='article'))await articles.open(id);
+        if(snapshot.library.some(item=>item.id===id&&item.details?.ocrRef))await ocr.open(id);
+      }
+      break;
+    }
     case 'close-inspector':closeInspector();break;
     case 'open-arxiv-copy': {
       const file = snapshot.library.find(item => item.id === id);

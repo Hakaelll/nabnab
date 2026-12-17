@@ -21,6 +21,8 @@ The preview stays in place when the latest export updates or you reopen the file
 
 Choose the destination and select **Queue export**. Changes to the source or options require a fresh preview. The job uses the normal processing limit and publishes a new file linked to the original in Library.
 
+Select the filename under **Latest export** to open its details in Library.
+
 Leaving Stickers cancels any preview in progress and frees the preview from memory. Generate a fresh preview when you return. Exports already in Downloads continue.
 
 - In Telegram, open **@Stickers**, choose a compatible pack, and attach the WebP or WebM file. [Telegram import formats](https://core.telegram.org/import-stickers)

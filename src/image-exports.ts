@@ -48,8 +48,10 @@ export function imageExports(snapshot: Snapshot, kind: ImageExportSource["kind"]
       const id = h(item.id);
       const dimensions = item.width && item.height ? `${item.width} × ${item.height} px · ` : "";
       const next = nextImageAction(job, item, t);
-      return `<li><div class="asset-export-file">${icon(item.kind === "video" ? "video" : "image")}
-        <span><strong>${h(item.name)}</strong><small>${dimensions}${bytesLabel(item.size)}</small></span></div>
+      const open = t("Ver en Biblioteca", "View in Library");
+      return `<li><button type="button" class="asset-export-file asset-export-open" data-action="inspect-media" data-id="${id}" data-focus-inspector
+        aria-label="${h(`${open} · ${item.name}`)}">${icon(item.kind === "video" ? "video" : "image")}
+        <span><strong>${h(item.name)}</strong><small>${dimensions}${bytesLabel(item.size)}</small></span>${icon("arrow")}</button>
         <div class="button-group">${next}${action("share-file", share, "arrow", next ? "quiet" : "secondary",
           `id="asset-export-share-${id}" data-id="${id}" aria-label="${h(`${share} · ${item.name}`)}"`)}</div>
       </li>`;
