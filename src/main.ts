@@ -1265,10 +1265,14 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       break;
     }
     case 'retry-job': {
-      const returnToCourse=courseDownloadOrigin?.jobId===id&&inspectorBody.contains(button)&&button===document.activeElement;
+      const focused=button===document.activeElement;
+      const recoveryFocus=focused?button.dataset.focusAfterRetry:undefined;
+      const returnToCourse=courseDownloadOrigin?.jobId===id&&inspectorBody.contains(button)&&focused;
       await actOnJobs([id],'retry');
       if(returnToCourse&&courseDownloadOrigin?.jobId===id&&document.activeElement===document.body){
         inspectorBody.querySelector<HTMLElement>('[data-action="return-to-course"]')?.focus();
+      }else if(recoveryFocus&&document.activeElement===document.body){
+        document.getElementById(recoveryFocus)?.focus({preventScroll:true});
       }
       break;
     }

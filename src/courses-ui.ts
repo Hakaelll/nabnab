@@ -228,6 +228,8 @@ export function createCoursesController(hooks: CourseHooks) {
     const job = downloadFor(asset);
     const titleId = `course-material-title-${asset.id}`;
     const fileAttributes = item ? `id="course-file-${h(asset.id)}" data-id="${h(item.id)}" aria-describedby="${h(titleId)}"` : "";
+    const downloadControl = `course-download-${asset.id}`;
+    const canRetry = asset.status === "downloadable" && job && ["paused", "error", "cancelled"].includes(job.state);
     return `<article class="source-item" id="course-material-${h(asset.id)}" tabindex="-1" aria-labelledby="${h(titleId)}">
       ${localStudy && asset.status !== "downloadable" ? "" : `<label><input type="checkbox" data-course-asset="${h(asset.id)}"
         ${selected.has(asset.id) ? "checked" : ""} ${available(asset, job) ? "" : "disabled"} aria-label="${h(t("Seleccionar ", "Select ") + asset.title)}"></label>`}
@@ -235,8 +237,12 @@ export function createCoursesController(hooks: CourseHooks) {
         <span>${h(materialKind(asset.kind, localStudy))} · ${h(status(asset, item, job))}</span>${asset.restriction ? `<small>${h(asset.restriction)}</small>` : ""}</div>
       ${item?.missing ? action("course-locate-file", t("Localizar archivo", "Locate file"), "folder", "secondary", `${fileAttributes} ${busy ? "disabled" : ""}`)
         : item ? action("course-open-file", t("Ver en biblioteca", "View in library"), undefined, "quiet", fileAttributes)
-        : job ? action("inspect-job", t("Ver en Descargas", "View in Downloads"), "downloads", "quiet",
-          `id="course-download-${h(asset.id)}" data-course-download data-id="${h(job.id)}" aria-describedby="${h(titleId)}"`) : ""}
+        : job ? `<div class="button-group course-material-actions">
+          ${canRetry ? action("retry-job", job.state === "paused" ? t("Reanudar", "Resume") : t("Reintentar", "Retry"), "retry", "secondary",
+            `data-id="${h(job.id)}" data-focus-after-retry="${h(downloadControl)}" aria-describedby="${h(titleId)}" ${busy ? "disabled" : ""}`) : ""}
+          ${action("inspect-job", t("Ver en Descargas", "View in Downloads"), "downloads", "quiet",
+            `id="${h(downloadControl)}" data-course-download data-id="${h(job.id)}" aria-describedby="${h(titleId)}"`)}
+        </div>` : ""}
     </article>`;
   }
 

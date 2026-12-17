@@ -154,7 +154,7 @@ Si ya importaste las lecciones del curso, usa **Guardar en** para elegir una de 
 
 La cola acepta documentos, imágenes y archivos comprimidos desde el CDN oficial `static.skillshare.com`, con un límite de 104 MiB por archivo. Los adjuntos conservan su nombre y se ordenan como se pegaron. Volver a revisar el mismo adjunto conserva su estado y sus notas. Para un recurso que solo se pueda guardar en el navegador, usa **Elegir archivos guardados**. El flujo de enlaces revisa los adjuntos elegidos y deja el currículo y las videolecciones en Skillshare.
 
-Desde **Materiales**, pulsa **Ver en Descargas** para abrir el trabajo de ese adjunto. Si falla, allí puedes consultar el error y reintentar el mismo trabajo. **Volver al material** recupera la lección y devuelve el foco a su adjunto.
+Desde **Materiales**, usa **Reanudar** o **Reintentar** para recuperar el trabajo del adjunto sin salir de la lección. **Ver en Descargas** abre el detalle del trabajo, incluido el motivo del error. **Volver al material** recupera la lección y devuelve el foco a su adjunto.
 
 Antes de pulsar **Añadir a la cola**, abre **Revisar selección** para ver todos los archivos marcados, agrupados por unidad y lección. Puedes quitar un archivo desde esa lista y enviar hasta 200 materiales en una operación.
 
