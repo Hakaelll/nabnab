@@ -1280,6 +1280,16 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       const job = snapshot.jobs.find(job => job.id === id);
       if (job && needsPersonalCopyReview(job)) await personalServers.reviewCopy(job.id, job.source.selection);
     } break;
+    case 'review-download-link': {
+      const job = snapshot.jobs.find(item => item.id === id);
+      if (job?.state !== 'error' || job.source.kind !== 'download') break;
+      if (batches.active) await batches.close();
+      navigate('home');
+      updateSourceInput(job.source.url);
+      document.getElementById('url')?.focus({preventScroll:true});
+      await inspect();
+      break;
+    }
     case 'review-public-file': {
       const job = snapshot.jobs.find(job => job.id === id);
       if (!job || !needsPublicFileReview(job)) break;
