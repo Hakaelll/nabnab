@@ -200,6 +200,7 @@ body:not([data-page="home"]) #page-content .audio-import-editor > .page-heading 
 }
 @media (max-width: 720px) {
   .audio-category-nav button { padding-inline: 8px; }
+  .audio-list-entries .audio-list-recovery { grid-column: 2 / -1; flex-wrap: wrap; }
   #audio-transport { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .audio-playback-options { grid-column: 1 / -1; justify-content: start; }
   .audio-row { grid-template-columns: 18px 32px minmax(0, 1fr) auto 32px 32px; }

@@ -72,6 +72,8 @@ Cuando incorpores más música, abre la lista guardada y pulsa **Revisar referen
 
 Para ir directamente a una entrada, pulsa **Buscar grabación** en su fila. Se abre la página de revisión que le corresponde, con sus sugerencias y la búsqueda local a mano. **Cerrar revisión** vuelve a la misma fila.
 
+Si moviste una pista local que la lista ya tenía asociada, pulsa **Localizar archivo** en su fila y elige esa misma grabación. La lista conserva el orden y la asociación, incluso si la pista aparece más de una vez.
+
 ![Acceso a la búsqueda desde dos entradas pendientes de una lista de prueba](audio-playlist-find-recording.png)
 
 Si la grabación está guardada con otro nombre, abre **Buscar en Biblioteca** en su entrada. Puedes buscar por título, artista, álbum o nombre de archivo, tanto al importar como al revisar una lista guardada. Compara la duración y la ruta antes de elegir. La grabación elegida queda visible al cambiar la búsqueda. Usa **Conservar referencia original** para deshacer esa elección antes de guardar.

@@ -1385,12 +1385,16 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       break;
     case 'locate-media': {
       const fromBook = button.closest(".audio-continue, .audio-edition-gap") !== null;
+      const recoveryFocus = document.activeElement === button ? button.dataset.focusAfterLocate : undefined;
       await locateMedia(id);
       if (fromBook) {
         const locate = `[data-action="locate-media"][data-id="${CSS.escape(id)}"]`;
         const control = document.querySelector<HTMLElement>(`.audio-continue ${locate}, .audio-edition-gap ${locate}`)
           ?? document.querySelector<HTMLElement>(".audio-continue button");
         control?.focus({preventScroll:true});
+      }
+      if (recoveryFocus && document.activeElement === document.body) {
+        document.getElementById(recoveryFocus)?.focus({preventScroll:true});
       }
       break;
     }

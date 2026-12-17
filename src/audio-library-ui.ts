@@ -584,11 +584,15 @@ export function createAudioLibrary(hooks: Hooks) {
             ${action("audio-list-delete-entry", t("Quitar de lista", "Remove from playlist"), "close", "icon-button", `data-index="${index}" ${disabled()}`)}</div>` : playable
             ? `<div class="button-group">
               ${action("audio-list-play", playTrackLabel, "play", "icon-button",
-                `data-index="${index}" title="${h(playTrackLabel)}" aria-describedby="audio-list-title-${index}"`)}
+                `id="audio-list-play-${index}" data-index="${index}" title="${h(playTrackLabel)}" aria-describedby="audio-list-title-${index}"`)}
               ${action("audio-list-queue-next", nextTrackLabel, "next", "icon-button",
                 `data-index="${index}" title="${h(nextTrackLabel)}" aria-describedby="audio-list-title-${index}" ${canQueueTrack(item) ? disabled() : "disabled"}`)}
             </div>`
-            : action("audio-rematch-list", t("Buscar grabación", "Find recording"), "search", "quiet", `id="audio-review-entry-${index}" data-index="${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`)}</li>`;
+            : `<div class="button-group audio-list-recovery">
+              ${item?.missing ? action("locate-media", t("Localizar archivo", "Locate file"), "folder", "secondary",
+                `id="audio-list-locate-${index}" data-id="${h(item.id)}" data-focus-after-locate="audio-list-play-${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`) : ""}
+              ${action("audio-rematch-list", t("Buscar grabación", "Find recording"), "search", "quiet", `id="audio-review-entry-${index}" data-index="${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`)}
+            </div>`}</li>`;
       }).join("")}</ol>` : `<p class="field-note">${t("Selecciona pistas en Audio para añadirlas a una lista.", "Select tracks in Audio to add them to a playlist.")}</p>`}
       ${editing ? `<div class="button-group"><button class="button primary" type="submit" form="audio-playlist-form" ${disabled()}>${t("Guardar lista", "Save playlist")}</button>
         ${action("audio-cancel-list", archivePlaylistBack ? t("Volver a archivos personales", "Back to personal archives") : t("Cancelar", "Cancel"), archivePlaylistBack ? "back" : undefined, "quiet", disabled())}
