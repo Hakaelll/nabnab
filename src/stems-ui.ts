@@ -54,6 +54,7 @@ export function createStemsTool(hooks: Hooks) {
   let component: Component | null = null;
   let libraryId = "", query = "", start = 0;
   let preview: Preview | null = null;
+  let exportPreviewId = 0;
   let busy = false, error = "", requestId = 0, revision = 0;
   let context: AudioContext | null = null;
   let buffers: AudioBuffer[] = [], gains: GainNode[] = [], nodes: AudioBufferSourceNode[] = [];
@@ -222,7 +223,8 @@ export function createStemsTool(hooks: Hooks) {
 
   function discard() {
     stop();
-    if (preview) void hooks.command("stems_release", { previewId: preview.previewId }).catch(() => {});
+    if (exportPreviewId) void hooks.command("stems_release", { previewId: exportPreviewId }).catch(() => {});
+    exportPreviewId = 0;
     if (context) void context.close();
     preview = null; context = null; buffers = []; waveforms = []; position = 0; chosen = 0;
   }
@@ -307,7 +309,8 @@ export function createStemsTool(hooks: Hooks) {
         <div class="asset-destination"><span>${t("Destino", "Destination")}<span class="path">${h(hooks.snapshot().settings.folder)}</span></span>
           ${action("choose-folder", t("Cambiar carpeta", "Change folder"), "folder", "quiet", disabled())}</div>
         <div class="asset-submit"><p class="field-note">${t("Dos pistas FLAC vinculadas al original · hasta 30 min por archivo. La separación es estimada y puede dejar filtraciones o artefactos.", "Two FLAC stems linked to the original · up to 30 min per file. Separation is estimated and may leave bleed or artifacts.")}</p>
-          <button id="stems-export" type="submit" class="button primary" ${!preview || busy || !ready() || !selected() || job && activeJob(job) ? "disabled" : ""}>${t("Exportar pistas", "Export stems")}</button></div>
+          <button id="stems-export" type="submit" class="button primary" ${!exportPreviewId || busy || !ready() || !selected() || job && activeJob(job) ? "disabled" : ""}>${t("Exportar pistas", "Export stems")}</button></div>
+        ${preview && !exportPreviewId && (!job || !activeJob(job)) ? `<p class="field-note">${t("Para otra exportación, genera una nueva muestra.", "Generate a new sample to export again.")}</p>` : ""}
         ${job && job.state !== "completed" ? `<div class="stems-job">
           <div><p class="field-note">${t("Trabajo de separación", "Separation job")} · ${h(job.folder)}</p>
             <strong role="status">${stateLabel(job.state, t)}</strong>
@@ -357,6 +360,7 @@ export function createStemsTool(hooks: Hooks) {
             if (revision !== active) return;
             waveforms = sampleWaveforms(samples);
             context = audio; buffers = samples; preview = prepared;
+            exportPreviewId = prepared.previewId;
           } finally {
             if (!audio || context !== audio) {
               if (audio) void audio.close();
@@ -479,12 +483,16 @@ export function createStemsTool(hooks: Hooks) {
 
   async function submit(form: HTMLFormElement) {
     if (form.id !== "stems-form") return false;
-    if (preview && selected() && ready() && !hooks.snapshot().jobs.some(job => matchesSource(job) && activeJob(job))) {
+    if (exportPreviewId && selected() && ready() && !hooks.snapshot().jobs.some(job => matchesSource(job) && activeJob(job))) {
       const focused = document.activeElement?.id === "stems-export";
-      const previewId = preview.previewId;
+      const previewId = exportPreviewId;
       await run(async () => {
         await hooks.command("queue_stems", { previewId, clientRequest: crypto.randomUUID() });
-        discard(); await hooks.refresh();
+        if (exportPreviewId === previewId) {
+          exportPreviewId = 0;
+          void hooks.command("stems_release", { previewId }).catch(() => {});
+        }
+        await hooks.refresh();
         hooks.notify(t("Separación añadida a Descargas.", "Separation added to Downloads."));
       });
       if (focused && document.activeElement === document.body) {

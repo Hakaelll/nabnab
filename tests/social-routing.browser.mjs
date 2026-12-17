@@ -2482,6 +2482,12 @@ try {
   await stemsJob.getByRole("status").getByText("Pendiente").waitFor();
   const inspectStems = stemsJob.getByRole("button", {name: "Ver en Descargas"});
   assert.equal(await inspectStems.evaluate(button => button === document.activeElement), true);
+  assert.equal(await sampleTransport.getByText("Pausar", {exact: true}).count(), 1);
+  assert.equal(await instrumentalLane.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => {
+    const queued = fixture.calls.find(call => call.cmd === "queue_stems");
+    return fixture.calls.some(call => call.cmd === "stems_release" && call.args.previewId === queued.args.previewId);
+  }), true);
   await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
   await sampleTransport.waitFor();
   assert.equal(await exportStems.isDisabled(), true);

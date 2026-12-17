@@ -18,7 +18,7 @@ La separación es una estimación. Puede dejar restos de voz en el instrumental 
 
 ## Pistas completas
 
-Al pulsar **Exportar pistas**, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. Mientras el trabajo está en curso o en pausa, puedes seguir escuchando muestras del mismo archivo. Si falla, el formulario muestra el motivo junto al acceso a Descargas.
+Al pulsar **Exportar pistas**, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. La muestra sigue disponible en el mismo punto aunque el trabajo se ponga en cola y se liberen los archivos temporales. Para iniciar otra exportación, genera una nueva muestra. Si falla, el formulario muestra el motivo junto al acceso a Descargas.
 
 ![Separación pendiente y acceso a Descargas con datos de prueba](stems-job-status.webp)
 
