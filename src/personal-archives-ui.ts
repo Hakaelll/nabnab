@@ -675,12 +675,15 @@ export function createPersonalArchives(hooks: Hooks) {
         <span role="status">${number(selected.size)} ${t("seleccionados", "selected")}</span>
         ${selected.size || selectedOnly ? action("archive-selected", t("Solo seleccionados", "Selected only"), "list", "quiet",
           `id="archive-selected" aria-pressed="${selectedOnly}" ${disabled()}`) : ""}
-        ${action("archive-export", t("Exportar CSV", "Export CSV"), undefined, "secondary", selected.size ? disabled() : "disabled")}
+        ${action("archive-export", t("Exportar CSV", "Export CSV"), undefined, "secondary", `id="archive-export" ${selected.size ? disabled() : "disabled"}`)}
         ${privateCategory(category) ? "" : action("archive-links", t("Preparar enlaces", "Prepare links"), undefined, "secondary", linkCount && linkCount <= 100 ? disabled() : "disabled")}
       </div>
-      ${privateExport ? `<div class="archive-confirm"><p>${t("El CSV guardará los registros privados seleccionados como texto legible.", "The CSV will store the selected private records as readable text.")}</p>
+      ${privateExport ? `<section class="archive-confirm" aria-labelledby="archive-export-title">
+        <h3 id="archive-export-title" tabindex="-1">${t("Revisar CSV privado", "Review private CSV")}</h3>
+        <p><strong>${h(name(category))} · ${number(selected.size)} ${selected.size === 1 ? t("registro", "record") : t("registros", "records")}</strong></p>
+        <p>${t("El CSV guardará los registros de esta lista como texto legible.", "The CSV will store the records in this list as readable text.")}</p>
         ${action("archive-export-confirm", t("Guardar CSV privado", "Save private CSV"), undefined, "primary", disabled())}
-        ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</div>` : ""}
+        ${action("archive-cancel-confirm", t("Cancelar", "Cancel"), undefined, "secondary", disabled())}</section>` : ""}
       ${visibleRows().length ? `<ul class="archive-records">${visibleRows().map(recordRow).join("")}</ul>`
         : `<p>${selectedOnly ? t("No hay registros seleccionados.", "No records are selected.")
           : t("No hay registros para esta búsqueda.", "No records match this search.")}</p>`}
@@ -798,14 +801,17 @@ export function createPersonalArchives(hooks: Hooks) {
   }
 
   async function exportSelected() {
-    if (!category || !selected.size || privateCategory(category) && (!privateOpen || !privateExport)) return;
+    if (busy || !category || !selected.size || privateCategory(category) && (!privateOpen || !privateExport)) return;
+    const request = { id: archiveId, category, records: [...selected.keys()], consent: privateExport };
+    const focused = document.activeElement?.closest("#archive-export, .archive-confirm");
+    privateExport = false;
     await run(async () => {
-      const saved = await hooks.command<boolean>("personal_archive_export", {
-        id: archiveId, category, records: [...selected.keys()], consent: privateExport,
-      });
-      privateExport = false;
+      const saved = await hooks.command<boolean>("personal_archive_export", request);
       if (saved) hooks.notify(t("Selección exportada.", "Selection exported."), "success");
     });
+    if (focused && document.activeElement === document.body && visible && archiveId === request.id && category === request.category) {
+      (document.getElementById("archive-error") ?? document.getElementById("archive-export"))?.focus();
+    }
   }
 
   async function click(kind: string, button: HTMLElement) {
@@ -934,7 +940,7 @@ export function createPersonalArchives(hooks: Hooks) {
       case "archive-cancel-confirm": {
         const cancellingRemoval = confirming;
         confirming = false; privateExport = false; hooks.render();
-        if (cancellingRemoval) document.getElementById("archive-remove")?.focus();
+        document.getElementById(cancellingRemoval ? "archive-remove" : "archive-export")?.focus();
       } break;
       case "archive-remove-confirm": {
         if (!confirming || !current()) break;
@@ -950,12 +956,16 @@ export function createPersonalArchives(hooks: Hooks) {
         (document.getElementById("archive-error") ?? document.getElementById("archive-title"))?.focus();
       } break;
       case "archive-export":
-        if (category && privateCategory(category)) { privateExport = true; hooks.render(); }
+        if (category && privateCategory(category) && privateOpen && selected.size && !busy) {
+          selectedOnly = true; privateExport = true; hooks.render();
+          document.getElementById("archive-export-title")?.focus();
+        }
         else await exportSelected();
         break;
       case "archive-selected":
         if (!busy && (selected.size || selectedOnly)) {
           selectedOnly = !selectedOnly;
+          privateExport = false;
           hooks.render();
           (document.getElementById("archive-selected") ?? document.getElementById("archive-query"))?.focus();
         }
