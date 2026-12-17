@@ -134,8 +134,11 @@ export function createDeviceShare(hooks: Hooks) {
         <div class="filter-tabs" role="group" aria-label="${t("Qué quieres enviar", "What to share")}">${([['files', t("Archivos", "Files")], ['link', t("Enlace público", "Public link")], ['text', t("Texto", "Text")]] as const).map(([kind, caption]) => `<button type="button" id="share-${kind}" data-share-action="${kind}" aria-pressed="${mode === kind}" ${busy ? "disabled" : ""}>${h(caption)}</button>`).join("")}</div>
         ${mode === "files" ? `<div class="device-share-files">
           ${available.length ? `<strong>${available.length} ${available.length === 1 ? t("archivo disponible", "available file") : t("archivos disponibles", "available files")}</strong>
-            <ul>${available.slice(0, 5).map(file => `<li>${h(file.name)}</li>`).join("")}</ul>
-            ${available.length > 5 ? `<p class="field-note">+${available.length - 5} ${t("más", "more")}</p>` : ""}` : ""}
+            <ul class="device-share-selection" aria-label="${t("Archivos del envío", "Files in share")}">${available.map(file => `<li>
+              <span>${h(file.name)}</span><small>${h(bytesLabel(file.size))}</small>
+              ${ids.length > 1 ? `<button type="button" class="icon-button" data-share-action="remove-file" data-file-id="${h(file.id)}"
+                aria-label="${h(t(`Quitar del envío · ${file.name}`, `Remove from share · ${file.name}`))}" ${busy ? "disabled" : ""}>${icon("close")}</button>` : ""}
+            </li>`).join("")}</ul>` : ""}
           ${!ids.length ? `<p class="field-note">${t("Selecciona archivos en Biblioteca o abre un resultado de Descargas.", "Select files in Library or open an output in Downloads.")}</p>` : ""}
           ${unavailable ? `<div class="device-share-missing">
             <strong>${unavailable} ${unavailable === 1 ? t("archivo no disponible", "unavailable file") : t("archivos no disponibles", "unavailable files")}</strong>
@@ -205,7 +208,7 @@ export function createDeviceShare(hooks: Hooks) {
     });
   }
 
-  async function click(name: string) {
+  async function click(name: string, button: HTMLButtonElement) {
     if (name === "close" && busy !== "send") { dialog?.close(); return; }
     if (busy) return;
     if (name === "refresh" || name === "choose") { await refresh(name === "choose"); return; }
@@ -215,9 +218,17 @@ export function createDeviceShare(hooks: Hooks) {
       return;
     }
     if (name === "zip" && ids.length > 1 && ids.every(isAvailable)) { const current = ids.slice(); dialog?.close(); hooks.package(current); return; }
-    if (name === "exclude-missing") {
-      ids = ids.filter(isAvailable); error = ""; draw();
-      for (const id of ["review", "device", "files"]) {
+    if (name === "exclude-missing" || name === "remove-file") {
+      const removals = () => [...(dialog?.querySelectorAll<HTMLButtonElement>('[data-share-action="remove-file"]') ?? [])];
+      const index = removals().indexOf(button);
+      ids = name === "exclude-missing" ? ids.filter(isAvailable) : ids.filter(id => id !== button.dataset.fileId);
+      error = ""; draw();
+      const remaining = removals();
+      if (index >= 0 && remaining.length) {
+        remaining[Math.min(index, remaining.length - 1)].focus();
+        return;
+      }
+      for (const id of ["review", "exclude-missing", "device", "files"]) {
         const field = dialog?.querySelector<HTMLElement>(`#share-${id}:enabled`);
         if (field) { field.focus(); break; }
       }
@@ -270,7 +281,7 @@ export function createDeviceShare(hooks: Hooks) {
       dialog.addEventListener("click", event => {
         if (!(event.target instanceof Element)) return;
         const button = event.target.closest<HTMLButtonElement>("[data-share-action]");
-        if (button && !button.disabled) void click(button.dataset.shareAction ?? "");
+        if (button && !button.disabled) void click(button.dataset.shareAction ?? "", button);
       });
       dialog.addEventListener("input", event => {
         const element = event.target;

@@ -10,6 +10,12 @@
 .device-share-text-meta [role="status"] { color: var(--error); }
 .device-share-text-meta output { margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .device-share-files { padding: 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+.device-share-selection { max-height: 150px; overflow: auto; scrollbar-width: thin; }
+.device-share-selection li { display: flex; align-items: center; gap: 8px; padding: 4px; min-height: 34px; }
+.device-share-selection li + li { border-top: 1px solid var(--edge-quiet); }
+.device-share-selection li > span { flex: 1; min-width: 0; }
+.device-share-selection small { color: var(--muted); white-space: nowrap; }
+.device-share-selection .icon-button { flex: none; width: 28px; height: 28px; }
 .device-share-missing { padding-inline-start: 10px; border-inline-start: 2px solid var(--error); }
 .device-share-files > ul + .device-share-missing,
 .device-share-files > p + .device-share-missing,
