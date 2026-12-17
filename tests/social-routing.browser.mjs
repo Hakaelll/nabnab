@@ -386,6 +386,11 @@ const fixture = `
       state.jobs.push(job);
       return [job];
     }
+    if (cmd === "job_action" && args.action === "retry" && args.ids[0] === "caption-export") {
+      const job = state.jobs.find(job => job.id === "caption-export");
+      Object.assign(job, {state: "pending", error: null, updatedAt: job.updatedAt + 1});
+      return state;
+    }
     if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
       devices: fixture.phoneOffline ? [] : [{id: fixture.otherPhone ? "other-phone" : "paired-phone", name: "Test phone"}]};
     if (cmd === "device_share_prepare") {
@@ -1275,10 +1280,20 @@ try {
   });
   await exportForm.getByText("Export fixture failed.").waitFor();
   assert.equal(await exportButton.isEnabled(), true);
+  const retryExport = exportForm.getByRole("button", {name: "Reintentar exportación", exact: true});
+  await cue.fill("Edición sin guardar");
+  assert.equal(await retryExport.isDisabled(), true);
+  await cue.fill("Texto corregido");
+  await retryExport.press("Enter");
+  await exportForm.getByRole("status").filter({hasText: "Pendiente"}).waitFor();
+  assert.equal(await exportJob.evaluate(button => button === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => fixture.calls.find(call => call.cmd === "job_action").args),
+    {ids: ["caption-export"], action: "retry"});
   await exportJob.press("Enter");
   const closeExportDetails = page.locator('[data-action="close-inspector"]');
   await closeExportDetails.waitFor();
   assert.equal(await closeExportDetails.evaluate(button => button === document.activeElement), true);
+  await closeExportDetails.press("Enter");
   await page.locator('button[data-page="library"]').click();
   await page.locator('.media-play[data-id="translation-video"]').click();
   const stageOptionsButton = page.locator("#stage-options");

@@ -10,7 +10,7 @@ Para retomar una traducción desde Biblioteca, selecciona su pista original y pu
 
 Cuando la exportación está lista, **Última exportación** muestra el archivo de la revisión, formato y variante elegidos. Pulsa **Enviar a dispositivo** en esa fila para revisar su nombre y tamaño antes de confirmar con KDE Connect. [Envío a un dispositivo](DEVICE-SHARE.md)
 
-Mientras se exporta una revisión, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. Puedes cambiar de formato o de variante mientras se completa la exportación en curso. Si falla, el formulario muestra el motivo junto al acceso a Descargas.
+Mientras se exporta una revisión, el formulario muestra el estado y la carpeta de ese trabajo. **Ver en Descargas** abre su ficha. Puedes cambiar de formato o de variante mientras se completa la exportación en curso. Si falla, **Reintentar exportación** conserva la revisión, el formato y la carpeta del trabajo original. **Reanudar exportación** recupera un trabajo en pausa desde el mismo panel.
 
 ![Exportación VTT pendiente y acceso a Descargas, con datos de prueba](translation-export-status.webp)
 
