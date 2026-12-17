@@ -113,6 +113,8 @@ The installer is written to `src-tauri/target/release/bundle/nsis/`. For fronten
 
 Development builds keep file and line numbers for nabnab in Rust backtraces. Cargo omits debug symbols for dependencies to reduce the size of the build cache. If you need to inspect nabnab's Rust types and variables in a debugger, run `$env:CARGO_PROFILE_DEV_DEBUG = '2'` in PowerShell before building. [Cargo profiles and overrides](https://doc.rust-lang.org/cargo/reference/profiles.html#overrides)
 
+Run `npm run cache:dev` to measure the Vite cache, Cargo incremental files and scratch directories left by interrupted engine preparation. Stop Vite and wait for Cargo or engine preparation to finish before running `npm run cache:dev -- --apply`. The command keeps built executables, installers, prepared engines and app data.
+
 To see how much space you can reclaim, run the dry run first. Close the development app before cleaning. The next development build recreates `src-tauri/target/debug/`. Manage app caches separately in **Settings → Sessions and privacy**.
 
 ```powershell

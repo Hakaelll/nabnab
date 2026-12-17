@@ -15,7 +15,8 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "test:engines": "cargo test --manifest-path src-tauri/Cargo.toml real_engines -- --ignored --nocapture --test-threads=1",
-    "size:release": "node scripts/measure-release.mjs"
+    "size:release": "node scripts/measure-release.mjs",
+    "cache:dev": "node scripts/clean-dev-cache.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.10.0"
