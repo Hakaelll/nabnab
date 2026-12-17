@@ -5,6 +5,7 @@ import { action, icon, option, stateLabel } from "./views-common";
 type Kind = "webdav" | "sftp" | "nas";
 const kinds: Kind[] = ["webdav", "sftp", "nas"];
 const selectionLimit = 200;
+const rememberedFolders = 12;
 const staleListingErrors = new Set([
   "Browse the server again before selecting files.",
   "Select files from the current folder listing.",
@@ -48,6 +49,7 @@ export function createPersonalServers(hooks: Hooks) {
   let path: string[] = [];
   let entries: Entry[] | null = null;
   let selected = new Set<number>();
+  const folderSelections = new Map<string, { serverId: string; files: Entry[] }>();
   let folderQuery = "";
   let onlySelected = false;
   let pendingRefresh: Entry[] = [];
@@ -127,10 +129,31 @@ export function createPersonalServers(hooks: Hooks) {
     await run("save", async () => { status = await hooks.command<ServerStatus>("personal_servers_status"); });
   }
 
+  function rememberSelection() {
+    if (!serverId || reviewing) return;
+    const files = entries ? selectedEntries() : pendingRefresh;
+    if (!files.length) return;
+    const key = JSON.stringify([serverId, path]);
+    folderSelections.set(key, { serverId, files });
+    if (folderSelections.size > rememberedFolders) {
+      const oldest = folderSelections.keys().next();
+      if (!oldest.done) folderSelections.delete(oldest.value);
+    }
+  }
+
   async function browse(id: string, folder: string[], review: Review | null = null, preserveSelection = false) {
     if (busy) return;
-    const previous = preserveSelection && !review ? entries ? selectedEntries() : pendingRefresh : [];
-    if (!preserveSelection) { folderQuery = ""; onlySelected = false; }
+    let previous: Entry[] = [];
+    if (preserveSelection && !review) previous = entries ? selectedEntries() : pendingRefresh;
+    if (!preserveSelection) {
+      rememberSelection();
+      folderQuery = ""; onlySelected = false;
+      if (!review) {
+        const key = JSON.stringify([id, folder]);
+        previous = folderSelections.get(key)?.files ?? [];
+        folderSelections.delete(key);
+      }
+    }
     pendingRefresh = previous;
     selectionChanges = [];
     serverId = id;
@@ -571,9 +594,12 @@ export function createPersonalServers(hooks: Hooks) {
     const id = element.dataset.id ?? "";
     const selections = selectedEntries().map(entry => ({ serverId, path: entry.path, stamp: entry.stamp }));
     switch (name) {
-      case "personal-open": reviewing = null; hooks.openBrowser(); await load(); break;
+      case "personal-open":
+        if (reviewing) selected.clear();
+        reviewing = null; hooks.openBrowser(); await load(); break;
       case "personal-references": {
         const reviewedReferenceId = reviewing?.kind === "reference" ? reviewing.id : null;
+        if (reviewing) selected.clear();
         reviewing = null;
         await hooks.openReferences();
         if (reviewedReferenceId) document.querySelector<HTMLElement>(`[data-action="personal-reference"][data-id="${CSS.escape(reviewedReferenceId)}"]`)?.focus({ preventScroll: true });
@@ -661,6 +687,11 @@ export function createPersonalServers(hooks: Hooks) {
       case "personal-remove-reference": await run("save", async () => {
         status = await hooks.command<ServerStatus>("personal_server_remove", { id, reference: name === "personal-remove-reference" });
         if (name === "personal-remove-reference") referenceIssues.delete(id);
+        else {
+          for (const [key, selection] of folderSelections) {
+            if (selection.serverId === id) folderSelections.delete(key);
+          }
+        }
         if (id === referenceId) referenceId = "";
         if (id === serverId) { serverId = ""; entries = null; path = []; reviewing = null; pendingRefresh = []; selectionChanges = []; selected.clear(); }
       }); break;

@@ -10,6 +10,8 @@ Abre la conexión, navega por carpetas y marca archivos. **Indexar referencia** 
 
 En **Ruta remota**, elige una carpeta anterior o **Raíz autorizada** para volver directamente. Al volver, el foco queda en la subcarpeta de la que venías si sigue disponible. La selección y las referencias guardadas muestran la carpeta remota y el destino local junto a la acción de copiar.
 
+Durante la sesión, nabnab recuerda las marcas de hasta 12 carpetas que has dejado. Al volver a una carpeta, recupera los archivos que siguen disponibles con los mismos metadatos. Los modificados aparecen en **La selección cambió**. Cada operación de copia o indexado usa la selección de la carpeta abierta.
+
 En **Referencias**, busca por nombre de archivo, carpeta o servidor. Combina la búsqueda con **Con copia local** o **Solo referencia remota**. Al seleccionar una referencia con copia, su panel muestra la ruta del archivo guardado. **Abrir copia local** abre los formatos compatibles en la aplicación predeterminada de Windows. **Mostrar carpeta de la copia** localiza cualquier copia en el Explorador. Ambas acciones funcionan con el servidor desconectado. Si falta el archivo local o la copia corresponde a otra versión, la referencia aparece en **Solo referencia remota**.
 
 Al pedir una copia, la ficha conserva la referencia abierta y muestra el estado y el destino del trabajo. Mientras esa versión esté en cola, en curso o en pausa, **Ver en Descargas** abre el trabajo existente para gestionarlo. Si falla, la ficha conserva el acceso a su diagnóstico.

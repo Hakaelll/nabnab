@@ -1655,6 +1655,17 @@ try {
   const nestedFolder = ["Research & audio", "Capítulos-" + "extensos".repeat(24)];
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_browse").slice(-7).map(call => call.args.path)),
     [[], ["Research & audio"], nestedFolder, nestedFolder, nestedFolder, ["Research & audio"], []]);
+  await parentFolder.press("Enter");
+  await subfolder.press("Enter");
+  assert.equal(await page.getByRole("checkbox", {name: /Muestra\.wav/}).isChecked(), true);
+  assert.equal(await page.getByRole("checkbox", {name: /Ensayo\.pdf/}).isChecked(), false);
+  await page.getByRole("checkbox", {name: /Ensayo\.pdf/}).check();
+  await remotePath.getByRole("button", {name: "Research & audio", exact: true}).press("Enter");
+  await page.evaluate(() => { fixture.serverMode = "tree"; });
+  await subfolder.press("Enter");
+  await changes.getByText("Versión distinta").waitFor();
+  assert.equal(await page.getByRole("checkbox", {name: /Ensayo\.pdf/}).isChecked(), false);
+  assert.equal(await page.getByRole("checkbox", {name: /Muestra\.wav/}).isChecked(), true);
 
   await page.evaluate(() => { fixture.serverMode = "changed"; });
   await page.locator('button[data-page="downloads"]').click();
