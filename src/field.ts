@@ -1,4 +1,4 @@
-import { fieldHue, fieldScenes, type FieldMix } from "./field-motion";
+import { fieldHue, fieldScenes, fieldSweep, type FieldMix } from "./field-motion";
 import { COLOR_WAVE_SECONDS, CONTINUOUS_COLOR_CYCLE_SECONDS } from "./graphics-color";
 
 export type FieldDot = { x: number; y: number; phase: number; depth: number; size: number };
@@ -29,6 +29,21 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
     // Keep the spatial profiles in sync with field-motion.ts.
     float fieldProfile(int scene, float u, float v) {
       switch (scene) {
+        case ${fieldScenes.cells}: {
+          float x=u*5.+.31*sin(v*5.-time*.24),y=v*5.+.29*sin(u*4.+time*.22);
+          float border=max(cos(x*6.28),max(cos((.5*x+.87*y)*6.28),cos((.5*x-.87*y)*6.28)));
+          float rim=exp(-pow(abs(border-.68),2.)*42.);
+          float light=.12+.88*pow(.5+.5*sin(u*5.2+v*6.6-time*.67),3.);
+          return rim*light;
+        }
+        case ${fieldScenes.wakes}: {
+          float x=u+.16*sin(time*.31+v*2.2),bend=.27*sin(x*2.7+time*.18);
+          float y=v-bend+x*.26;
+          float crest=exp(-pow(abs(x+.52-.22*sin(time*.27)),2.)*3.);
+          float tail=exp(-pow(abs(x-.57+.16*cos(time*.34)),2.)*4.);
+          return crest*(exp(-pow(abs(y+.40),2.)*220.)+.58*exp(-pow(abs(y+.24),2.)*150.))
+            +.88*tail*exp(-pow(abs(y-.47),2.)*185.);
+        }
         case ${fieldScenes.spirals}: {
           vec2 pos = vec2(u+.72,(v-.29)*1.2);
           float radius=length(pos), angle=atan(pos.y,pos.x==0.?.0001:pos.x);
@@ -194,7 +209,9 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
       float glints = filament*lattice*(.35+.65*sweep);
       float quiet = 1.-.83*exp(-pow(abs((p.x-size.x*.56)/(readingWidth*.68)),4.)-pow(abs((p.y-size.y*.50)/(size.y*.31)),4.));
       int from=int(morph.x), to=int(morph.y);
-      float blend=morph.z;
+      float phase=clamp(dot(origin/size-.5,vec2(${fieldSweep.join(",")})),-.45,.45);
+      float direction=from%2==0 ? 1. : -1.;
+      float blend=morph.z+direction*phase*2.*morph.z*(1.-morph.z);
       float current=from==${fieldScenes.current} ? 1.-blend : to==${fieldScenes.current} ? blend : 0.;
       float variation=fieldProfile(from,u,v);
       if (blend>0.) variation=mix(variation,fieldProfile(to,u,v),blend);

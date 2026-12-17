@@ -1,6 +1,6 @@
 import sourcePoints from "./emblem-points.json";
 import { createFieldRenderer, dotRadii, type FieldDot, type Wave } from "./field";
-import { fieldHue, fieldMix, fieldScenes, fieldVariation } from "./field-motion";
+import { fieldHue, fieldLocalBlend, fieldMix, fieldScenes, fieldVariation } from "./field-motion";
 import { COLOR_WAVE_SECONDS, waveDelay, isFullColor, onColorModeChange, spectrumAt, tintPacked } from "./graphics-color";
 export { handleEmblemClick } from "./graphics-color";
 type Point = { x: number; y: number; z: number; edge: boolean; face: number; hue: number };
@@ -81,11 +81,12 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
     const span = 680;
     const readingWidth = Math.min(width - 64, width >= 1500 ? 740 : width >= 900 ? 600 : 480);
     const drift = time * 0.16;
-    const [from, to, blend] = mix;
+    const [from, to, progress] = mix;
     const sceneHue = fieldHue(mix) + .026 * Math.sin(time * .18);
-    const current = from === fieldScenes.current ? 1 - blend : to === fieldScenes.current ? blend : 0;
     for (const g of dots) {
       const u = (g.x - width * 0.5) / span, v = (g.y - height * 0.48) / span;
+      const blend = fieldLocalBlend(g.x / width, g.y / height, from, progress);
+      const current = from === fieldScenes.current ? 1 - blend : to === fieldScenes.current ? blend : 0;
       const first = u * 0.62 + Math.sin(u * 2.3 + drift * 0.75) * 0.16 + Math.cos(time * 0.04) * 0.13 - 0.5;
       const second = -u * 0.28 + Math.sin(u * 2.4 - drift * 0.55) * 0.16 + 0.49;
       const third = .14 + Math.sin(u * 2.8 + drift * .8) * .21 - .39 * u;
@@ -120,7 +121,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
       const sweep = Math.pow(.5 + .5 * Math.cos(u * 4.8 + v * 2.4 - time * .67), 5);
       const glints = filament * lattice * (.35 + .65 * sweep);
       const quiet = 1 - .83 * Math.exp(-Math.pow((x - width * .56) / (readingWidth * .68), 4) - Math.pow((y - height * .50) / (height * .31), 4));
-      const variation = fieldVariation(u, v, time, mix);
+      const variation = fieldVariation(u, v, time, from, to, blend);
       const opacity = Math.min(.58, ((.032 + current * (ribbon * (.42 + .12 * crest) + filament * .17) + variation * .84)
         * depth * breathe * (.86 + .24 * twinkle) + light * .19 + etch * (.14 + .21 * current) + glints * .15 * current) * quiet);
       if (opacity < 0.025) continue;
@@ -196,7 +197,7 @@ export function startGraphics(background: HTMLCanvasElement, emblem: HTMLCanvasE
     if (lastField < 0 || elapsed - lastField >= fieldInterval || motionReduced()) {
       const start = performance.now();
       drawField(elapsed);
-      // Adapt cadence rather than scaling the bitmap or enlarging the characters.
+      // Adapt cadence while preserving the field's resolution and dot sizes.
       fieldInterval = Math.min(1 / 12, Math.max(gpu ? 1 / 30 : 1 / 24, fieldInterval * 0.9 + (performance.now() - start) / 2500));
       lastField = elapsed;
     }

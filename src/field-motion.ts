@@ -1,7 +1,7 @@
 export const fieldScenes = {
   current: 0, halos: 18, aurora: 1, rosettes: 13, ribbons: 11, ripples: 16, weave: 2,
-  rain: 3, dunes: 4, clusters: 17, contours: 5, orbit: 6, constellation: 7, spirals: 15,
-  mosaic: 14, tide: 8, prism: 9, fan: 12, interference: 10,
+  rain: 3, dunes: 4, clusters: 17, wakes: 20, contours: 5, orbit: 6, constellation: 7, spirals: 15,
+  mosaic: 14, tide: 8, prism: 9, cells: 19, fan: 12, interference: 10,
 } as const;
 type FieldScene = typeof fieldScenes[keyof typeof fieldScenes];
 export type FieldMix = readonly [from: FieldScene, to: FieldScene, blend: number];
@@ -17,7 +17,9 @@ const hues: Record<FieldScene, number> = {
   [fieldScenes.interference]: .48, [fieldScenes.rosettes]: .13, [fieldScenes.mosaic]: .53,
   [fieldScenes.spirals]: .64, [fieldScenes.ripples]: .49, [fieldScenes.clusters]: .76,
   [fieldScenes.halos]: .08,
+  [fieldScenes.cells]: .39, [fieldScenes.wakes]: .81,
 };
+export const fieldSweep = [.48, .30] as const;
 
 export function fieldHue([from, to, blend]: FieldMix): number {
   const distance = hues[to] - hues[from];
@@ -32,11 +34,36 @@ export function fieldMix(seconds: number): FieldMix {
   return [scenes[index], scenes[(index + 1) % scenes.length], blend];
 }
 
+export function fieldLocalBlend(x: number, y: number, from: FieldScene, blend: number): number {
+  if (!blend) return 0;
+  const phase = Math.max(-.45, Math.min(.45, (x - .5) * fieldSweep[0] + (y - .5) * fieldSweep[1]));
+  const direction = from % 2 === 0 ? 1 : -1;
+  return blend + direction * phase * 2 * blend * (1 - blend);
+}
+
 // Keep the spatial profiles in sync with the WebGL vertex shader.
 function fieldProfile(scene: FieldScene, u: number, v: number, time: number): number {
   switch (scene) {
     case fieldScenes.current:
       return 0;
+    case fieldScenes.cells: {
+      const x = u * 5 + .31 * Math.sin(v * 5 - time * .24);
+      const y = v * 5 + .29 * Math.sin(u * 4 + time * .22);
+      const border = Math.max(Math.cos(x * 6.28), Math.cos((.5 * x + .87 * y) * 6.28),
+        Math.cos((.5 * x - .87 * y) * 6.28));
+      const rim = Math.exp(-((border - .68) ** 2) * 42);
+      const light = .12 + .88 * (.5 + .5 * Math.sin(u * 5.2 + v * 6.6 - time * .67)) ** 3;
+      return rim * light;
+    }
+    case fieldScenes.wakes: {
+      const x = u + .16 * Math.sin(time * .31 + v * 2.2);
+      const bend = .27 * Math.sin(x * 2.7 + time * .18);
+      const y = v - bend + x * .26;
+      const crest = Math.exp(-((x + .52 - .22 * Math.sin(time * .27)) ** 2) * 3);
+      const tail = Math.exp(-((x - .57 + .16 * Math.cos(time * .34)) ** 2) * 4);
+      return crest * (Math.exp(-((y + .40) ** 2) * 220) + .58 * Math.exp(-((y + .24) ** 2) * 150))
+        + .88 * tail * Math.exp(-((y - .47) ** 2) * 185);
+    }
     case fieldScenes.spirals: {
       const x = u + .72, y = (v - .29) * 1.2;
       const radius = Math.hypot(x, y), angle = Math.atan2(y, x);
@@ -173,7 +200,7 @@ function fieldProfile(scene: FieldScene, u: number, v: number, time: number): nu
   }
 }
 
-export function fieldVariation(u: number, v: number, time: number, [from, to, blend]: FieldMix): number {
+export function fieldVariation(u: number, v: number, time: number, from: FieldScene, to: FieldScene, blend: number): number {
   const first = fieldProfile(from, u, v, time);
   return blend ? first * (1 - blend) + fieldProfile(to, u, v, time) * blend : first;
 }
