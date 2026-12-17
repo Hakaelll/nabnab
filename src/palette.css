@@ -14,12 +14,14 @@
 .action-palette[open] { animation: reveal-palette var(--surface-entry) var(--ease-out); display: flex; flex-direction: column; }
 .action-palette::backdrop { background: #0009; }
 @supports (backdrop-filter: blur(1px)) {
-  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
     :root:not(.reduced-transparency) .action-palette {
-      background: var(--glass-reflection), color-mix(in srgb, var(--surface) 70%, transparent);
-      backdrop-filter: blur(18px);
+      --palette-footer: color-mix(in srgb, var(--secondary) 30%, transparent);
+      --palette-muted: color-mix(in srgb, var(--muted) 45%, var(--text));
+      background: var(--glass-reflection), color-mix(in srgb, var(--surface) 60%, transparent);
+      backdrop-filter: var(--glass-blur);
     }
-    :root:not(.reduced-transparency) .action-palette::backdrop { background: #0006; }
+    :root:not(.reduced-transparency) .action-palette::backdrop { background: #0004; }
   }
 }
 .palette-field {
@@ -48,11 +50,12 @@
   outline: none;
 }
 #palette-query::-webkit-search-cancel-button { display: none; }
+.action-palette #palette-query::placeholder { color: var(--palette-muted, var(--muted)); }
 .palette-field button { flex: none; }
 .palette-field #palette-clear { width: 30px; height: 30px; }
 .palette-field #palette-close { min-width: 36px; min-height: 30px; padding: 3px; border-radius: 6px; }
 .palette-field #palette-close:hover { background: var(--hover); }
-.action-palette kbd { color: var(--muted); padding: 2px 5px; }
+.action-palette kbd { color: var(--palette-muted, var(--muted)); padding: 2px 5px; }
 #palette-results {
   list-style: none;
   min-height: 0;
@@ -109,7 +112,7 @@
   line-height: 1.35;
 }
 .palette-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-copy small, .palette-kind, .palette-footer { font-size: 12px; color: var(--muted); }
+.palette-copy small, .palette-kind, .palette-footer { font-size: 12px; color: var(--palette-muted, var(--muted)); }
 .palette-kind { padding-left: 5px; }
 .palette-empty {
   min-height: 124px;
@@ -119,7 +122,7 @@
   gap: 10px;
   padding: 16px;
   text-align: center;
-  color: var(--muted);
+  color: var(--palette-muted, var(--muted));
 }
 .palette-footer {
   display: flex;
@@ -129,7 +132,10 @@
   align-items: center;
   padding: 9px 16px;
   border-top: 1px solid var(--border);
-  background: var(--secondary);
+  background: var(--palette-footer, var(--secondary));
+}
+@media (prefers-contrast: more) {
+  .palette-field, #palette-results [role="option"][aria-selected="true"] { border-color: var(--auxiliary); }
 }
 @media (forced-colors: active) {
   .palette-field:has(#palette-query:focus-visible), #palette-results [role="option"][aria-selected="true"] { border-color: Highlight; }
