@@ -22,7 +22,7 @@ Al pulsar **Exportar pistas**, el formulario muestra el estado y la carpeta de e
 
 ![Separación pendiente y acceso a Descargas con datos de prueba](stems-job-status.webp)
 
-Selecciona el archivo original en **Separar pistas** para ver su última exportación. Alterna entre Original, Voz e Instrumental sin perder la posición ni el estado de pausa. Usa la barra inferior para pausar o buscar en la pista completa. Las pistas exportadas siguen disponibles aunque desinstales el modelo.
+Selecciona el archivo original en **Separar pistas** para ver su exportación disponible más reciente. Si quedan pistas de varias exportaciones en Biblioteca, usa **Exportación** para elegir por fecha y destino. Al cambiar de exportación, la comparación conserva la posición y el estado de pausa y busca la misma pista en el nuevo conjunto. Puedes alternar entre Original, Voz e Instrumental y usar la barra inferior para pausar o buscar. Las pistas exportadas siguen disponibles aunque desinstales el modelo.
 
 Si ya tenías una cola de reproducción, **Volver a mi cola** recupera la pista que escuchabas, su posición y el estado de pausa. Salir de la herramienta también recupera la cola. Si entraste con el reproductor vacío, **Terminar comparación** detiene la escucha.
 

@@ -255,6 +255,15 @@ const fixture = `
   if (location.search === "?stems-listening") {
     state.library.push({id: "stems-library", path: "C:/Downloads/playing.wav", kind: "audio", name: "playing.wav", duration: 20},
       {id: "stems-input", path: "C:/Downloads/source.wav", kind: "audio", name: "source.wav", duration: 8});
+    for (const [run, createdAt] of [["older", 100000], ["newer", 200000]]) {
+      const setId = "stems-" + run;
+      const folder = "C:/Downloads/" + run;
+      const path = folder + "/Vocals.flac";
+      state.jobs.push({id: setId, title: run, state: "completed", createdAt, folder, outputs: [path],
+        source: {kind: "stems", selection: {libraryId: "stems-input"}}});
+      state.library.push({id: "vocals-" + run, path, kind: "audio", name: "Vocals.flac", size: 320044, duration: 20,
+        parentId: "stems-input", collections: [], tags: [], details: {stems: {setId, role: "Vocals"}}});
+    }
     localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
       queue: {tracks: ["stems-library"], order: [0], cursor: 0}}));
   }
@@ -620,7 +629,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|timer-book|playing|queued|following|stems-library|stems-sample|translation-video)$/, async route => {
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|timer-book|playing|queued|following|stems-library|stems-sample|vocals-older|vocals-newer|translation-video)$/, async route => {
     const url = route.request().url();
     const wave = Buffer.alloc(url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
@@ -635,7 +644,7 @@ try {
     wave.writeUInt16LE(16, 34);
     wave.write("data", 36);
     wave.writeUInt32LE(wave.length - 44, 40);
-    if (url.endsWith("volume-track") || url.endsWith("timer-book") || url.endsWith("translation-video")) {
+    if (/\/(?:volume-track|timer-book|vocals-older|vocals-newer|translation-video)$/.test(url)) {
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
       const headers = {"Access-Control-Allow-Origin": "*", "Accept-Ranges": "bytes"};
       if (range) {
@@ -2520,6 +2529,21 @@ try {
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
   await page.locator("#stems-source").selectOption("stems-input");
+  const publishedSet = page.locator("#stems-published-set");
+  assert.equal(await publishedSet.inputValue(), "stems-newer");
+  await page.locator("#stems-listen-vocals-newer").click();
+  await page.waitForFunction(() => document.getElementById("audio-engine").currentTime > 0);
+  await page.locator("#audio-toggle").click();
+  const media = page.locator("#audio-engine");
+  await media.evaluate(element => { element.currentTime = 4; });
+  await publishedSet.selectOption("stems-older");
+  await page.waitForFunction(() => {
+    const element = document.getElementById("audio-engine");
+    return element.dataset.localPlayer === "vocals-older" && Math.abs(element.currentTime - 4) < 0.1 && element.paused;
+  });
+  assert.equal(await page.locator("#stems-listen-vocals-older").getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", {name: "Volver a mi cola", exact: true}).click();
+  await page.waitForFunction(() => document.getElementById("audio-engine").dataset.localPlayer === "stems-library");
   await page.getByRole("button", {name: "Generar muestra", exact: true}).click();
   const sampleTransport = page.locator("#stems-play");
   const sampleCursor = page.locator("#stems-position");

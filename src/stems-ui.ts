@@ -53,6 +53,7 @@ export function createStemsTool(hooks: Hooks) {
   const { t } = hooks;
   let component: Component | null = null;
   let libraryId = "", query = "", start = 0;
+  let publishedJobId = "";
   let preview: Preview | null = null;
   let exportPreviewId = 0;
   let busy = false, error = "", requestId = 0, revision = 0;
@@ -107,28 +108,48 @@ export function createStemsTool(hooks: Hooks) {
     summary.textContent = window.summary;
   }
 
-  function publishedSet() {
-    if (!libraryId) return;
+  function publishedSets() {
+    if (!libraryId) return [];
     const { jobs, library } = hooks.snapshot();
-    const job = jobs.filter(job => job.source.kind === "stems" && job.source.selection.libraryId === libraryId && job.state === "completed")
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
-    if (!job) return;
-    const files = (["Vocals", "Instrumental"] as const).flatMap(role => {
-      const item = library.find(item => !item.missing && item.kind === "audio" && item.parentId === libraryId
-        && item.details?.stems?.setId === job.id && item.details.stems.role === role && job.outputs.includes(item.path));
-      return item ? [{ role, item }] : [];
-    });
-    return files;
+    const derived = library.filter(item => !item.missing && item.kind === "audio" && item.parentId === libraryId && item.details?.stems);
+    return jobs.filter(job => matchesSource(job) && job.state === "completed")
+      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+      .flatMap(job => {
+        const files = (["Vocals", "Instrumental"] as const).flatMap(role => {
+          const item = derived.find(item => item.details?.stems?.setId === job.id
+            && item.details.stems.role === role && job.outputs.includes(item.path));
+          return item ? [{ role, item }] : [];
+        });
+        return files.length ? [{ job, files }] : [];
+      });
   }
 
-  function resultGroup() {
+  function publishedSet(sets = publishedSets()) {
+    return sets.find(({ job }) => job.id === publishedJobId) ?? sets[0];
+  }
+
+  function choosePublishedSet(id: string) {
+    const sets = publishedSets();
+    const next = sets.find(({ job }) => job.id === id);
+    const previous = publishedSet(sets);
+    if (!next || next === previous) return;
+    publishedJobId = id;
+    const active = hooks.playingId();
+    const role = previous?.files.find(({ item }) => item.id === active)?.role;
     const source = selected();
-    return [...(source ? [source.id] : []), ...(publishedSet()?.map(({ item }) => item.id) ?? [])];
+    if (active && role && hooks.comparison()) {
+      const target = next.files.find(file => file.role === role)?.item.id ?? source?.id;
+      if (target) hooks.compare(target, [active, target]);
+    }
+    hooks.render();
+    document.getElementById("stems-published-set")?.focus({ preventScroll: true });
   }
 
   function results() {
-    const files = publishedSet();
-    if (!files?.length) return "";
+    const sets = publishedSets();
+    const set = publishedSet(sets);
+    if (!set) return "";
+    const { files, job } = set;
     const current = hooks.playingId();
     const listen = (id: string, label: string) => action("stems-compare", label, "audio", current === id ? "secondary" : "quiet",
       `id="stems-listen-${h(id)}" data-id="${h(id)}" aria-pressed="${current === id}"`);
@@ -137,6 +158,9 @@ export function createStemsTool(hooks: Hooks) {
     const [original, vocals, instrumental] = labels();
     return `<section class="asset-review stems-output" aria-labelledby="stems-output-title">
       <div class="section-heading"><h3 id="stems-output-title">${t("Pistas completas", "Full-length stems")}</h3><span>FLAC · ${bytesLabel(files.reduce((total, { item }) => total + item.size, 0))}</span></div>
+      ${sets.length > 1 ? `<label class="stems-set-picker" for="stems-published-set">${t("Exportación", "Export")}
+        <select id="stems-published-set">${sets.map(({ job: entry }) =>
+          option(entry.id, `${new Date(entry.createdAt).toLocaleString(hooks.snapshot().settings.language)} · ${entry.folder}`, job.id)).join("")}</select></label>` : ""}
       <div class="button-group stems-tracks" role="group" aria-label="${t("Comparar pistas completas", "Compare full-length stems")}">
         ${source ? listen(source.id, original) : ""}${files.map(({ role, item }) => listen(item.id, role === "Vocals" ? vocals : instrumental)).join("")}
       </div>
@@ -423,8 +447,10 @@ export function createStemsTool(hooks: Hooks) {
       }
       case "stems-compare": {
         const id = button.dataset.id;
-        const group = resultGroup();
+        const set = publishedSet();
+        const group = [libraryId, ...(set?.files.map(({ item }) => item.id) ?? [])];
         if (id && group.includes(id)) {
+          publishedJobId = set?.job.id ?? "";
           const stoppedSample = nodes.length > 0;
           stop();
           hooks.compare(id, group);
@@ -439,7 +465,7 @@ export function createStemsTool(hooks: Hooks) {
         document.getElementById(`stems-listen-${libraryId}`)?.focus({ preventScroll: true });
         return true;
       case "stems-share": {
-        const ids = publishedSet()?.map(({ item }) => item.id);
+        const ids = publishedSet()?.files.map(({ item }) => item.id);
         if (ids?.length) hooks.share(ids);
         return true;
       }
@@ -468,7 +494,7 @@ export function createStemsTool(hooks: Hooks) {
       start = target.valueAsNumber;
       if (!preview && !error) { syncSampleWindow(start); return true; }
     } else if (target.id === "stems-source" && target instanceof HTMLSelectElement) {
-      libraryId = target.value; start = 0;
+      libraryId = target.value; start = 0; publishedJobId = "";
       hooks.restoreComparison();
     } else return false;
     discard(); error = ""; hooks.render();
@@ -476,6 +502,10 @@ export function createStemsTool(hooks: Hooks) {
   }
 
   function change(target: HTMLElement) {
+    if (target.id === "stems-published-set" && target instanceof HTMLSelectElement) {
+      choosePublishedSet(target.value);
+      return true;
+    }
     if (target.id !== "stems-window") return target.id === "stems-source" && input(target);
     const number = document.getElementById("stems-start");
     return number instanceof HTMLInputElement && input(number);
