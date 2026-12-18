@@ -48,6 +48,8 @@ Si el proveedor mueve una lección a otra unidad, nabnab conserva sus notas y el
 
 **Actualizar materiales** conserva las marcas de los archivos que siguen disponibles con el mismo identificador, nombre y tipo. La lista de marcas retiradas muestra los materiales que cambiaron o dejaron de estar disponibles. Si vuelven a aparecer, puedes seleccionarlos de nuevo.
 
+Tras **Añadir a la cola**, la revisión indica cuántos trabajos se crearon y cuántos se vincularon desde Descargas. **Consultar trabajos** permite abrir cada uno y volver al curso desde su ficha. Los materiales que siguen disponibles tras la confirmación quedan marcados para revisarlos de nuevo.
+
 Los adjuntos PDF/EPUB dependen de la lectura y clasificación documental de la biblioteca. El módulo de cursos no ejecuta adjuntos ni contenido HTML de lecciones. No muestra compras ni catálogos externos, y conectar una sesión no descarga todo el curso.
 
 ## Materiales de Rocketseat, Coursera, Domestika y Skillshare

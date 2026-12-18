@@ -104,6 +104,7 @@ export function createCoursesController(hooks: CourseHooks) {
   let titleDraft: { courseId: string; lessonId: string; unit: string; lesson: string; sourceUrl: string; error: string; returnFocus: string } | null = null;
   const selected = new Set<string>();
   let removedByRefresh: { courseId: string; titles: string[] } | null = null;
+  let queueResult: { courseId: string; jobs: Job[]; request: string } | null = null;
   const current = () => courses.find(course => course.id === courseId);
   const currentLesson = () => current()?.sections.flatMap(section => section.lessons).find(lesson => lesson.id === lessonId);
   function editNoteDraft(change: Partial<NoteDraft>) {
@@ -195,12 +196,33 @@ export function createCoursesController(hooks: CourseHooks) {
           : t(`Se retiraron ${removed.length} marcas al actualizar`, `${removed.length} selections removed on refresh`)}</span></summary>
         <p class="field-note">${t("Estos materiales cambiaron o dejaron de estar disponibles.", "These materials changed or became unavailable.")}</p>
         <ul>${removed.map(title => `<li>${h(title)}</li>`).join("")}</ul></details>` : ""}
+      ${renderQueueResult(course.id)}
       ${count ? `<details id="course-queue-review"><summary id="course-queue-summary">${t("Revisar selección", "Review selection")}</summary>
         <div class="course-queue-groups">${groups.map(({ section, lesson, assets }) => `<div class="course-queue-group">
           <h3><span>${h(section.title)}</span>${h(lessonTitle(lesson))}</h3>
           <ul>${assets.map(asset => `<li><span>${h(asset.title)}</span>
             ${action("course-unselect-material", t("Quitar", "Remove"), "close", "quiet", `data-id="${h(asset.id)}" aria-label="${h(t("Quitar ", "Remove ") + asset.title)}" ${busy ? "disabled" : ""}`)}</li>`).join("")}</ul>
         </div>`).join("")}</div></details>` : ""}
+    </section>`;
+  }
+
+  function renderQueueResult(id: string) {
+    if (queueResult?.courseId !== id) return "";
+    const { jobs, request } = queueResult;
+    const added = jobs.filter(job => job.clientRequest === request).length;
+    const existing = jobs.length - added;
+    const counts = [
+      added === 1 ? t("1 trabajo añadido", "1 job added") : t(`${added} trabajos añadidos`, `${added} jobs added`),
+      existing ? t(`${existing} ${existing === 1 ? "trabajo vinculado" : "trabajos vinculados"} de Descargas`,
+        `${existing} existing ${existing === 1 ? "job linked" : "jobs linked"}`) : "",
+    ].filter(Boolean).join(" · ");
+    const inspect = (job: Job) => action("inspect-job", t("Ver en Descargas", "View in Downloads"), "arrow", "quiet",
+      `id="course-queue-job-${h(job.id)}" data-id="${h(job.id)}" data-course-download aria-label="${h(t(`Ver en Descargas · ${job.title}`, `View in Downloads · ${job.title}`))}"`);
+    return `<section class="course-queue-result" aria-labelledby="course-queue-result-title">
+      <h3 id="course-queue-result-title" tabindex="-1">${h(counts)}</h3>
+      ${jobs.length === 1 ? inspect(jobs[0]) : jobs.length > 1 ? `<details id="course-queue-result-list">
+        <summary>${t("Consultar trabajos", "Review jobs")}</summary><ul>${jobs.map(job =>
+          `<li><span>${h(job.title)}</span>${inspect(job)}</li>`).join("")}</ul></details>` : ""}
     </section>`;
   }
 
@@ -295,6 +317,7 @@ export function createCoursesController(hooks: CourseHooks) {
       titleDraft = null;
       selected.clear();
       removedByRefresh = null;
+      queueResult = null;
     }
     if (!currentLesson()) lessonId = course.sections[0]?.lessons[0]?.id ?? null;
     resourceReview = null;
@@ -1091,6 +1114,7 @@ export function createCoursesController(hooks: CourseHooks) {
         const id = courseId;
         courseId = null; lessonId = null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; selected.clear();
         removedByRefresh = null;
+        queueResult = null;
         hooks.render();
         const button = id && document.querySelector<HTMLElement>(`[data-action="course-open"][data-id="${CSS.escape(id)}"]`);
         (button || document.getElementById("course-library-query"))?.focus();
@@ -1146,14 +1170,26 @@ export function createCoursesController(hooks: CourseHooks) {
         return true;
       }
       case "course-queue": {
-        if (!course) return true;
+        if (!course || busy) return true;
         const assetIds = selectedMaterials(course).flatMap(group => group.assets.map(asset => asset.id));
         if (!assetIds.length || assetIds.length > queueLimit) return true;
+        const request = crypto.randomUUID();
+        let accepted: Set<string> | undefined;
+        queueResult = null;
         await perform(async () => {
-          await hooks.command("queue_course_assets", { courseId: course.id, assetIds, clientRequest: crypto.randomUUID() });
-          selected.clear();
-          hooks.notify(t("Materiales añadidos a la cola.", "Materials added to queue."), "success");
+          const jobs = await hooks.command<Job[]>("queue_course_assets", { courseId: course.id, assetIds, clientRequest: request });
+          if (courseId !== course.id) return;
+          accepted = new Set(jobs.map(job => job.id));
+          queueResult = { courseId: course.id, jobs, request };
+        }, () => {
+          const updated = current();
+          if (updated?.id !== course.id || !accepted) return;
+          const ids = accepted;
+          const stillAvailable = new Set(selectedMaterials(updated).flatMap(group => group.assets
+            .filter(asset => !asset.jobIds.some(id => ids.has(id))).map(asset => asset.id)));
+          for (const id of assetIds) if (!stillAvailable.has(id)) selected.delete(id);
         });
+        if (queueResult) document.getElementById("course-queue-result-title")?.focus({ preventScroll: true });
         return true;
       }
       case "course-refresh": {

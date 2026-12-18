@@ -1273,7 +1273,10 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       const {controlId}=courseDownloadOrigin;
       downloads.detailId=null;
       platformModule='courses';navigate('platforms');
-      (document.getElementById(controlId)??document.getElementById('course-materials-heading'))?.focus();
+      const control = document.getElementById(controlId);
+      const group = control?.closest<HTMLDetailsElement>("details");
+      if (group) group.open = true;
+      (control ?? document.getElementById('course-materials-heading'))?.focus();
       break;
     }
     case 'cancel-job':

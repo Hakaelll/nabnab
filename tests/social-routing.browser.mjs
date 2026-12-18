@@ -571,7 +571,18 @@ const fixture = `
       } else layout.title = "Diseño de pistas.pdf";
       return course;
     }
-    if (cmd === "queue_course_assets" && location.search === "?course-notes") return [];
+    if (cmd === "queue_course_assets" && ["?course-notes", "?course-refresh"].includes(location.search)) {
+      const course = fixture.courses.find(course => course.id === args.courseId);
+      const materials = course.sections.flatMap(section => section.lessons.flatMap(lesson => lesson.assets));
+      return materials.filter(asset => args.assetIds.includes(asset.id)).map(asset => {
+        const job = {id: "course-queued-" + asset.id, title: asset.title, state: "pending", createdAt: 4, updatedAt: 4, runId: 1,
+          clientRequest: asset.id === "layout" ? "older-request" : args.clientRequest, provider: "HTTP", attempt: 1,
+          outputs: [], folder: state.settings.folder, source: {kind: "advancedFile", url: "https://example.org/material.pdf"}};
+        state.jobs.push(job);
+        asset.jobIds.push(job.id);
+        return job;
+      });
+    }
     if (cmd === "save_course_note") return new Promise(resolve => {
       fixture.finishNote = () => {
         const course = fixture.courses.find(course => course.id === args.courseId);
@@ -2249,6 +2260,16 @@ try {
   assert.equal(await page.getByRole("checkbox", {name: "Seleccionar Diseño de pistas.pdf"}).isChecked(), false);
   assert.equal(await refreshedSelection.getByText("1 material seleccionado", {exact: true}).count(), 1);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_course_assets")), false);
+  await page.getByRole("checkbox", {name: "Seleccionar Diseño de pistas.pdf"}).press("Space");
+  await refreshedSelection.getByRole("button", {name: "Añadir a la cola"}).press("Enter");
+  const queueResult = refreshedSelection.getByRole("heading", {name: "1 trabajo añadido · 1 trabajo vinculado de Descargas"});
+  await queueResult.waitFor();
+  assert.equal(await queueResult.evaluate(node => node === document.activeElement), true);
+  await refreshedSelection.getByText("Consultar trabajos", {exact: true}).click();
+  const reusedJob = refreshedSelection.getByRole("button", {name: "Ver en Descargas · Diseño de pistas.pdf"});
+  await reusedJob.press("Enter");
+  await page.getByRole("button", {name: "Volver al material", exact: true}).press("Enter");
+  assert.equal(await reusedJob.evaluate(node => node === document.activeElement), true);
 
   await page.setViewportSize({width: 1180, height: 780});
   await page.goto(base + "?thumbnail");

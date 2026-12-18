@@ -61,6 +61,7 @@ export type JobSource = {kind:"webArchive";reference:string;format:"html"|"epub"
   | { kind:"torrent";reference:string;manifestId:string;index:number;options:import("./torrents-ui").TorrentOptions };
 export interface Job {
   id: string; runId: number; title: string; createdAt: number; updatedAt: number; state: JobState;
+  clientRequest?: string;
   source: JobSource; folder: string; provider: string; thumbnail: string | null;
   progress: Progress | null; outputs: string[]; error: Failure | null; attempt: number; groupId: string | null;
   automation?: object | null;
