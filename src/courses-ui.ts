@@ -103,6 +103,7 @@ export function createCoursesController(hooks: CourseHooks) {
   let outlineText: string | null = null;
   let titleDraft: { courseId: string; lessonId: string; unit: string; lesson: string; sourceUrl: string; error: string; returnFocus: string } | null = null;
   const selected = new Set<string>();
+  let removedByRefresh: { courseId: string; titles: string[] } | null = null;
   const current = () => courses.find(course => course.id === courseId);
   const currentLesson = () => current()?.sections.flatMap(section => section.lessons).find(lesson => lesson.id === lessonId);
   function editNoteDraft(change: Partial<NoteDraft>) {
@@ -178,6 +179,7 @@ export function createCoursesController(hooks: CourseHooks) {
     const failures = unselectedFailures(course, queueLimit - count).size;
     const countLabel = count === 1 ? t("1 material seleccionado", "1 material selected")
       : t(`${count} materiales seleccionados`, `${count} materials selected`);
+    const removed = removedByRefresh?.courseId === course.id ? removedByRefresh.titles : [];
     return `<section class="course-queue-selection" aria-label="${t("Selección de descargas", "Download selection")}">
       <div class="selection-toolbar"><span>${countLabel}</span>
         <div class="button-group">${failures ? action("course-select-failed", t(`Seleccionar descargas fallidas (${failures})`, `Select failed downloads (${failures})`),
@@ -188,6 +190,11 @@ export function createCoursesController(hooks: CourseHooks) {
       ${count >= queueLimit ? `<p class="field-note">${count > queueLimit
         ? t("Elige hasta 200 materiales por envío.", "Choose up to 200 materials per submission.")
         : t("Límite de 200 materiales alcanzado.", "The 200-material limit is reached.")}</p>` : ""}
+      ${removed.length ? `<details id="course-removed-marks">
+        <summary><span role="status">${removed.length === 1 ? t("Se retiró 1 marca al actualizar", "1 selection removed on refresh")
+          : t(`Se retiraron ${removed.length} marcas al actualizar`, `${removed.length} selections removed on refresh`)}</span></summary>
+        <p class="field-note">${t("Estos materiales cambiaron o dejaron de estar disponibles.", "These materials changed or became unavailable.")}</p>
+        <ul>${removed.map(title => `<li>${h(title)}</li>`).join("")}</ul></details>` : ""}
       ${count ? `<details id="course-queue-review"><summary id="course-queue-summary">${t("Revisar selección", "Review selection")}</summary>
         <div class="course-queue-groups">${groups.map(({ section, lesson, assets }) => `<div class="course-queue-group">
           <h3><span>${h(section.title)}</span>${h(lessonTitle(lesson))}</h3>
@@ -247,10 +254,10 @@ export function createCoursesController(hooks: CourseHooks) {
   }
 
   async function reload(): Promise<void> { courses = await hooks.command<Course[]>("list_courses"); }
-  async function perform(work: () => Promise<void | false>): Promise<void> {
+  async function perform(work: () => Promise<void | false>, afterReload?: () => void): Promise<void> {
     if (busy) return;
     busy = true; hooks.render();
-    try { if (await work() !== false) { await hooks.refresh(); await reload(); } }
+    try { if (await work() !== false) { await hooks.refresh(); await reload(); afterReload?.(); } }
     catch (error) { hooks.showError(error); }
     finally { busy = false; hooks.render(); }
   }
@@ -287,6 +294,7 @@ export function createCoursesController(hooks: CourseHooks) {
       outlineText = null;
       titleDraft = null;
       selected.clear();
+      removedByRefresh = null;
     }
     if (!currentLesson()) lessonId = course.sections[0]?.lessons[0]?.id ?? null;
     resourceReview = null;
@@ -1082,6 +1090,7 @@ export function createCoursesController(hooks: CourseHooks) {
       case "course-back": {
         const id = courseId;
         courseId = null; lessonId = null; clearSearch(); resourceLinks = ""; resourceLessonId = ""; outlineText = null; titleDraft = null; selected.clear();
+        removedByRefresh = null;
         hooks.render();
         const button = id && document.querySelector<HTMLElement>(`[data-action="course-open"][data-id="${CSS.escape(id)}"]`);
         (button || document.getElementById("course-library-query"))?.focus();
@@ -1147,7 +1156,33 @@ export function createCoursesController(hooks: CourseHooks) {
         });
         return true;
       }
-      case "course-refresh": if (course?.url) await perform(async () => { if (course.provider === "udemy") await hooks.command("inspect_course", { url: course.url, limit }); else await hooks.command("inspect_member_course", { provider: course.provider, url: course.url, productId: course.id.replace(/^(hotmart|kiwify)-/, ""), slug: course.slug ?? "", limit }); }); break;
+      case "course-refresh": {
+        if (!course?.url || busy) return true;
+        const marked = new Map(selectedMaterials(course).flatMap(group => group.assets.map(
+          ({ id, title, kind }) => [id, { title, kind }] as const)));
+        removedByRefresh = null;
+        await perform(async () => {
+          if (course.provider === "udemy") await hooks.command("inspect_course", { url: course.url, limit });
+          else await hooks.command("inspect_member_course", { provider: course.provider, url: course.url,
+            productId: course.id.replace(/^(hotmart|kiwify)-/, ""), slug: course.slug ?? "", limit });
+        }, () => {
+          const updated = current();
+          if (updated?.id !== course.id) return;
+          const updatedMarks = new Map(selectedMaterials(updated).flatMap(group => group.assets.map(asset => [asset.id, asset])));
+          const titles: string[] = [];
+          for (const id of selected) {
+            const previous = marked.get(id);
+            const next = updatedMarks.get(id);
+            if (previous && next && previous.title === next.title && previous.kind === next.kind) continue;
+            selected.delete(id);
+            if (previous) titles.push(previous.title);
+          }
+          removedByRefresh = { courseId: course.id, titles };
+          if (!currentLesson()) lessonId = updated.sections[0]?.lessons[0]?.id ?? null;
+        });
+        document.querySelector<HTMLElement>('[data-action="course-refresh"]')?.focus({ preventScroll: true });
+        return true;
+      }
       case "course-learned": if (course && lesson) await perform(async () => { await hooks.command("course_learned", { courseId: course.id, lessonId: lesson.id, learned: !lesson.learned }); }); break;
       case "course-open-file": if (element.dataset.id) hooks.openLibrary(element.dataset.id); return true;
       case "course-locate-file": {

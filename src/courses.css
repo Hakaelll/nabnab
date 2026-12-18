@@ -36,8 +36,10 @@
 .course-queue-selection .selection-toolbar { margin: 0; }
 .course-queue-selection .selection-toolbar > span { color: var(--text); font-weight: 600; }
 #course-queue-review { margin-top: 5px; border-bottom: 1px solid var(--edge-quiet); }
-#course-queue-review summary { width: fit-content; padding: 8px 12px; color: var(--muted); font-size: 13px; cursor: pointer; }
-#course-queue-review summary:hover, #course-queue-review[open] summary { color: var(--text); }
+:is(#course-queue-review, #course-removed-marks) summary { width: fit-content; padding: 8px 12px; color: var(--muted); font-size: 13px; cursor: pointer; }
+:is(#course-queue-review, #course-removed-marks) summary:hover, :is(#course-queue-review, #course-removed-marks)[open] summary { color: var(--text); }
+#course-removed-marks > p { margin: 0 12px; }
+#course-removed-marks ul { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
 .course-queue-groups { max-height: 16rem; padding: 2px 12px 10px; overflow-y: auto; overscroll-behavior: contain; }
 .course-queue-group { padding-block: 8px; border-top: 1px solid var(--edge-quiet); }
 .course-queue-group h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }

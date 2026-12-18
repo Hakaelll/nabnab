@@ -104,7 +104,7 @@ const fixture = `
       candidates: candidates.map(item => ({...item, matchedBy: item.id === "studio" ? "identifier" : "path"})),
     }]};
   }
-  if (location.search === "?course-notes") {
+  if (["?course-notes", "?course-refresh"].includes(location.search)) {
     const remote = (id, title, jobIds = []) => ({id, title, kind: "attachment", status: "downloadable", libraryId: null, urlRef: null, jobIds});
     for (const [id, status, date] of [["failed-guidelines", "error", 2], ["failed-layout", "error", 2],
       ["failed-paused", "error", 1], ["paused-layout", "paused", 2]]) {
@@ -130,7 +130,8 @@ const fixture = `
           remote("review", "Lista de revisión.pdf", ["failed-guidelines"]),
           remote("paused", "Plantilla pausada.pdf", ["failed-paused", "paused-layout"])]},
       ]),
-        provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"},
+        ...(location.search === "?course-refresh" ? {provider: "udemy", url: "https://www.udemy.com/course/editing/"}
+          : {provider: "skillshare", url: "https://www.skillshare.com/en/classes/Editing/123"})},
     ];
     fixture.courses[1].sections.push({id: "bulk", title: "Lote de materiales", lessons: [
       {...lesson("bulk-materials", "Materiales de práctica"),
@@ -559,6 +560,17 @@ const fixture = `
     if (cmd === "inspect_gallery") return {id: "images", title: "Images", provider: "X / Twitter",
       assets: [], offset: 0, hasMore: false, warnings: []};
     if (cmd === "list_courses") return fixture.courses ?? [];
+    if (cmd === "inspect_course" && location.search === "?course-refresh") {
+      const course = fixture.courses.find(course => course.id === "course-b");
+      const [first, mix] = course.sections[0].lessons;
+      const layout = first.assets.find(material => material.id === "layout");
+      const brief = first.assets.findIndex(material => material.id === "brief");
+      if (brief >= 0) {
+        mix.assets.unshift(...first.assets.splice(brief, 1));
+        layout.title = "Plantilla nueva.pdf";
+      } else layout.title = "Diseño de pistas.pdf";
+      return course;
+    }
     if (cmd === "queue_course_assets" && location.search === "?course-notes") return [];
     if (cmd === "save_course_note") return new Promise(resolve => {
       fixture.finishNote = () => {
@@ -676,7 +688,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -2218,6 +2230,25 @@ try {
   assert.equal(await noteText.inputValue(), "Newer draft");
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "Second draft");
+
+  await page.goto(base + "?course-refresh");
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('.platform-shortcuts [data-action="open-courses"]').click();
+  await page.locator('[data-action="course-open"][data-id="course-b"]').click();
+  await page.getByRole("checkbox", {name: "Seleccionar Guía de mezcla.pdf"}).press("Space");
+  await page.getByRole("checkbox", {name: "Seleccionar Diseño de pistas.pdf"}).press("Space");
+  const refreshCourse = page.getByRole("button", {name: "Actualizar materiales"});
+  await refreshCourse.press("Enter");
+  const refreshedSelection = page.getByRole("region", {name: "Selección de descargas"});
+  await refreshedSelection.getByText("1 material seleccionado", {exact: true}).waitFor();
+  await refreshedSelection.getByText("Se retiró 1 marca al actualizar", {exact: true}).click();
+  await page.locator("#course-removed-marks").getByText("Diseño de pistas.pdf", {exact: true}).waitFor();
+  assert.deepEqual(await refreshedSelection.locator(".course-queue-group li > span").allTextContents(), ["Guía de mezcla.pdf"]);
+  await refreshCourse.press("Enter");
+  await page.getByRole("checkbox", {name: "Seleccionar Diseño de pistas.pdf"}).waitFor();
+  assert.equal(await page.getByRole("checkbox", {name: "Seleccionar Diseño de pistas.pdf"}).isChecked(), false);
+  assert.equal(await refreshedSelection.getByText("1 material seleccionado", {exact: true}).count(), 1);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "queue_course_assets")), false);
 
   await page.setViewportSize({width: 1180, height: 780});
   await page.goto(base + "?thumbnail");
