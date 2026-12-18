@@ -71,7 +71,7 @@ export function createMiniPlayer(host: HTMLElement, media: HTMLVideoElement, hoo
       ${playerButton("mini-toggle", t("Reproducir", "Play"), "play")}
       ${playerButton("mini-next", t("Pista siguiente", "Next track"), "next", 'data-mini-audio')}
       ${playerButton("mini-mute", t("Silenciar", "Mute"), "volume")}
-      <input id="mini-volume" class="playback-volume" data-mini-audio type="range" min="0" max="1" step="0.01" aria-label="${t("Volumen", "Volume")}">
+      <input id="mini-volume" class="playback-volume" type="range" min="0" max="1" step="0.01" aria-label="${t("Volumen", "Volume")}">
       ${playerButton("mini-wheel", t("Salto rápido · Alt + rueda", "Quick skip · Alt + scroll"), "trackWheel", 'data-mini-audio aria-controls="track-wheel" aria-expanded="false"', t("Salto rápido", "Quick skip"))}
     </div>
     <div class="mini-timeline">

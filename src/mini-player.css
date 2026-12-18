@@ -112,6 +112,7 @@
   cursor: pointer;
 }
 .mini-controls #mini-volume { flex: 0 1 54px; width: 54px; min-width: 32px; margin-inline: 2px 4px; }
+.playback-stage[data-mini="video"] #mini-volume { flex-basis: 44px; width: 44px; }
 #mini-seek::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 4px;
