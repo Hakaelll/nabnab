@@ -55,13 +55,13 @@ Si la extracción de la miniatura agota su plazo o se interrumpe, nabnab vuelve 
 
 ## Música inmersiva
 
-Pulsa **Abrir visualización** o la portada en la barra compacta. El transporte queda centrado debajo de la escena, con el tiempo transcurrido y la duración a ambos lados de la línea de progreso. Dentro de **Escenas**, **Galería** reúne las 13 visualizaciones. Al activar **Favoritas**, los botones **Anterior** y **Siguiente** recorren las tarjetas visibles. La cabecera permanece visible al recorrer la galería.
+Pulsa **Abrir visualización** o la portada en la barra compacta. El transporte queda centrado debajo de la escena, con el tiempo transcurrido y la duración a ambos lados de la línea de progreso. Dentro de **Escenas**, **Galería** reúne las 13 visualizaciones. Filtra por **Abstractas**, **Retro** o **Favoritas**. Los botones **Anterior** y **Siguiente** recorren las tarjetas visibles. La cabecera permanece visible al recorrer la galería.
 
 Abre **Ajustes** desde la cabecera para cambiar el color, la intensidad, la calidad o la rotación. Al activar **Cambio automático**, el intervalo inicial es de 45 segundos. Al cumplirse, la rotación espera hasta dos segundos a que la señal del audio marque un nuevo ataque. Pasado ese plazo, cambia de escena aunque la música sea ambiental. El selector mantiene el foco y el valor que estés editando durante el cambio. El fundido gráfico dura 3,6 segundos y conserva el audio.
 
 Activa **Solo escenas favoritas** para limitar la rotación automática, incluido el orden aleatorio, a las escenas que has marcado. Si no queda ninguna favorita, se mantiene la escena actual. Puedes seguir explorando toda la galería.
 
-[Galería de escenas en una ventana de 900 píxeles](playback/music-scene-gallery.webp)
+[Galería de escenas en una ventana de 900 píxeles](playback/music-scene-gallery.webp) · [Filtro Retro](playback/music-scenes-retro.webp)
 
 La vista de música conecta el elemento de la sesión a un solo `AudioContext`. La forma de onda, la energía por bandas y los ataques se leen antes de la ganancia de salida. Volver a la biblioteca mantiene la misma pista y detiene el dibujo. Al abrir la vista se comprueba enseguida si la ventana está visible. Las respuestas de una vista anterior se descartan. Un fallo gráfico conserva el audio y muestra la imagen local de la escena.
 

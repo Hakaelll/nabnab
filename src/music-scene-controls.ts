@@ -16,6 +16,7 @@ const key = "nabnab.music-scenes.v1";
 const rotationMaxWait = 2;
 const attackThreshold = 0.35;
 const allScenes = scenes.map((_, index) => index);
+const retroScenes = allScenes.filter(index => ["phosphor", "cassette", "vector"].includes(scenes[index][0]));
 const sceneIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < scenes.length;
 
 function read(): SceneSettings {
@@ -49,10 +50,16 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
   let strongAttack = false;
   let visible = false;
   let showFavorites = false;
+  let family: "all" | "abstract" | "retro" = "all";
   let view: "gallery" | "options" = "gallery";
   let graphUnavailable = false;
   let graphicsUnavailable = false;
   const label = (index: number) => t(scenes[index][1], scenes[index][2]);
+  function galleryScenes() {
+    const choices = showFavorites ? settings.favorites : allScenes;
+    if (family === "all") return choices;
+    return choices.filter(index => retroScenes.includes(index) === (family === "retro"));
+  }
   const panel = () => host.querySelector<HTMLElement>("#music-scene-controls");
   const visualizer = createMusicVisualizer(canvas, signal, () => document.documentElement.classList.contains("reduced-motion"), failed => {
     if (failed === graphicsUnavailable) return;
@@ -124,8 +131,8 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const drawer = root.parentElement;
     const position = drawer?.scrollTop ?? 0;
-    const indices = showFavorites ? settings.favorites : allScenes;
-    const navigationDisabled = view === "gallery" && showFavorites && !indices.length ? "disabled" : "";
+    const indices = galleryScenes();
+    const navigationDisabled = view === "gallery" && !indices.length ? "disabled" : "";
     const checkbox = (id: string, text: string, checked: boolean) => `<label class="toggle"><input id="${id}" type="checkbox" ${checked ? "checked" : ""}>${text}</label>`;
     root.innerHTML = `<header class="music-scene-header"><div class="music-panel-head"><div><h2>${t("Escenas", "Scenes")}</h2><span role="status">${t("En escena", "On stage")} · <span data-scene-title>${label(settings.scene)}</span></span></div>
       <div class="button-group">
@@ -136,12 +143,17 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
           <button type="button" class="button quiet" id="scene-view-gallery" aria-controls="scene-gallery" aria-pressed="${view === "gallery"}">${t("Galería", "Gallery")}</button>
           <button type="button" class="button quiet" id="scene-view-options" aria-controls="scene-options" aria-pressed="${view === "options"}">${t("Ajustes", "Settings")}</button>
         </div>
+        <select id="scene-family" aria-label="${t("Tipo de escena", "Scene type")}" ${view === "options" ? "hidden" : ""}>
+          ${option("all", t("Todas", "All"), family)}${option("abstract", t("Abstractas", "Abstract"), family)}${option("retro", "Retro", family)}
+        </select>
         <button type="button" class="button quiet" id="scene-filter" aria-pressed="${showFavorites}" ${view === "options" ? "hidden" : ""}>${icon("heart")}${t("Favoritas", "Favorites")}</button>
       </div></header>
       ${graphUnavailable || graphicsUnavailable ? `<p class="field-note" role="status">${graphicsUnavailable ? t("Vista fija. Los gráficos no están disponibles.", "Still preview. Graphics are unavailable.") : t("La señal de audio no está disponible para la escena.", "The scene cannot access the audio signal.")}</p>` : ""}
       <div class="music-scene-grid" id="scene-gallery" ${view === "options" ? "hidden" : ""}>${indices.map(index => `<div class="music-scene-tile">
         <button id="scene-pick-${index}" class="music-scene-pick" data-scene="${index}" aria-pressed="${index === settings.scene}" type="button"><img src="${preview(index, settings.color)}" alt="" decoding="async"><span>${label(index)}${icon("check")}</span></button>
-        <button id="scene-favorite-${index}" class="stage-button music-scene-favorite" data-scene-favorite="${index}" type="button" aria-pressed="${settings.favorites.includes(index)}" aria-label="${t("Favorita", "Favorite")} · ${label(index)}">${icon("heart")}</button></div>`).join("") || `<p class="field-note">${t("Aún no hay escenas favoritas.", "No favorite scenes yet.")}</p>`}</div>
+        <button id="scene-favorite-${index}" class="stage-button music-scene-favorite" data-scene-favorite="${index}" type="button" aria-pressed="${settings.favorites.includes(index)}" aria-label="${t("Favorita", "Favorite")} · ${label(index)}">${icon("heart")}</button></div>`).join("") || `<p class="field-note">${family === "all"
+          ? t("Aún no hay escenas favoritas.", "No favorite scenes yet.")
+          : t("No hay favoritas de este tipo.", "There are no favorites of this type.")}</p>`}</div>
       <div id="scene-options" ${view === "gallery" ? "hidden" : ""}><div class="music-scene-options">
         <label for="scene-color">${t("Tratamiento", "Palette")}<select id="scene-color">${option("sober", t("Sobrio", "Muted"), settings.color ? "color" : "sober")}${option("color", "Color", settings.color ? "color" : "sober")}</select></label>
         <label for="scene-quality">${t("Calidad gráfica", "Graphics quality")}<select id="scene-quality">${option("auto", t("Automática", "Automatic"), settings.quality)}${option("high", t("Alta", "High"), settings.quality)}${option("low", t("Ahorro", "Low power"), settings.quality)}${option("off", t("Imagen fija", "Still image"), settings.quality)}</select></label>
@@ -172,7 +184,7 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
       return;
     }
     if (control.id === "scene-previous" || control.id === "scene-next") {
-      move(control.id === "scene-next" ? 1 : -1, view === "gallery" && showFavorites ? settings.favorites : allScenes);
+      move(control.id === "scene-next" ? 1 : -1, view === "gallery" ? galleryScenes() : allScenes);
       return;
     }
     if (control.id === "scene-filter") { showFavorites = !showFavorites; render(); return; }
@@ -188,6 +200,16 @@ export function createSceneControls(host: HTMLElement, t: Copy, signal: (dt: num
     const control = event.target;
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement) || !panel()?.contains(control)) return;
     switch (control.id) {
+      case "scene-family": {
+        const next = control.value;
+        if (next === "all" || next === "abstract" || next === "retro") {
+          family = next;
+          const drawer = panel()?.parentElement;
+          if (drawer) drawer.scrollTop = 0;
+          render();
+        }
+        return;
+      }
       case "scene-color": settings.color = control.value === "color"; break;
       case "scene-quality": settings.quality = control.value === "high" || control.value === "low" || control.value === "off" ? control.value : "auto"; break;
       case "scene-intensity": settings.intensity = Number(control.value); break;
