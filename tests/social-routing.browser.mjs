@@ -65,7 +65,7 @@ const fixture = `
   if (location.search === "?zenodo-copy") {
     state.library.push({id: "zenodo-local", path: "C:/Downloads/large.csv", kind: "file", name: "large.csv",
       duration: null, size: 1610612736, collections: [], tags: [], contentHash: "a".repeat(64),
-      details: {contentId: "large", sourceVersion: "v1", sourceChecksum: "md5:d41d8cd98f00b204e9800998ecf8427e"}});
+      details: {contentId: "zenodo:123:large.csv", sourceVersion: "v1", sourceChecksum: "md5:d41d8cd98f00b204e9800998ecf8427e"}});
     fixture.copyChecks = [];
     fixture.libraryChecks = [];
   }
@@ -519,7 +519,8 @@ const fixture = `
       return {provider: "zenodo", title: "Dataset fixture", sourceUrl, entries: [], warnings: [],
         nextCursor: fixture.paginateZenodo && !args.cursor ? "2" : null,
         assets: visible.map(([id, size]) => ({
-          id, size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
+          id: location.search === "?zenodo-copy" ? "zenodo:123:" + id + ".csv" : id,
+          size, filename: id + ".csv", title: id, mime: "text/csv", sourceUrl, original: true,
           version: "v1", checksum: id === "large" ? "md5:d41d8cd98f00b204e9800998ecf8427e"
             : id === "small" ? "md5:" + (fixture.changedZenodoChecksum ? "2" : "1").repeat(32) : null,
         }))};
@@ -2668,6 +2669,24 @@ try {
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "document_page").map(call => call.args)),
     [{id: "arxiv-local", page: 2}, {id: "arxiv-local", page: 2}]);
   assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "open_media")), false);
+
+  for (const [fixture, id, url] of [
+    ["arxiv", "arxiv-local", "https://arxiv.org/abs/2506.08399v1"],
+    ["zenodo-copy", "zenodo-local", "https://zenodo.org/records/123"],
+  ]) {
+    await page.goto(base + "?" + fixture);
+    await page.locator('button[data-page="library"]').click();
+    await page.locator(`[data-action="inspect-media"][data-id="${id}"]`).click();
+    const origin = page.getByRole("button", {name: "Consultar origen", exact: true});
+    await origin.press("Enter");
+    const back = page.getByRole("button", {name: "Volver a Biblioteca", exact: true});
+    await page.locator(".file-source-result-heading h2").waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.calls.find(call => call.cmd === "public_source_inspect").args.url), url);
+    assert.equal(await page.evaluate(() => window.fixture.calls.some(call => call.cmd === "queue_public_files")), false);
+    await back.press("Enter");
+    await origin.waitFor();
+    assert.equal(await origin.evaluate(button => button === document.activeElement), true);
+  }
 
   await page.goto(base + "?zenodo-copy");
   await page.locator('button[data-page="library"]').click();

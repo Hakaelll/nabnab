@@ -5,6 +5,7 @@ import { bytesLabel, durationLabel } from "./presentation";
 import { escapeHtml as h, localMediaUrl, type Copy, type LibraryItem, type LibraryView, type Snapshot } from "./contracts";
 import { action, icon, option, shelfIllustration } from "./views-common";
 import { isPlayable } from "./playback-preferences";
+import { researchOrigin } from "./research-origin";
 import { advancedInspector, bookmarksPanel, collectionIncludes, detailsFor, hasLibraryMatch, inspectorTabs, playbackFallback, subtitleSearchResults } from "./library-features";
 
 function fileKindLabel(kind:LibraryItem["kind"],t:Copy):string{
@@ -61,6 +62,7 @@ export function mediaInspector(item: LibraryItem, snapshot: Snapshot, t: Copy): 
 function sourceMetadata(item: LibraryItem, t: Copy): string {
   const details = item.details;
   const chapter = details?.audiobook;
+  const research = researchOrigin(item);
   const fields = [
     [t("Versión del origen", "Source version"), chapter ? null : details?.sourceVersion],
     [t("Publicación", "Publication"), details?.sourcePublishedAt],
@@ -70,7 +72,10 @@ function sourceMetadata(item: LibraryItem, t: Copy): string {
     [t("Lector", "Reader"), chapter?.reader],
     [t("Idioma", "Language"), chapter?.language],
   ];
-  return fields.filter(([, value]) => value).map(([label, value]) =>
+  return (research ? `<div><dt>${t("Registro de origen", "Source record")}</dt><dd>
+    <span class="path">${h(research.identifier)}</span>
+    ${action("open-research-origin", t("Consultar origen", "View source record"), "arrow", "quiet", `data-id="${h(item.id)}"`)}
+    </dd></div>` : "") + fields.filter(([, value]) => value).map(([label, value]) =>
     `<div><dt>${h(label ?? "")}</dt><dd class="path">${h(value ?? "")}</dd></div>`).join("")
     + (item.contentHash ? `<div><dt>${t("SHA-256 al guardar", "SHA-256 at save time")}</dt><dd>
       <div class="button-group">

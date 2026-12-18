@@ -136,7 +136,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let publicPage: PublicPage | null = null;
   let queuedResearch: { url: string; selected: number; jobs: Job[] } | null = null;
   const publicTrail: { page: PublicPage; label: string; restore(): void }[] = [];
-  let returnToSource: (() => void) | null = null;
+  let returnToSource: { label: string; restore(): void } | null = null;
   let cloudPage: CloudPage | null = null;
   let connections: ConnectionStatus[] | null = null;
   let connectionEditor: CloudProvider | null = null;
@@ -569,7 +569,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         : isSearch ? t("Seguir búsqueda", "Follow search") : t("Seguir versiones", "Follow releases");
     const previousPage = publicTrail.at(-1);
     const canReturn = Boolean(previousPage || returnToSource);
-    const returnLabel = previousPage?.label ?? t("Volver a la fuente", "Back to source");
+    const returnLabel = previousPage?.label ?? returnToSource?.label ?? "";
     const versionsUrl = publicPage?.zenodo?.versionsUrl;
     const canOpenVersions = isPublic && versionsUrl && !publicTrail.some(entry => entry.page.sourceUrl === versionsUrl);
     const hasPage = isPublic ? Boolean(publicPage) : Boolean(cloudPage);
@@ -747,7 +747,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         else {
           const restoreSource = returnToSource;
           returnToSource = null;
-          restoreSource?.();
+          restoreSource?.restore();
         }
       } break;
       case "file-source-folder": {
@@ -967,7 +967,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     hooks.render();
     document.getElementById(id === "zenodo" ? "file-source-url" : "file-source-catalog-query")?.focus();
   }
-  async function open(input?: string, options: { showMissingChapters?: boolean; returnToSource?: () => void } = {}) {
+  async function open(input?: string, options: { showMissingChapters?: boolean; returnToSource?: NonNullable<typeof returnToSource> } = {}) {
     if (busy) return;
     returnToSource = options.returnToSource ?? null;
     error = "";

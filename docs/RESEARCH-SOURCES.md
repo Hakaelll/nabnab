@@ -2,6 +2,8 @@
 
 En **Plataformas → Archivos y documentos**, pega un enlace, un identificador o un DOI. Selecciona los archivos, revisa el tamaño y el destino, y usa **Añadir a Descargas**. También puedes pegar enlaces de estos orígenes en Inicio. Las búsquedas de arXiv y LibriVox se pueden guardar en **Biblioteca → Fuentes** para revisarlas manualmente. Dentro de una ficha, **Volver a resultados** recupera las páginas ya cargadas y devuelve el foco a la fila que abriste.
 
+Desde una copia de arXiv o Zenodo en Biblioteca, pulsa **Consultar origen** para abrir la versión de arXiv o el registro de Zenodo del que procede. **Volver a Biblioteca** recupera los detalles de la copia.
+
 La ficha muestra cuántos archivos aceptó la cola y la carpeta de destino. **Ver en Descargas** abre el trabajo desde ahí. Si se añadieron varios archivos, abre **Ver trabajos añadidos** para elegir uno.
 
 **Filtrar resultados cargados** busca por título o identificador, con o sin tildes, en los catálogos de arXiv y LibriVox y en las comunidades e historiales de Zenodo. **Cargar más** aplica el mismo filtro a la página nueva. Puedes abrir una ficha y volver a la lista con el filtro activo.

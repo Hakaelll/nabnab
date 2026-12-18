@@ -44,6 +44,7 @@ import { activeStates, cancellableStates, defaultToolOptions, initialSettings, s
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
 import { canChangeJobDestination, canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
+import { researchOrigin } from "./research-origin";
 import {createBatchController} from './batch-ui';
 import {createSourcesController} from './sources-ui';
 import {collectionIncludes, createLibraryFeatures} from './library-features';
@@ -184,12 +185,12 @@ const platforms=createPlatformsController({command,snapshot:()=>snapshot,refresh
 const sources=createSourcesController({command,openPublicSource:(url,contentId)=>{
   platformModule="fileSources";
   navigate("platforms");
-  void fileSources.open(url, { returnToSource: () => {
+  void fileSources.open(url, { returnToSource: { label: t("Volver a la fuente", "Back to source"), restore: () => {
     librarySection="sources";
     navigate("library");
     const row = document.querySelector<HTMLElement>(`[data-action="source-release-files"][data-id="${CSS.escape(contentId)}"]`);
     (row ?? document.getElementById("source-search"))?.focus({preventScroll:true});
-  } }).catch(showError);
+  } } }).catch(showError);
 },getSnapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent});
 const batches=createBatchController({command,snapshot:()=>snapshot,refresh,notify,showError,t,render:renderCurrent,onFollowSource:url=>{librarySection='sources';sources.openAdd(url);navigate('library');}});
 const libraryFeatures=createLibraryFeatures({
@@ -1127,6 +1128,25 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   }
   if(action==='share-open'){deviceShare.open();return;}
   if(action==='share-file'){deviceShare.open({ids:[id]});return;}
+  if (action === "open-research-origin") {
+    const item = snapshot.library.find(file => file.id === id);
+    const source = item && researchOrigin(item);
+    if (source) {
+      platformModule = "fileSources";
+      navigate("platforms");
+      await fileSources.open(source.url, { returnToSource: {
+        label: t("Volver a Biblioteca", "Back to Library"),
+        restore: () => {
+          librarySection = "files";
+          library.detailId = id;
+          navigate("library");
+          (document.querySelector<HTMLElement>(`[data-action="open-research-origin"][data-id="${CSS.escape(id)}"]`)
+            ?? document.getElementById("library-search"))?.focus({ preventScroll: true });
+        },
+      } });
+    }
+    return;
+  }
   if(action==='background-from-upscale'){
     if(backgroundTool.selectInput(id))await openToolDestination(()=>openLocalTool('background'),'image');
     else notify(t('La copia ampliada no está disponible o Eliminar fondo está ocupado.','The upscaled copy is unavailable or Remove background is busy.'));
