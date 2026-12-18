@@ -222,7 +222,8 @@ const fixture = `
     fixture.stickerPreviews = [];
     const image = {kind: "image", width: 320, height: 240, size: 2048, collections: []};
     state.library.push({...image, id: "photo", path: "C:/Downloads/photo.png", name: "photo.png"},
-      {...image, id: "cutout", path: "C:/Downloads/cutout.png", name: "cutout.png", parentId: "photo"});
+      {...image, id: "cutout", path: "C:/Downloads/cutout.png", name: "cutout.png", parentId: "photo"},
+      {...image, id: "sticker-clip", path: "C:/Downloads/clip.mp4", name: "clip.mp4", kind: "video", duration: 12});
     state.jobs.push({id: "cutout-job", title: "Cutout", state: "completed", outputs: ["C:/Downloads/cutout.png"],
       source: {kind: "background", selection: {libraryId: "photo", options: {format: "png", fill: {kind: "transparent"}}}}});
   }
@@ -2018,6 +2019,25 @@ try {
   assert.deepEqual(croppedPreview.args.options.crop, {horizontal: 25, vertical: 50});
   assert.deepEqual(exportCall.args.options.crop, {horizontal: 35, vertical: 50});
   assert.equal(exportCall.args.previewId, updatedPreview.args.requestId);
+
+  await page.getByRole("button", {name: "Elegir archivo", exact: true}).click();
+  await page.getByRole("radio", {name: "clip.mp4"}).click();
+  await page.locator("#sticker-profile").selectOption("telegramVideo");
+  await page.locator("#sticker-length").fill("3");
+  const clipTimeline = page.getByRole("slider", {name: "Línea de tiempo del archivo"});
+  await clipTimeline.press("End");
+  assert.equal(await page.locator("#sticker-start").inputValue(), "9");
+  assert.equal(await clipTimeline.getAttribute("aria-valuetext"), "9 s – 12 s / 12 s");
+  await page.locator("#sticker-start").fill("10");
+  assert.equal(await page.locator("#sticker-clip-overflow").isVisible(), true);
+  await clipTimeline.press("End");
+  assert.equal(await page.locator("#sticker-clip-overflow").isVisible(), false);
+  await stickerPreview.click();
+  await page.waitForFunction(() => fixture.stickerPreviews.at(-1)?.args.libraryId === "sticker-clip");
+  const clipRequest = await page.evaluate(() => fixture.stickerPreviews.at(-1)?.args);
+  assert.equal(clipRequest.libraryId, "sticker-clip");
+  assert.equal(clipRequest.options.startMs, 9000);
+  assert.equal(clipRequest.options.durationMs, 3000);
 
   await page.goto(base + "?components");
   await page.setViewportSize({width: 900, height: 620});

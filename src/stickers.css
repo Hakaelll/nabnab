@@ -9,6 +9,13 @@
 .sticker-source { justify-content: space-between; align-items: center; }
 .sticker-source > span { flex: 1 1 120px; overflow-wrap: anywhere; }
 .sticker-fields > label { flex: 1 1 120px; min-width: 0; }
+.sticker-timeline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
+.sticker-timeline output { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sticker-timeline input, .sticker-timeline small { grid-column: 1 / -1; }
+#sticker-timeline { appearance: none; width: 100%; min-height: 28px; padding: 0; border: 0; background: transparent; }
+#sticker-timeline::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--border) var(--clip-start), var(--action) var(--clip-start) var(--clip-end), var(--border) var(--clip-end)); }
+#sticker-timeline::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -3px; border-radius: 50%; background: var(--action); box-shadow: 0 0 0 2px var(--surface); }
+#sticker-timeline:focus-visible { outline: 2px solid var(--action); }
 #sticker-picker .library-picker { margin-top: 6px; }
 .sticker-preview, .sticker-empty { min-height: 160px; margin: 0; border-radius: 10px; display: grid; place-items: center; }
 .sticker-preview[data-surface="light"] { background: #ededee; }

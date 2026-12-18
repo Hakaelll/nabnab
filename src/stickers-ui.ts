@@ -141,6 +141,51 @@ export function createStickerTool(hooks: Hooks) {
     </section>`;
   }
 
+  function clipWindow() {
+    const total = selected()?.duration;
+    if (!motion() || !total || !Number.isFinite(total) || total < 0.01 || total > 86400) return;
+    const ticks = Math.floor(total * 100);
+    const max = ticks / 100;
+    const length = profiles[profile].duration === null ? 0 : Number(duration);
+    const lastStart = Math.max(0, ticks - Math.round((length || 0.01) * 100)) / 100;
+    const from = Math.max(0, Math.min(max, Number(start) || 0));
+    const to = Math.max(from, Math.min(max, from + length));
+    const time = (value: number) => `${number(value, 2)} s`;
+    const label = length ? `${time(from)} – ${time(to)} / ${time(max)}` : `${time(from)} / ${time(max)}`;
+    const overflow = Number(start) > lastStart || length > max;
+    return { max, lastStart, from, to, label, overflow,
+      fromPercent: `${100 * from / max}%`, toPercent: `${100 * to / max}%` };
+  }
+
+  function timeline() {
+    const window = clipWindow();
+    if (!window) return "";
+    return `<div class="sticker-timeline">
+      <label for="sticker-timeline">${t("Línea de tiempo del archivo", "Source timeline")}</label>
+      <output for="sticker-timeline" id="sticker-interval">${h(window.label)}</output>
+      <input id="sticker-timeline" type="range" min="0" max="${window.max}" step="0.01" value="${window.from}"
+        aria-valuetext="${h(window.label)}" style="--clip-start:${window.fromPercent};--clip-end:${window.toPercent};"
+        ${window.lastStart === 0 ? "disabled" : ""}>
+      <small id="sticker-clip-overflow" class="field-note" ${window.overflow ? "" : "hidden"}>
+        ${t("El tramo pedido supera el final del archivo.", "The requested excerpt extends beyond the end of the file.")}</small>
+    </div>`;
+  }
+
+  function syncTimeline() {
+    const window = clipWindow();
+    const slider = document.getElementById("sticker-timeline");
+    if (!window || !(slider instanceof HTMLInputElement)) return;
+    slider.value = String(window.from);
+    slider.disabled = window.lastStart === 0;
+    slider.style.setProperty("--clip-start", window.fromPercent);
+    slider.style.setProperty("--clip-end", window.toPercent);
+    slider.setAttribute("aria-valuetext", window.label);
+    const interval = document.getElementById("sticker-interval");
+    if (interval) interval.textContent = window.label;
+    const overflow = document.getElementById("sticker-clip-overflow");
+    if (overflow) overflow.hidden = !window.overflow;
+  }
+
   function settings() {
     const limits = profiles[profile];
     return `<fieldset class="asset-settings sticker-options" ${disabled()}>
@@ -165,7 +210,7 @@ export function createStickerTool(hooks: Hooks) {
       ${motion() ? `<div class="sticker-fields">
         <label for="sticker-start">${limits.duration ? t("Inicio (s)", "Start (s)") : t("Fotograma en (s)", "Frame at (s)")}<input id="sticker-start" type="number" min="0" max="86400" step="0.01" required value="${h(start)}"></label>
         ${limits.duration ? `<label for="sticker-length">${t("Duración (s)", "Duration (s)")}<input id="sticker-length" type="number" min="0.2" max="${limits.duration}" step="0.01" required value="${h(duration)}"></label>` : ""}
-      </div>` : ""}
+      </div>${timeline()}` : ""}
       <p class="field-note">512 × 512 px · ${t("hasta", "up to")} ${limits.limit} KB${limits.duration ? ` · ${limits.duration} s · ${t("sin audio", "silent")}` : ""}</p>
     </fieldset>`;
   }
@@ -270,10 +315,35 @@ export function createStickerTool(hooks: Hooks) {
     }
   }
 
+  function invalidateEditedOptions() {
+    if (preview) {
+      invalidate();
+      const samplePanel = document.getElementById("sticker-sample");
+      if (samplePanel) samplePanel.innerHTML = sample();
+      const exportButton = document.querySelector<HTMLButtonElement>('#sticker-form button[type="submit"]');
+      if (exportButton) exportButton.disabled = true;
+    }
+    if (error) {
+      error = "";
+      document.querySelector("#sticker-form .asset-error")?.remove();
+    }
+  }
+
   function input(target: HTMLElement, eventType: string) {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return false;
     if (target.id === "sticker-query") {
       if (eventType === "input") { query = target.value; hooks.render(); }
+      return true;
+    }
+    if (target.id === "sticker-timeline" && target instanceof HTMLInputElement) {
+      const window = clipWindow();
+      if (eventType === "input" && window && Number.isFinite(target.valueAsNumber)) {
+        start = String(Math.min(target.valueAsNumber, window.lastStart));
+        const time = document.getElementById("sticker-start");
+        if (time instanceof HTMLInputElement) time.value = start;
+        syncTimeline();
+        invalidateEditedOptions();
+      }
       return true;
     }
     if (target instanceof HTMLInputElement && target.type === "number") {
@@ -285,17 +355,8 @@ export function createStickerTool(hooks: Hooks) {
         case "sticker-length": duration = target.value; break;
         default: return false;
       }
-      if (preview) {
-        invalidate();
-        const samplePanel = document.getElementById("sticker-sample");
-        if (samplePanel) samplePanel.innerHTML = sample();
-        const exportButton = document.querySelector<HTMLButtonElement>('#sticker-form button[type="submit"]');
-        if (exportButton) exportButton.disabled = true;
-      }
-      if (error) {
-        error = "";
-        document.querySelector("#sticker-form .asset-error")?.remove();
-      }
+      if (target.id === "sticker-start" || target.id === "sticker-length") syncTimeline();
+      invalidateEditedOptions();
       return true;
     }
     if (eventType !== "change") return false;
