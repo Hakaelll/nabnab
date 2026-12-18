@@ -83,7 +83,7 @@ const fixture = `
   }
   if (location.search === "?archive-playlist") {
     fixture.archives = [{id: "spotify", provider: "spotify", account: "Fixture", destination: "Archive",
-      source: "spotify.zip", categories: {playlists: 1}, formats: {playlists: ["json"]}, mediaBytes: 0},
+      source: "spotify.zip", categories: {playlists: 1, listening: 4}, formats: {playlists: ["json"], listening: ["json"]}, mediaBytes: 0},
       {id: "private-fixture", provider: "linkedin", account: "Cuenta de prueba", destination: "Archive",
         source: "linkedin.zip", fingerprint: "linkedin-fingerprint", categories: {messages: 1},
         coverage: {posts: "available"}, formats: {messages: ["csv"]}, mediaBytes: 8192}];
@@ -593,6 +593,20 @@ const fixture = `
         total: 1, start: null, end: null, playedMs: null};
       if (fixture.deferPrivateRecords) return new Promise(resolve => { fixture.finishPrivateRecords = () => resolve(records); });
       return records;
+    }
+    if (cmd === "personal_archive_records" && args.id === "spotify" && args.category === "listening") {
+      const events = [
+        ["Full track", 125000, true, true],
+        ["Late start", 20000, false, true],
+        ["End marker", 200000, null, true],
+        ["Unknown end", 105000, null, null],
+      ];
+      return {
+        rows: events.map(([title, playedMs, completed, reachedEnd], index) => ({
+          id: "listening-" + index, title, source: "Streaming_History_Audio.json", time: null, playedMs, completed, reachedEnd,
+        })),
+        total: 4, start: null, end: null, playedMs: 450000, completions: 1, completionKnown: 2, ended: 3,
+      };
     }
     if (cmd === "personal_archive_records" && fixture.archives) return {
       rows: [{id: "evening", title: "Evening songs", source: "Playlist1.json", time: null, playedMs: null, trackCount: 1}],
@@ -2232,6 +2246,13 @@ try {
   }
   await archiveTab.click();
   await page.locator('[data-action="archive-open"][data-id="spotify"]').click();
+  await page.locator('[data-action="archive-category"][data-id="listening"]').click();
+  const listeningEvents = page.locator(".archive-records .archive-record");
+  await listeningEvents.filter({hasText: "Full track"}).getByText("Reproducción completa", {exact: true}).waitFor();
+  assert.match(await listeningEvents.filter({hasText: "Full track"}).innerText(), /2:05/);
+  assert.equal(await listeningEvents.filter({hasText: "Late start"}).getByText("Parcial, llegó al final", {exact: true}).count(), 1);
+  assert.equal(await listeningEvents.filter({hasText: "End marker"}).getByText("Llegó al final", {exact: true}).count(), 1);
+  assert.equal(await listeningEvents.filter({hasText: "Unknown end"}).locator(".archive-listening-outcome").count(), 0);
   await page.locator('[data-action="archive-category"][data-id="playlists"]').click();
   const archivePlaylist = page.locator('[data-action="archive-match"][data-id="evening"]');
   await page.locator("#archive-query").fill("Evening");

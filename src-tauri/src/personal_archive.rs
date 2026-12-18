@@ -1100,6 +1100,8 @@ struct RowView {
     has_thread: bool,
     attachment_count: usize,
     played_ms: Option<u64>,
+    completed: Option<bool>,
+    reached_end: Option<bool>,
     track_count: usize,
     media: Option<String>,
 }
@@ -1118,6 +1120,8 @@ impl From<Record> for RowView {
             has_thread: false,
             attachment_count: 0,
             played_ms: row.played_ms,
+            completed: row.completed,
+            reached_end: row.reached_end,
             track_count: row.tracks.len(),
             media: row.media,
         }

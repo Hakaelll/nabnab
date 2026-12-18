@@ -51,6 +51,8 @@ Select **Review date range** to count matching records in each selected public c
 
 ![Spotify listening history with separate event and completion counts](personal-archive-listening.png)
 
+Each event shows its recorded listening time and completion status when the export includes that information. An event marked **Reached the end** contributes to the separate end count. It contributes to **Complete plays** only if the export confirms completion.
+
 In **Listening**, switch between **History**, **Artists and shows**, and **Tracks and episodes**. The summaries rank named entries by recorded listening time. Select an entry to view its events, date range, minutes, and the number of complete plays where the export supplies enough information. Entries with a Spotify track or episode URI are grouped by that identifier. Entries without one use the available labels, including album or show when present. You can reimport the same export to recover missing identifiers in an older index without duplicating its events.
 
 ![Tracks and episodes grouped by time in Windows with synthetic history](personal-archive-listening-groups.png)

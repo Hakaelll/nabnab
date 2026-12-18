@@ -1,7 +1,7 @@
 import "./personal-archives.css";
 import type { ImportPreview } from "./audio-library-ui";
 import { escapeHtml as h, type Copy } from "./contracts";
-import { bytesLabel, isCancelled } from "./presentation";
+import { bytesLabel, durationLabel, isCancelled } from "./presentation";
 import { action, icon, option, type Icon } from "./views-common";
 
 const providers = {
@@ -61,6 +61,8 @@ interface Row {
   hasThread: boolean;
   attachmentCount: number;
   playedMs: number | null;
+  completed?: boolean | null;
+  reachedEnd?: boolean | null;
   trackCount: number;
   media: string | null;
 }
@@ -457,13 +459,27 @@ export function createPersonalArchives(hooks: Hooks) {
     </section>`;
   }
 
+  function listeningOutcome(row: Row) {
+    if (row.completed === true) return t("Reproducción completa", "Complete play");
+    if (row.completed === false) return row.reachedEnd === true
+      ? t("Parcial, llegó al final", "Partial play, reached the end")
+      : t("Reproducción parcial", "Partial play");
+    if (row.reachedEnd === true) return t("Llegó al final", "Reached the end");
+    if (row.reachedEnd === false) return t("Terminó antes del final", "Stopped before the end");
+    return "";
+  }
+
   function recordRow(row: Row) {
-    const metadata = [row.author, row.time === null ? null : day(row.time), row.playedMs === null ? null : `${number(row.playedMs / 1000, 1)} s`].filter(Boolean).join(" · ");
+    const played = row.playedMs == null ? "" : row.playedMs < 60_000
+      ? `${number(row.playedMs / 1000, 1)} s` : durationLabel(row.playedMs / 1000);
+    const outcome = category === "listening" ? listeningOutcome(row) : "";
+    const metadata = [row.author, row.time === null ? null : day(row.time), played].filter(Boolean).join(" · ");
     const id = `data-id="${h(row.id)}" ${disabled()}`;
     return `<li class="archive-record">
       <label class="archive-record-name"><input type="checkbox" name="archive-record" value="${h(row.id)}" ${selected.has(row.id) ? "checked" : ""} ${disabled()}>
         <span><strong${row.attachmentCount ? ` id="archive-post-label-${h(row.id)}"` : ""}>${h(row.title)}</strong>${metadata ? `<small>${h(metadata)}</small>` : ""}</span>
       </label>
+      ${outcome ? `<span class="archive-listening-outcome">${h(outcome)}</span>` : ""}
       ${row.media && visualMedia.test(row.media) ? action("archive-media-preview", t("Vista previa", "Preview"), "image", "secondary", id) : ""}
       ${row.media ? action("archive-copy", t("Guardar copia", "Save copy"), undefined, "secondary", id) : ""}
       ${row.trackCount ? action("archive-match", t("Buscar en Audio", "Match in Audio"), undefined, "secondary", id) : ""}
