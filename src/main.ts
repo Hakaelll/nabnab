@@ -148,6 +148,7 @@ async function loadTranslationModule() {
     const { createTranslationTool } = await import("./translation-ui");
     translationTool ??= createTranslationTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,
       openTool:mode=>openToolDestination(()=>openLocalTool(mode),"subtitles"),
+      reviewVideo:(id,time,focusId)=>audioPlayer.reviewVideoAt(id,time,focusId),
       components:(target)=>openComponentSettings(target ?? "translation")});
     translationModuleFailed = false;
     return translationTool;

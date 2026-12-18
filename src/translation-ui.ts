@@ -1,6 +1,7 @@
 import "./translation.css";
 import { escapeHtml as h, type Copy, type Job, type Snapshot } from "./contracts";
 import { createDubbing } from "./dubbing-ui";
+import { isPlayable } from "./playback-preferences";
 import { searchKey } from "./presentation";
 import { publishedTranslationFile, translationOutput } from "./translation-output";
 import { action, icon, option, stateLabel } from "./views-common";
@@ -32,6 +33,7 @@ interface Hooks {
   notify(message: string): void;
   components(target?: "voice"): void;
   openTool(mode: Mode): Promise<void>;
+  reviewVideo(id: string, time: number, focusId: string): boolean;
   t: Copy;
 }
 
@@ -270,7 +272,15 @@ export function createTranslationTool(hooks: Hooks) {
     </form>`;
   }
 
+  function sourceVideo(current: Draft) {
+    const library = hooks.snapshot().library;
+    const source = library.find(item => item.id === current.selection.input.libraryId);
+    const video = source?.kind === "subtitle" ? library.find(item => item.id === source.parentId) : source;
+    return isPlayable(video) && video.kind === "video" ? video : undefined;
+  }
+
   function comparison(current: Draft) {
+    const video = sourceVideo(current);
     const dubIssues = new Set(dubbing.timingIssues());
     const total = cueMatches?.length ?? current.original.length;
     const shown = cueMatches?.slice(offset, offset + pageSize)
@@ -283,8 +293,11 @@ export function createTranslationTool(hooks: Hooks) {
       return `<li class="translation-cue">
         <div class="translation-time"><span>${h(cue.identifier ?? String(index + 1))}</span>
           <time>${timing(cue.start)} – ${timing(cue.end)}</time>
-          ${action("dub-open", t("Preparar muestra", "Prepare sample"), "audio", "quiet",
-            `data-index="${index}" aria-label="${t(`Preparar muestra del segmento ${index + 1}`, `Prepare sample for cue ${index + 1}`)}" ${busy || edits.size ? "disabled" : ""}`)}</div>
+          <div class="translation-cue-actions">
+            ${video ? action("translation-review-video", t("Ver en vídeo", "View in video"), "play", "quiet",
+              `id="translation-video-${index}" data-index="${index}" aria-label="${t(`Ver segmento ${index + 1} en vídeo`, `View cue ${index + 1} in video`)}"`) : ""}
+            ${action("dub-open", t("Preparar muestra", "Prepare sample"), "audio", "quiet",
+              `data-index="${index}" aria-label="${t(`Preparar muestra del segmento ${index + 1}`, `Prepare sample for cue ${index + 1}`)}" ${busy || edits.size ? "disabled" : ""}`)}</div></div>
         <div class="translation-columns">
           <div class="translation-original"><span class="field-note">${t("Original", "Original")}</span>
             <p>${styled(cue.text)}</p></div>
@@ -426,6 +439,15 @@ export function createTranslationTool(hooks: Hooks) {
     }
     if (kind.startsWith("dub-")) return dubbing.click(kind, button);
     switch (kind) {
+      case "translation-review-video": {
+        const index = Number(button.dataset.index);
+        const cue = draft?.original[index];
+        const video = draft && sourceVideo(draft);
+        if (cue && video && !hooks.reviewVideo(video.id, cue.start, button.id)) {
+          hooks.notify(t("Vuelve del minirreproductor para revisar el vídeo.", "Return from the mini player to review the video."));
+        }
+        return true;
+      }
       case "translation-edit-draft": await hooks.openTool("translation"); return true;
       case "translation-components": hooks.components(); return true;
       case "translation-inspect": {

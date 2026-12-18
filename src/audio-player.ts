@@ -43,6 +43,7 @@ interface Comparison {
   sleepUntil: number;
   stopAt: number;
   restoreAtEnd: boolean;
+  returnFocusId?: string;
 }
 
 function withoutLibraryItem(queue: PlaybackQueue | null, id: string): PlaybackQueue | null {
@@ -273,6 +274,13 @@ export function createAudioPlayer(hooks: Hooks) {
   }
 
   function backFromStage() {
+    const returnFocusId = comparison?.returnFocusId;
+    if (returnFocusId) {
+      hideStage();
+      restoreComparison();
+      document.getElementById(returnFocusId)?.focus({ preventScroll: true });
+      return;
+    }
     if (audioChange) audioChange.play = false;
     if (current()?.kind === "video") media?.pause();
     persist();
@@ -1098,22 +1106,41 @@ export function createAudioPlayer(hooks: Hooks) {
     const switching = !restoreAtEnd && group.includes(active) && !issue;
     const position = switching ? pendingSeek ?? media.currentTime : 0;
     const autoplay = !switching || !media.paused;
-    if (!comparison) {
-      persist();
-      comparison = {
-        queue: currentQueue(), time: pendingSeek ?? (resumeChoice || media.currentTime),
-        playing: wheelPlaying(), sleep, sleepUntil, stopAt, restoreAtEnd,
-      };
-      clearTimer();
-      sleep = "off";
-    }
+    if (!comparison) beginComparison(media, restoreAtEnd);
+    loadComparisonTrack(id);
+    seek(position);
+    if (autoplay) void playMedia();
+  }
+
+  function beginComparison(element: HTMLMediaElement, restoreAtEnd: boolean, returnFocusId?: string) {
+    persist();
+    comparison = {
+      queue: currentQueue(), time: pendingSeek ?? (resumeChoice || element.currentTime),
+      playing: wheelPlaying(), sleep, sleepUntil, stopAt, restoreAtEnd, returnFocusId,
+    };
+    clearTimer();
+    sleep = "off";
+  }
+
+  function loadComparisonTrack(id: string, openVideo = false) {
     tracks = [id];
     order = [0];
     cursor = -1;
     resumeAudioId = undefined;
-    activate(0, false, false, false);
-    seek(position);
-    if (autoplay) void playMedia();
+    activate(0, false, false, openVideo);
+  }
+
+  function reviewVideoAt(id: string, time: number, returnFocusId: string) {
+    const item = hooks.item(id);
+    if (!media || detached || !isPlayable(item) || item.kind !== "video") return false;
+    if (comparison) {
+      comparison.returnFocusId = returnFocusId;
+      comparison.restoreAtEnd = false;
+    } else beginComparison(media, false, returnFocusId);
+    mini?.hide();
+    loadComparisonTrack(id, true);
+    seek(time);
+    return true;
   }
 
   function auditionTrack(id: string) {
@@ -1127,11 +1154,11 @@ export function createAudioPlayer(hooks: Hooks) {
     clearTimer();
     sleep = "off";
     const queue = previous.queue;
-    if (!queue) { close(); return; }
+    if (!queue) { cursor = -1; close(); return; }
     const available = (index: number) => isPlayable(hooks.item(queue.tracks[index]));
     const sameTrack = available(queue.order[queue.cursor]);
     const target = sameTrack ? queue.cursor : queue.order.findIndex(available);
-    if (target < 0) { close(); return; }
+    if (target < 0) { cursor = -1; close(); return; }
     tracks = queue.tracks;
     order = queue.order;
     cursor = -1;
@@ -1252,7 +1279,7 @@ export function createAudioPlayer(hooks: Hooks) {
     return true;
   }
 
-  return { mount, render, restore, play, playAt, playFrom, compareTrack, auditionTrack, restoreComparison, comparison: () => comparison?.queue ? "queue" : comparison ? "empty" : undefined, pause: () => media?.pause(), add, playNext, remove, forgetLibraryItem, input, click, key, current, nextEntries, seek, persist, detachMini, openFloatingMini,
+  return { mount, render, restore, play, playAt, playFrom, reviewVideoAt, compareTrack, auditionTrack, restoreComparison, comparison: () => comparison?.queue ? "queue" : comparison ? "empty" : undefined, pause: () => media?.pause(), add, playNext, remove, forgetLibraryItem, input, click, key, current, nextEntries, seek, persist, detachMini, openFloatingMini,
     nativeMiniRestored: (dock: boolean) => { setDetached(false); if (dock) dockMini(); },
     syncDesktopWheel, wheelAction, backFromStage, isExpanded: () => expanded, isDetached: () => detached,
     timeFor: (id: string) => id === currentId() && matchesSource() && media?.readyState ? media.currentTime : undefined,

@@ -290,6 +290,7 @@ const fixture = `
       source: {kind: "captionTranslation", selection: alternateSelection}});
     const video = {id: "translation-video", kind: "video", name: "Original.mp4", path: "C:/Downloads/Original.mp4",
       size: 320044, duration: 20, parentId: null, collections: [], tags: [], addedAt: 1};
+    source.parentId = video.id;
     const captions = {id: "bilingual", kind: "subtitle", name: "Original.translated.en-es.vtt",
       path: "C:/Downloads/Original.translated.en-es.vtt", size: 90, duration: null, parentId: video.id,
       collections: [], tags: [], addedAt: 2, details: {translation: {draftId: "draft", revision: 2, pair: "en-es", bilingual: true},
@@ -634,7 +635,7 @@ try {
     wave.writeUInt16LE(16, 34);
     wave.write("data", 36);
     wave.writeUInt32LE(wave.length - 44, 40);
-    if (url.endsWith("volume-track") || url.endsWith("timer-book")) {
+    if (url.endsWith("volume-track") || url.endsWith("timer-book") || url.endsWith("translation-video")) {
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
       const headers = {"Access-Control-Allow-Origin": "*", "Accept-Ranges": "bytes"};
       if (range) {
@@ -1272,6 +1273,19 @@ try {
   const remove = page.getByRole("button", { name: "Eliminar borrador", exact: true });
   await remove.waitFor();
   await cue.fill("Texto corregido");
+  const review = page.getByRole("button", {name: "Ver segmento 1 en vídeo"});
+  await review.press("Enter");
+  const stage = page.locator("#playback-stage");
+  await stage.waitFor();
+  await page.waitForFunction(() => {
+    const video = document.getElementById("audio-engine");
+    return video.dataset.localPlayer === "translation-video" && video.paused && Math.abs(video.currentTime - 12.25) < 0.1;
+  });
+  await stage.locator('[data-stage-action="back"]').press("Enter");
+  await stage.waitFor({state: "hidden"});
+  assert.equal(await cue.inputValue(), "Texto corregido");
+  assert.equal(await review.evaluate(button => button === document.activeElement), true);
+  assert.ok(!(await page.evaluate(() => fixture.calls)).some(call => call.cmd === "library_playback" && call.args.id === "translation-video"));
   assert.equal(await remove.isEnabled(), false);
   assert.equal(await page.locator("#translation-confirm-remove").isEnabled(), false);
   assert.equal(await page.locator("#translation-export-button").isEnabled(), false);
