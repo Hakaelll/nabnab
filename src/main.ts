@@ -1520,6 +1520,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   }
 }
 document.addEventListener('input',event=>{
+  if(event.target instanceof HTMLInputElement&&mediaEdits.input(event.target))return;
   if(event.target instanceof HTMLElement&&event.target.closest('#sticker-form')&&stickerTool.input(event.target,event.type))return;
   if(event.target instanceof HTMLElement&&['upscale-query','upscale-split','upscale-x','upscale-y'].includes(event.target.id)&&upscaleTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&event.target.id==='background-query'&&backgroundTool.input(event.target))return;

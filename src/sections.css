@@ -273,6 +273,13 @@ body[data-page="tools"] .tool-workspace .tool-submit > p { font-size: 12px; }
 body[data-page="tools"] .tool-workspace .tool-inputs { border: 0; padding: 0; margin-top: 14px; }
 body[data-page="tools"] .tool-workspace .tool-inputs li { border-radius: 10px; background: #ffffff03; padding: 12px; }
 .tool-current { display: flex; align-items: center; gap: 14px; min-width: 0; margin-block: 10px; }
+.media-edit-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.media-edit-source { min-width: 0; padding-block: 10px; border-block-end: 1px solid var(--edge-quiet); }
+.media-edit-source:has(details[open]) { grid-column: 1 / -1; }
+.media-edit-source h3 { margin: 0; font-size: 14px; }
+.media-edit-source summary { width: fit-content; color: var(--muted); cursor: pointer; }
+.media-edit-source summary:hover { color: var(--text); }
+.media-edit-source .library-picker { margin-top: 8px; }
 .library-picker:has(.tool-poster) { max-height: none; overflow: visible; padding: 10px; border-radius: 15px; }
 .library-picker:has(.tool-poster) > ul {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
