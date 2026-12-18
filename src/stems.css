@@ -7,7 +7,8 @@
   padding: 0;
   border: 0;
 }
-.stems-fields > label { flex: 1 1 165px; min-width: 0; }
+.stems-picker { flex: 1 1 100%; min-width: 0; }
+.stems-picker .library-picker { margin-top: 8px; }
 .stems-fields legend, .stems-tool h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .stems-sample-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .stems-sample-controls input { width: 112px; }

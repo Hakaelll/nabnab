@@ -1,7 +1,7 @@
-import { selectedSource } from "./tool-preview";
+import { selectedSource, toolChoice } from "./tool-preview";
 import "./stems.css";
 import { cancellableStates, escapeHtml as h, type Copy, type Job, type Snapshot } from "./contracts";
-import { bytesLabel, durationLabel, isCancelled } from "./presentation";
+import { bytesLabel, durationLabel, isCancelled, searchKey } from "./presentation";
 import { action, icon, option, stateLabel } from "./views-common";
 import { isPlayable } from "./playback-preferences";
 
@@ -26,6 +26,7 @@ interface Hooks {
 const waveColumns = 88;
 const sampleSeconds = 8;
 const maximumStart = 30 * 60;
+const sourceLimit = 24;
 
 function sampleWaveforms(samples: AudioBuffer[]): string[] {
   const envelopes = samples.map(buffer => {
@@ -53,6 +54,7 @@ export function createStemsTool(hooks: Hooks) {
   const { t } = hooks;
   let component: Component | null = null;
   let libraryId = "", query = "", start = 0;
+  let picking = false;
   let publishedJobId = "";
   let preview: Preview | null = null;
   let exportPreviewId = 0;
@@ -256,7 +258,7 @@ export function createStemsTool(hooks: Hooks) {
   function leave() {
     revision++;
     if (requestId) cancelSampleRequest(requestId);
-    busy = false; requestId = 0; error = "";
+    busy = false; requestId = 0; error = ""; picking = false;
     discard();
     hooks.restoreComparison();
   }
@@ -292,8 +294,28 @@ export function createStemsTool(hooks: Hooks) {
     </div>`;
   }
 
+  function sourcePicker() {
+    const source = selected();
+    const needle = searchKey(query.trim());
+    const matches = picking ? sources().filter(item => searchKey(item.name).includes(needle)) : [];
+    return `<fieldset class="stems-fields" ${disabled()}><legend>${t("Entrada", "Input")}</legend>
+      ${action("stems-picker", picking ? t("Cerrar lista", "Close list") : source ? t("Cambiar archivo", "Change file") : t("Elegir audio o vídeo", "Choose audio or video"),
+        "folder", "secondary", `id="stems-picker-toggle" aria-expanded="${picking}" aria-controls="stems-picker"`)}
+      ${action("import-files", t("Importar", "Import"), "add", "quiet")}
+      <div id="stems-picker" class="stems-picker" ${picking ? "" : "hidden"}>
+        ${picking ? `<label for="stems-query">${t("Buscar en Biblioteca", "Find in Library")}
+          <input id="stems-query" type="search" value="${h(query)}"></label>
+          ${matches.length ? `<div class="library-picker"><ul aria-label="${t("Archivos de audio y vídeo", "Audio and video files")}">
+            ${matches.slice(0, sourceLimit).map(item => `<li><button type="button" class="tool-choice" data-action="stems-source"
+              data-id="${h(item.id)}" aria-pressed="${item.id === libraryId}">${toolChoice(item, t)}</button></li>`).join("")}</ul></div>`
+            : `<p class="field-note">${t("Importa un archivo o cambia la búsqueda.", "Import a file or change the search.")}</p>`}
+          ${matches.length > sourceLimit ? `<p class="field-note">${t(`Se muestran ${sourceLimit} de ${matches.length} archivos. Acota la búsqueda.`,
+            `Showing ${sourceLimit} of ${matches.length} files. Narrow the search.`)}</p>` : ""}` : ""}
+      </div>
+    </fieldset>${selectedSource(source, t)}`;
+  }
+
   function render() {
-    const matches = sources().filter(item => item.id === libraryId || item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
     const duration = sourceDuration();
     const window = duration ? sampleWindow(duration, start) : null;
     const job = separationJob();
@@ -305,16 +327,8 @@ export function createStemsTool(hooks: Hooks) {
     return `<section class="tool-section image-assets-panel stems-tool">
       <header class="asset-panel-heading"><span>${icon("audio")}</span><div><h2>${t("Separar pistas", "Separate stems")}</h2>
         <p>${t("Escucha voz e instrumental por separado antes de exportar.", "Listen to vocals and instrumental separately before exporting.")}</p></div></header>
-      ${status}<form id="stems-form">
-        <fieldset class="stems-fields" ${disabled()}><legend>${t("Entrada", "Input")}</legend>
-          <label for="stems-query">${t("Buscar en Biblioteca", "Find in Library")}
-            <input id="stems-query" type="search" value="${h(query)}"></label>
-          <label for="stems-source">${t("Audio o vídeo", "Audio or video")}<select id="stems-source">
-            ${option("", t("Selecciona un archivo", "Select a file"), libraryId)}${matches.map(item => option(item.id, item.name, libraryId)).join("")}
-          </select></label>
-          ${action("import-files", t("Importar", "Import"), "add", "quiet")}
-        </fieldset>
-        ${selectedSource(selected(),t)}<section class="asset-review" aria-labelledby="stems-review-title">
+      ${status}${sourcePicker()}<form id="stems-form">
+        <section class="asset-review" aria-labelledby="stems-review-title">
           <div class="section-heading"><h3 id="stems-review-title">${t("Muestra sincronizada", "Synchronized sample")}</h3></div>
           ${window ? `<div class="stems-window">
             <div class="stems-window-heading"><label for="stems-window">${t("Inicio en la línea de tiempo", "Start on timeline")}</label><output id="stems-window-summary" aria-live="off">${h(window.summary)}</output></div>
@@ -365,6 +379,28 @@ export function createStemsTool(hooks: Hooks) {
   async function click(kind: string, button: HTMLElement) {
     switch (kind) {
       case "stems-component": hooks.components(); return true;
+      case "stems-picker":
+        if (busy) return true;
+        picking = !picking;
+        hooks.render();
+        document.getElementById(picking ? "stems-query" : "stems-picker-toggle")?.focus({ preventScroll: true });
+        return true;
+      case "stems-source": {
+        const id = button.dataset.id;
+        if (busy || !id || !sources().some(item => item.id === id)) return true;
+        picking = false;
+        if (id !== libraryId) {
+          libraryId = id;
+          start = 0;
+          publishedJobId = "";
+          discard();
+          error = "";
+          hooks.restoreComparison();
+        }
+        hooks.render();
+        document.getElementById("stems-picker-toggle")?.focus({ preventScroll: true });
+        return true;
+      }
       case "stems-preview": {
         if (!ready() || !selected()) return true;
         const field = document.getElementById("stems-start");
@@ -493,9 +529,6 @@ export function createStemsTool(hooks: Hooks) {
     if (target.id === "stems-start" && target instanceof HTMLInputElement) {
       start = target.valueAsNumber;
       if (!preview && !error) { syncSampleWindow(start); return true; }
-    } else if (target.id === "stems-source" && target instanceof HTMLSelectElement) {
-      libraryId = target.value; start = 0; publishedJobId = "";
-      hooks.restoreComparison();
     } else return false;
     discard(); error = ""; hooks.render();
     return true;
@@ -506,7 +539,7 @@ export function createStemsTool(hooks: Hooks) {
       choosePublishedSet(target.value);
       return true;
     }
-    if (target.id !== "stems-window") return target.id === "stems-source" && input(target);
+    if (target.id !== "stems-window") return false;
     const number = document.getElementById("stems-start");
     return number instanceof HTMLInputElement && input(number);
   }

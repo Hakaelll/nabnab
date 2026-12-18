@@ -1266,7 +1266,8 @@ try {
   await page.getByRole("button", { name: "Ver categorías", exact: true }).click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
-  await page.locator("#stems-source").selectOption("audio");
+  await page.locator("#stems-picker-toggle").click();
+  await page.locator('[data-action="stems-source"][data-id="audio"]').click();
   const generate = page.getByRole("button", { name: "Generar muestra", exact: true });
   await generate.click();
   await page.waitForFunction(() => fixture.pendingSamples.length === 3);
@@ -2579,7 +2580,17 @@ try {
   await page.locator('button[data-page="tools"]').click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
-  await page.locator("#stems-source").selectOption("stems-input");
+  const stemsPicker = page.locator("#stems-picker-toggle");
+  await stemsPicker.press("Enter");
+  const stemsSearch = page.locator("#stems-query");
+  assert.equal(await stemsSearch.evaluate(input => input === document.activeElement), true);
+  await stemsSearch.fill("source");
+  const stemsChoice = page.getByRole("button", {name: "source.wav", exact: true});
+  await stemsChoice.locator('.tool-poster[data-kind="record"]').waitFor();
+  await stemsChoice.press("Enter");
+  assert.equal(await stemsPicker.getAttribute("aria-expanded"), "false");
+  assert.equal(await stemsPicker.evaluate(button => button === document.activeElement), true);
+  await page.locator(".tool-current").getByText("source.wav", {exact: true}).waitFor();
   const publishedSet = page.locator("#stems-published-set");
   assert.equal(await publishedSet.inputValue(), "stems-newer");
   await page.locator("#stems-listen-vocals-newer").click();

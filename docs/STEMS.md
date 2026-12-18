@@ -2,6 +2,8 @@
 
 En **Herramientas → Audio y voz → Separar pistas**, elige un audio o vídeo de Biblioteca. Si la duración está disponible, arrastra el control de la línea de tiempo o muévelo con las flechas para elegir el inicio. La banda clara y sus tiempos indican el tramo que se va a analizar, de hasta ocho segundos. **Inicio (segundos)** permite ajustarlo con precisión y también funciona si falta la duración. Si cambias el inicio, vuelve a generar la muestra.
 
+**Elegir audio o vídeo** muestra miniaturas de vídeo, portadas disponibles y datos de cada archivo. Puedes buscar por nombre. Al elegir un archivo, su vista previa permanece junto a los controles de entrada.
+
 ![Selección de un tramo de ocho segundos en un audio de prueba](stems-sample-window.png)
 
 Puedes reproducir la muestra, buscar una posición y cambiar entre Original, Voz e Instrumental sobre el mismo reloj de reproducción. Al cambiar de pista mientras suena, los niveles se cruzan brevemente para suavizar el corte. [Transiciones de ganancia en Web Audio](https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/setTargetAtTime)

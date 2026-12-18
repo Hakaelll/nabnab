@@ -285,14 +285,15 @@ body[data-page="tools"] .tool-workspace .tool-inputs li { border-radius: 10px; b
   padding: 3px; gap: 8px; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
 .library-picker li:has(.tool-poster) { min-width: 0; }
-.library-picker li label:has(.tool-poster) {
+.library-picker li :is(label, .tool-choice):has(.tool-poster) {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr);
   gap: 7px; padding: 5px; height: 100%; align-content: start; border: 1px solid var(--edge-quiet);
   background: var(--background); border-radius: 12px; cursor: pointer; transition: border-color var(--feedback);
 }
-.library-picker li label:has(.tool-poster):hover { border-color: #ffffff50; }
-.library-picker li label:has(.tool-poster):has(:checked) { border-color: var(--action); background: var(--hover); }
-.library-picker li label:has(.tool-poster):has(:focus-visible) { outline: 2px solid var(--action); outline-offset: 1px; }
+.library-picker .tool-choice { width: 100%; font: inherit; }
+.library-picker li :is(label, .tool-choice):has(.tool-poster):hover { border-color: #ffffff50; }
+.library-picker li label:has(.tool-poster):has(:checked), .library-picker .tool-choice[aria-pressed="true"] { border-color: var(--action); background: var(--hover); }
+.library-picker li label:has(.tool-poster):has(:focus-visible), .library-picker .tool-choice:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
 .library-picker li label:has(.tool-poster) input {
   position: absolute; z-index: 1; inset: 10px auto auto 10px;
   width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0;
