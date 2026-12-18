@@ -2,6 +2,14 @@ import { durationLabel } from "./presentation";
 import { escapeHtml as h, sourceUrls, type Copy, type HomeState, type Snapshot } from "./contracts";
 import { action, icon, option, unknownDuration } from "./views-common";
 import { isFullColor } from "./graphics-color";
+import { researchIdentifier } from "./research-origin";
+
+export function homeSourceHint(input: string, links = sourceUrls(input)) {
+  const research = researchIdentifier(input);
+  if (research) return `${research.provider} · ${research.identifier}`;
+  if (!links.invalid && links.urls.length === 1) return new URL(links.urls[0]).hostname;
+  return "";
+}
 
 function outputProfiles(home: HomeState, batch: boolean, t: Copy): string {
   const video = batch || Boolean(home.media?.hasVideo);
@@ -22,6 +30,9 @@ function outputProfiles(home: HomeState, batch: boolean, t: Copy): string {
 
 export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, desktop: boolean, t: Copy): string {
   const parsed = sourceUrls(home.input);
+  const hint = homeSourceHint(home.input, parsed);
+  const research = researchIdentifier(home.input);
+  const openLabel = research ? t("Abrir ficha", "Open record") : t("Analizar enlace", "Analyze link");
   const media = home.media;
   const entries = media?.entries.length ? media.entries : parsed.urls.length > 1 ? parsed.urls.map(url => ({ id: url, url, title: new URL(url).hostname, thumbnail: null, duration: null })) : [];
   const batch = entries.length > 0;
@@ -30,14 +41,15 @@ export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, de
     <div class="home-workspace">
       <form id="source-form" autocomplete="off" aria-busy="${home.loading}" class="source-form ${home.loading ? "is-loading" : ""}">
         <label class="sr-only" for="url">${t("Enlaces", "Links")}</label>
-        <div class="url-control"><span class="source-emblem" aria-hidden="true"></span><textarea id="url" rows="1" maxlength="24000" placeholder="${t("Pega un enlace o arrastra un archivo", "Paste a link or drop a file")}" spellcheck="false">${h(home.input)}</textarea><button type="button" class="icon-button source-clear" data-action="source-clear" title="${t("Borrar entrada", "Clear input")}" aria-label="${t("Borrar entrada", "Clear input")}">${icon("close")}</button><button type="submit" id="load" class="icon-button" title="${t("Analizar enlace", "Analyze link")}" aria-label="${t("Analizar enlace", "Analyze link")}" ${!desktop || home.loading ? "disabled" : ""}>${icon("arrow")}</button></div>
+        <div class="url-control"><span class="source-emblem" aria-hidden="true"></span><textarea id="url" rows="1" maxlength="24000" placeholder="${t("Pega un enlace o arrastra un archivo", "Paste a link or drop a file")}" aria-describedby="source-origin-value" spellcheck="false">${h(home.input)}</textarea><button type="button" class="icon-button source-clear" data-action="source-clear" title="${t("Borrar entrada", "Clear input")}" aria-label="${t("Borrar entrada", "Clear input")}">${icon("close")}</button><button type="submit" id="load" class="icon-button" title="${openLabel}" aria-label="${openLabel}" ${!desktop || home.loading ? "disabled" : ""}>${icon("arrow")}</button></div>
       </form>
       <span id="source-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true">${home.loading ? t("Analizando el enlace.", "Analyzing the link.") : batch ? `${entries.length} ${t("elementos disponibles.", "items available.")}` : media ? t("Contenido listo. Revisa las opciones para descargar.", "Content ready. Review the download options.") : ""}</span>
       <div class="source-actions">${action("url-file", t("Importar enlaces", "Import links"), "add", "quiet", !desktop ? "disabled" : "")}
-        <span class="source-hint"><kbd>Shift</kbd><kbd>↵</kbd> ${t("Nueva línea", "New line")}</span>
+        <span class="source-origin" id="source-origin" ${hint ? "" : "hidden"}><span id="source-origin-value" class="path">${h(hint)}</span><kbd aria-hidden="true">↵</kbd></span>
+        <span class="source-hint" id="source-shortcut" ${hint ? "hidden" : ""}><kbd>Shift</kbd><kbd>↵</kbd> ${t("Nueva línea", "New line")}</span>
       </div>
       ${!desktop ? `<div class="notice">${icon("info")}<p>${t("Abre la aplicación de escritorio nabnab para descargar o trabajar con tus archivos.", "Open the nabnab desktop app to download or work with your files.")}</p></div>` : !ready ? `<div class="notice">${icon("info")}<div><strong>${t("Prepara los motores para empezar", "Prepare engines to get started")}</strong><p>${t("Puedes usar la biblioteca y revisar los ajustes mientras tanto.", "You can use the library and review settings in the meantime.")}</p>${action("prepare-engines", t("Revisar motores", "Review engines"), undefined, "quiet")}</div></div>` : ""}
-      ${parsed.invalid ? `<p class="inline-error">${icon("error")}${t("Incluye solo enlaces HTTP o HTTPS completos, sin credenciales.", "Use complete HTTP or HTTPS links without credentials.")}</p>` : ""}
+      ${parsed.invalid && !research ? `<p class="inline-error" id="source-input-error">${icon("error")}${t("Usa enlaces HTTP o HTTPS completos, sin credenciales, o un identificador de arXiv o Zenodo.", "Use complete HTTP or HTTPS links without credentials, or an arXiv or Zenodo identifier.")}</p>` : ""}
       ${parsed.truncated ? `<p class="inline-error">${t("El límite es de 100 enlaces por lote. Divide el archivo antes de continuar.", "The limit is 100 links per batch. Split the file before continuing.")}</p>` : ""}
       ${media || batch ? `<section class="source-preview" aria-label="${t("Contenido y opciones", "Content and options")}">
         ${batch ? `<div class="section-heading"><div><h2>${h(media?.title ?? t("Lote de enlaces", "Link batch"))}</h2><p>${entries.length} ${t("elementos", "items")} · ${t("Las calidades se comprueban al iniciar cada elemento.", "Qualities are checked when each item starts.")}</p></div><label class="check-label"><input id="select-all-sources" type="checkbox" ${home.selectedUrls.size === entries.length ? "checked" : ""}>${t("Todos", "All")}</label></div>

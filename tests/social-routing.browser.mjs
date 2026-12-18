@@ -687,6 +687,22 @@ try {
   assert.equal(await page.locator("#output-format").inputValue(), "mp4");
   assert.equal(await page.locator("#platform-url").count(), 0);
 
+  for (const [fixtureName, input, hint, url] of [
+    ["arxiv", "arXiv:2506.08399v1", "arXiv · 2506.08399v1", "https://arxiv.org/abs/2506.08399v1"],
+    ["zenodo-copy", "DOI:10.5281/ZENODO.123", "Zenodo · 10.5281/zenodo.123", "https://doi.org/10.5281/zenodo.123"],
+  ]) {
+    await page.goto(base + "?" + fixtureName);
+    await page.locator("#url").fill(input);
+    assert.equal(await page.locator("#source-origin-value").innerText(), hint);
+    assert.equal(await page.locator("#source-input-error").count(), 0);
+    await page.getByRole("button", {name: "Abrir ficha", exact: true}).waitFor();
+    assert.equal(await page.locator("#url").evaluate(field => field === document.activeElement), true);
+    await page.locator("#url").press("Enter");
+    await page.locator(".file-source-result-heading h2").waitFor();
+    assert.equal(await page.evaluate(() => fixture.calls.find(call => call.cmd === "public_source_inspect").args.url), url);
+    assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "inspect_media" || call.cmd === "queue_public_files")), false);
+  }
+
   await load();
   await page.locator('[data-page="platforms"]').click();
   await page.locator('[data-action="platform-open"][data-id="twitter"]').click();

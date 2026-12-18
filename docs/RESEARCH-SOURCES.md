@@ -4,6 +4,8 @@ En **Plataformas → Archivos y documentos**, pega un enlace, un identificador o
 
 Desde una copia de arXiv o Zenodo en Biblioteca, pulsa **Consultar origen** para abrir la versión de arXiv o el registro de Zenodo del que procede. **Volver a Biblioteca** recupera los detalles de la copia.
 
+En Inicio también puedes pegar un identificador de arXiv, `zenodo:123` o un DOI de Zenodo. Debajo de la entrada verás el origen reconocido. Pulsa **Intro** para consultar la ficha.
+
 La ficha muestra cuántos archivos aceptó la cola y la carpeta de destino. **Ver en Descargas** abre el trabajo desde ahí. Si se añadieron varios archivos, abre **Ver trabajos añadidos** para elegir uno.
 
 **Filtrar resultados cargados** busca por título o identificador, con o sin tildes, en los catálogos de arXiv y LibriVox y en las comunidades e historiales de Zenodo. **Cargar más** aplica el mismo filtro a la página nueva. Puedes abrir una ficha y volver a la lista con el filtro activo.

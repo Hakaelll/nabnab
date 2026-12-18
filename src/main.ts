@@ -44,7 +44,8 @@ import { activeStates, cancellableStates, defaultToolOptions, initialSettings, s
 import { downloadsView, homeView, icon, jobInspector, libraryView, mediaInspector, settingsView, stateLabel, toolsView } from "./views";
 import { canChangeJobDestination, canRetryFailedJob, needsPersonalCopyReview, needsPublicFileReview } from "./views-downloads";
 import { filteredLibrary } from "./views-library";
-import { researchOrigin } from "./research-origin";
+import { researchIdentifier, researchOrigin } from "./research-origin";
+import { homeSourceHint } from "./views-home";
 import {createBatchController} from './batch-ui';
 import {createSourcesController} from './sources-ui';
 import {collectionIncludes, createLibraryFeatures} from './library-features';
@@ -935,17 +936,33 @@ function updateSourceInput(value: string, render=true): void {
   invalidateAnalysis();home.input=value;home.quality="";const parsed=sourceUrls(value);
   home.selectedUrls=new Set(parsed.urls.length>1?parsed.urls:[]);
   if(render)renderHome();
-  else {updateHomeLayout();sizeSourceInput();required("#source-form").classList.remove("is-loading");required("#source-form").setAttribute("aria-busy","false");required("#source-status").textContent="";const load=document.getElementById("load");if(load instanceof HTMLButtonElement)load.disabled=!desktop;document.querySelector(".source-preview")?.remove();}
+  else {
+    updateHomeLayout();
+    sizeSourceInput();
+    const form = required("#source-form");
+    form.classList.remove("is-loading");
+    form.setAttribute("aria-busy", "false");
+    required("#source-status").textContent = "";
+    const hint = homeSourceHint(value, parsed);
+    required("#source-origin-value").textContent = hint;
+    required("#source-origin").hidden = !hint;
+    required("#source-shortcut").hidden = Boolean(hint);
+    const load = required<HTMLButtonElement>("#load");
+    load.disabled = !desktop;
+    load.title = researchIdentifier(value) ? t("Abrir ficha", "Open record") : t("Analizar enlace", "Analyze link");
+    load.setAttribute("aria-label", load.title);
+    document.getElementById("source-input-error")?.remove();
+    document.querySelector(".source-preview")?.remove();
+  }
   if(desktop&&enginesReady&&!parsed.invalid&&parsed.urls.length===1)debounce=setTimeout(()=>void inspect(),500);
   else if(parsed.urls.length>1&&!render)renderHome();
 }
 async function inspect(skipGallery=false): Promise<void> {
   clearTimeout(debounce);const parsed=sourceUrls(home.input);
   const inputUrl=parsed.urls[0]?new URL(parsed.urls[0]):null;
-  const sourceIdentifier = home.input.trim();
-  if (/^(?:arxiv:\s*)?(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*\/\d{7})(?:v[1-9]\d*)?$/i.test(sourceIdentifier)
-      || /^(?:doi:\s*)?10\.5281\/zenodo\.\d+$|^zenodo:\s*\d+$/i.test(sourceIdentifier)) {
-    platformModule='fileSources'; navigate('platforms'); await fileSources.open(sourceIdentifier); return;
+  const research = researchIdentifier(home.input);
+  if (research) {
+    platformModule='fileSources'; navigate('platforms'); await fileSources.open(research.url); return;
   }
   if(inputUrl&&parsed.urls.length===1){const host=inputUrl.hostname;
     if(['github.com','archive.org','commons.wikimedia.org','arxiv.org','www.arxiv.org','export.arxiv.org','zenodo.org','www.zenodo.org','librivox.org','www.librivox.org','doi.org','dx.doi.org','drive.google.com','docs.google.com','1drv.ms','onedrive.live.com','dropbox.com','www.dropbox.com'].includes(host)||host.endsWith('.sharepoint.com')){platformModule='fileSources';navigate('platforms');await fileSources.open(inputUrl.href);return;}

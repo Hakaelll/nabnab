@@ -253,8 +253,11 @@ html[data-input="pointer"] #field { transition: opacity var(--surface-entry) var
 .url-control #load:hover:enabled svg { transform: translateX(2px); }
 .url-control .source-clear { margin-inline: -8px; }
 .url-control:has(textarea:placeholder-shown) .source-clear, .has-batch .source-clear { display: none; }
-.source-hint { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); margin-inline: auto 8px; }
-.source-hint kbd { padding: 1px 5px; font: inherit; font-size: 11px; border: 1px solid var(--edge); border-radius: 5px; background: var(--glass-smoke); }
+.source-hint, .source-origin { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); margin-inline: auto 8px; }
+.source-hint kbd, .source-origin kbd { padding: 1px 5px; font: inherit; font-size: 11px; border: 1px solid var(--edge); border-radius: 5px; background: var(--glass-smoke); }
+.source-origin { min-width: 0; gap: 8px; }
+.source-origin .path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home-workspace:has(.source-preview) .source-origin { display: none; }
 .source-hint kbd:last-child { margin-right: 4px; }
 .has-media .source-hint, .has-batch .source-hint { display: none; }
 .has-media .url-control { min-height: 54px; border-radius: 14px; }
