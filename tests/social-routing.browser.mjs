@@ -2739,7 +2739,7 @@ try {
   const expanded = await appearance();
   assert.deepEqual(expanded, collapsed);
   assert.equal(expanded.blur, "none");
-  assert.match(expanded.tint, /^rgba\(9, 10, 12, 0\.0\d+\)$/);
+  assert.equal(expanded.tint, "rgba(0, 0, 0, 0)");
   const field = page.locator("#field");
   assert.ok(await field.evaluate(canvas => Number(getComputedStyle(canvas).opacity)) >= 0.4);
   await page.emulateMedia({contrast: "more"});

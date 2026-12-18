@@ -34,14 +34,12 @@
 .sidebar:has(.nav-item:focus-visible) {
   --sidebar-extent: var(--sidebar-open-width);
   --sidebar-label-opacity: 1;
-  border-color: var(--edge-quiet);
 }
 .sidebar:has(.nav-item:focus-visible) + .work-area { mask-image: var(--nav-overlap-mask); }
 @media (hover: hover) {
   .sidebar:hover:not([data-dismissed]) {
     --sidebar-extent: var(--sidebar-open-width);
     --sidebar-label-opacity: 1;
-    border-color: var(--edge-quiet);
   }
   .sidebar:hover:not([data-dismissed]) + .work-area { mask-image: var(--nav-overlap-mask); }
 }

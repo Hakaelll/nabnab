@@ -7,7 +7,7 @@
   --edge: #ffffff21; --edge-quiet: #ffffff10; --control-smoke: #0d0e10ed;
   --inset: inset 0 1px 0 #ffffff08, inset 0 -1px 2px #0005;
   --contact: 0 1px 2px #0004, 0 4px 12px #0002;
-  --glass-smoke: #111318; --glass-raised: #17191d; --nav-smoke: #090a0c12;
+  --glass-smoke: #111318; --glass-raised: #17191d; --nav-smoke: transparent;
   --glass-reflection: linear-gradient(155deg, #ffffff09 0%, #ffffff02 38%, transparent 64%);
   --nav-reflection: linear-gradient(160deg, #ffffff05, transparent 60%);
   --glass-blur: none; --ease-out: cubic-bezier(.23, 1, .32, 1);
