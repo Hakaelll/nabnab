@@ -1,6 +1,7 @@
 import "./quick-link.css";
 import { invoke } from "@tauri-apps/api/core";
 import { sourceUrls } from "./contracts";
+import { researchIdentifier } from "./research-origin";
 import { icon } from "./views-common";
 
 declare global {
@@ -12,15 +13,17 @@ const t = (spanish: string, english: string) => appearance?.english ? english : 
 document.documentElement.lang = appearance?.english ? "en" : "es";
 document.documentElement.classList.toggle("opaque", Boolean(appearance?.opaque));
 const main = document.querySelector("main")!;
-main.innerHTML = `<form aria-label="${t("Abrir enlace en nabnab", "Open link in nabnab")}">
+main.innerHTML = `<form aria-label="${t("Abrir en nabnab", "Open in nabnab")}">
   <img src="${import.meta.env.BASE_URL}emblem.png" alt="" width="19" height="19">
   <input type="text" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false" autofocus
-    aria-label="${t("Enlace", "Link")}" placeholder="${t("Pega un enlace", "Paste a link")}" aria-describedby="quick-link-error">
+    aria-label="${t("Enlace o identificador", "Link or identifier")}" placeholder="${t("Pega un enlace o un identificador", "Paste a link or identifier")}" aria-describedby="quick-link-error">
   <button type="submit" aria-label="${t("Analizar enlace", "Analyze link")}" title="${t("Analizar enlace", "Analyze link")}">${icon("arrow")}</button>
 </form><p id="quick-link-error" role="alert" hidden></p>`;
 const input = main.querySelector("input")!;
 const error = main.querySelector<HTMLParagraphElement>("#quick-link-error")!;
 const form = main.querySelector("form")!;
+const submit = main.querySelector("button")!;
+const invalidInput = () => t("Usa un enlace HTTP o HTTPS, o un identificador de arXiv o Zenodo.", "Use an HTTP or HTTPS link, or an arXiv or Zenodo identifier.");
 let closing = false;
 
 function showError(message = "") {
@@ -32,10 +35,14 @@ function showError(message = "") {
 async function close(url: string | null) {
   if (closing) return;
   closing = true;
+  form.setAttribute("aria-busy", "true");
+  submit.disabled = true;
   try { await invoke("quick_link_close", { url }); }
   catch (cause) {
     closing = false;
-    showError(String(cause) === "INVALID_QUICK_LINK" ? t("Pega un enlace HTTP o HTTPS.", "Paste an HTTP or HTTPS link.")
+    form.setAttribute("aria-busy", "false");
+    submit.disabled = false;
+    showError(String(cause) === "INVALID_QUICK_LINK" ? invalidInput()
       : t("No se pudo abrir nabnab.", "Could not open nabnab."));
     input.focus();
   }
@@ -43,15 +50,26 @@ async function close(url: string | null) {
 
 form.addEventListener("submit", event => {
   event.preventDefault();
+  const research = researchIdentifier(input.value);
+  if (research) {
+    void close(research.url);
+    return;
+  }
   const parsed = sourceUrls(input.value);
   if (parsed.invalid || parsed.truncated || parsed.urls.length !== 1) {
-    showError(t("Pega un enlace HTTP o HTTPS.", "Paste an HTTP or HTTPS link."));
+    showError(invalidInput());
     input.focus();
     return;
   }
   void close(parsed.urls[0]);
 });
-input.addEventListener("input", () => { if (!error.hidden) showError(); });
+input.addEventListener("input", () => {
+  if (!error.hidden) showError();
+  const research = researchIdentifier(input.value);
+  submit.title = research ? t(`Abrir ficha de ${research.provider}`, `Open ${research.provider} record`)
+    : t("Analizar enlace", "Analyze link");
+  submit.setAttribute("aria-label", submit.title);
+});
 window.addEventListener("keydown", event => {
   if (event.key === "Escape" && !event.isComposing) { event.preventDefault(); void close(null); }
 });
