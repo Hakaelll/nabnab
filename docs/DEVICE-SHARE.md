@@ -12,6 +12,8 @@ Antes de revisar, puedes quitar archivos de la lista del envío. Los demás sigu
 
 Si el dispositivo ya no está accesible al confirmar la revisión, nabnab vuelve a consultar los dispositivos y conserva lo que habías elegido enviar. Cuando esté accesible, pulsa **Actualizar dispositivos**. Si vuelve a aparecer el mismo dispositivo emparejado, recupera su selección y prepara una revisión nueva. Otro dispositivo con el mismo nombre requiere que lo elijas.
 
+Si falla la consulta de dispositivos, la lista anterior se retira hasta que una nueva actualización termine correctamente. Los archivos, el enlace o el texto preparados se conservan.
+
 Si un archivo de la selección falta en el disco, aparece por separado como no disponible. Pulsa **Quitar del envío** para revisar o empaquetar los archivos restantes. La entrada del archivo ausente sigue en Biblioteca.
 
 Al confirmar, nabnab vuelve a comprobar el tamaño y las marcas del archivo. Cuando el volumen comunica su identidad de archivo a Windows, también detecta si otro archivo ha ocupado la misma ruta con el mismo tamaño y fecha de modificación. En ese caso, prepara otra revisión antes de enviarlo.

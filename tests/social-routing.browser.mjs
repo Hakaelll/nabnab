@@ -401,8 +401,11 @@ const fixture = `
       Object.assign(job, {state: "pending", error: null, updatedAt: job.updatedAt + 1});
       return state;
     }
-    if (cmd === "device_share_status") return {state: "ready", share: true, shareText: true,
-      devices: fixture.phoneOffline ? [] : [{id: fixture.otherPhone ? "other-phone" : "paired-phone", name: "Test phone"}]};
+    if (cmd === "device_share_status") {
+      if (fixture.deviceQueryFailed) throw "Device query unavailable";
+      return {state: "ready", share: true, shareText: true,
+        devices: fixture.phoneOffline ? [] : [{id: fixture.otherPhone ? "other-phone" : "paired-phone", name: "Test phone"}]};
+    }
     if (cmd === "device_share_prepare") {
       const { selection } = args;
       const value = selection.kind === "link" ? selection.url : selection.kind === "text" ? selection.text : "";
@@ -1388,6 +1391,17 @@ try {
   await page.locator('[data-action="share-selected"]').click();
   await page.locator("#share-device").selectOption("paired-phone");
   const share = page.getByRole("dialog", {name: "Enviar a dispositivo"});
+  const shareAlert = share.getByRole("alert");
+  await page.evaluate(() => { fixture.deviceQueryFailed = true; });
+  await page.locator("#share-refresh").press("Enter");
+  await shareAlert.filter({hasText: "Device query unavailable"}).waitFor();
+  assert.equal(await page.locator('#share-device option[value="paired-phone"]').count(), 0);
+  assert.equal(await page.locator("#share-review").isDisabled(), true);
+  assert.equal(await shareAlert.evaluate(node => node === document.activeElement), true);
+  await share.getByText("clip.mp4", {exact: true}).waitFor();
+  await page.evaluate(() => { fixture.deviceQueryFailed = false; });
+  await page.locator("#share-refresh").press("Enter");
+  await page.waitForFunction(() => document.getElementById("share-device").value === "paired-phone");
   await page.locator("#share-review").press("Enter");
   const reviewHeading = share.getByRole("heading", {name: "Revisa antes de enviar"});
   await reviewHeading.waitFor();
@@ -1406,7 +1420,6 @@ try {
     fixture.phoneOffline = true;
     fixture.failShare("The paired device is no longer reachable. Review the selection again.");
   });
-  const shareAlert = share.getByRole("alert");
   await shareAlert.filter({hasText: "El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse."}).waitFor();
   assert.equal(await page.locator("#share-device").isDisabled(), true);
   assert.equal(await page.locator("#share-review").isDisabled(), true);

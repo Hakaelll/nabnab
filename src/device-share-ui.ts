@@ -35,6 +35,8 @@ export function createDeviceShare(hooks: Hooks) {
 
   const supported = () => mode === "text" ? status?.shareText : status?.share;
   const reachableDevice = () => status?.devices.find(device => device.id === deviceId);
+  const unavailableDevice = () => status?.state === "ready" && Boolean(deviceId) && !reachableDevice();
+  const deviceUnavailable = () => t("El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse.", "The device is no longer reachable. Refresh the list after it reconnects.");
   const textBytes = () => utf8.encode(text).byteLength;
   const textCount = (size: number) => `${size} / ${maxTextBytes} B`;
   const textLimitNote = (size: number) => size > maxTextBytes
@@ -153,7 +155,8 @@ export function createDeviceShare(hooks: Hooks) {
           ? `<label for="share-url">${t("Enlace HTTP o HTTPS", "HTTP or HTTPS link")}<input id="share-url" type="url" maxlength="2048" value="${h(link)}" ${busy ? "disabled" : ""}></label><p class="field-note">${t("Para enlaces privados o con firma, elige el archivo local en Archivos.", "For private or signed links, choose the local file under Files.")}</p>`
           : textField()}
         <label for="share-device">${t("Dispositivo emparejado", "Paired device")}<select id="share-device" ${busy || !devices.length ? "disabled" : ""}>${option("", t("Elige un dispositivo", "Choose a device"), selected?.id ?? "")}${devices.map(device => option(device.id, deviceLabel(device), selected?.id ?? "")).join("")}</select></label>
-        ${help ? `<p class="field-note" role="status">${h(help)}</p>` : ""}
+        ${unavailableDevice() && !busy && !error ? `<p class="field-note" role="status">${h(deviceUnavailable())}</p>`
+          : help ? `<p class="field-note" role="status">${h(help)}</p>` : ""}
         ${status?.state === "ready" && !supported() ? `<p class="field-note">${t("Esta instalación de KDE Connect no admite este tipo de envío.", "This KDE Connect installation does not support this share type.")}</p>` : ""}
         ${busy === "discover" ? `<p class="field-note" role="status">${t("Consultando KDE Connect…", "Checking KDE Connect…")}</p>` : ""}
         <div class="device-share-footer">${button("refresh", t("Actualizar dispositivos", "Refresh devices"), "quiet", Boolean(busy))}
@@ -172,17 +175,21 @@ export function createDeviceShare(hooks: Hooks) {
       if (revision === generation) {
         error = typeof cause === "string" ? cause : cause instanceof Error ? cause.message
           : t("No se pudo completar el envío.", "Could not complete the share.");
-        if (kind !== "discover") {
+        if (kind === "discover") {
+          status = null;
+        } else {
           const [devices] = await Promise.all([
             hooks.command<Status>("device_share_status").catch(() => null),
             mode === "files" ? hooks.refreshLibrary().catch(() => {}) : undefined,
           ]);
-          if (revision === generation && devices) {
+          if (revision === generation) {
             status = devices;
-            if (devices.state === "ready" && deviceId && !reachableDevice()) {
-              error = t("El dispositivo ya no está accesible. Actualiza la lista cuando vuelva a conectarse.", "The device is no longer reachable. Refresh the list after it reconnects.");
-            } else if (devices.state !== "ready") {
+            if (unavailableDevice()) {
+              error = deviceUnavailable();
+            } else if (devices && devices.state !== "ready") {
               error = t("KDE Connect no está disponible. Revisa la conexión antes de preparar otro envío.", "KDE Connect is unavailable. Check the connection before preparing another share.");
+            } else if (!devices) {
+              error += " " + t("Actualiza los dispositivos para volver a revisar el envío.", "Refresh devices to review the share again.");
             }
           }
         }
@@ -211,7 +218,13 @@ export function createDeviceShare(hooks: Hooks) {
   async function click(name: string, button: HTMLButtonElement) {
     if (name === "close" && busy !== "send") { dialog?.close(); return; }
     if (busy) return;
-    if (name === "refresh" || name === "choose") { await refresh(name === "choose"); return; }
+    if (name === "refresh" || name === "choose") {
+      if (await refresh(name === "choose")) {
+        const target = error ? ".device-share-error" : "#share-refresh";
+        dialog?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (name === "source" && sourceUrl) {
       mode = "link"; link = sourceUrl; error = ""; draw();
       dialog?.querySelector<HTMLInputElement>("#share-url")?.focus();
