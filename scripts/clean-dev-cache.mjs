@@ -3,8 +3,12 @@ import path from "node:path";
 
 const root = await realpath(path.resolve(import.meta.dirname, ".."));
 const args = process.argv.slice(2);
-const apply = args[0] === "--apply";
-if (args.length > Number(apply)) throw Error("Use npm run cache:dev [-- --apply].");
+const allowed = new Set(["--apply", "--build"]);
+if (args.some(arg => !allowed.has(arg)) || new Set(args).size !== args.length) {
+  throw Error("Use npm run cache:dev [-- [--build] [--apply]].");
+}
+const apply = args.includes("--apply");
+const build = args.includes("--build");
 
 async function localEntry(entry) {
   const info = await lstat(entry).catch(error => {
@@ -37,13 +41,26 @@ const folders = [
   "src-tauri/target/release/incremental",
   ...scratch.filter(name => /^(?:eng|ff)-[A-Za-z0-9]{6}$/.test(name)).map(name => `.cache/${name}`),
 ];
+if (build) {
+  for (const profile of ["debug", "release"]) {
+    for (const directory of ["build", "deps", ".fingerprint"]) {
+      folders.push(`src-tauri/target/${profile}/${directory}`);
+    }
+  }
+}
 
+const present = [];
 let total = 0;
 for (const relative of folders) {
   const directory = path.resolve(root, relative);
   if (!(await localEntry(directory))?.isDirectory()) continue;
   const bytes = await sizeOf(directory);
-  if (apply) await rm(directory, { recursive: true, maxRetries: 3, retryDelay: 100 });
+  present.push({ relative, directory, bytes });
+}
+for (const { relative, directory, bytes } of present) {
+  if (apply && (await localEntry(directory))?.isDirectory()) {
+    await rm(directory, { recursive: true, maxRetries: 3, retryDelay: 100 });
+  }
   total += bytes;
   console.log(`${relative}: ${bytes.toLocaleString("en-US")} bytes`);
 }

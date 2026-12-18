@@ -115,6 +115,8 @@ Development builds keep file and line numbers for nabnab in Rust backtraces. Car
 
 Run `npm run cache:dev` to measure the Vite cache, Cargo incremental files and scratch directories left by interrupted engine preparation. Stop Vite and wait for Cargo or engine preparation to finish before running `npm run cache:dev -- --apply`. The command keeps built executables, installers, prepared engines and app data.
 
+If Cargo's build intermediates take up too much space, preview them with `npm run cache:dev -- --build` and remove them with `npm run cache:dev -- --build --apply`. Cargo will rebuild those dependencies on the next compilation. The standalone app and installers remain available.
+
 To see how much space you can reclaim, run the dry run first. Close the development app before cleaning. The next development build recreates `src-tauri/target/debug/`. Manage app caches separately in **Settings → Sessions and privacy**.
 
 ```powershell
