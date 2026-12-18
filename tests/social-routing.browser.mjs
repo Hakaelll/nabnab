@@ -408,6 +408,11 @@ const fixture = `
       return ["upscale", "background", "stems"].map(id => ({id, installed: true, enabled: true, available: true}));
     }
     if (cmd === "optional_components" && fixture.translationComponents) return [...fixture.translationComponents, ...fixture.otherComponents];
+    if (cmd === "enable_component" && fixture.translationComponents) {
+      const component = fixture.translationComponents.find(item => item.id === args.id);
+      if (component) component.enabled = args.enabled;
+      return;
+    }
     if (cmd === "remove_component" && fixture.translationComponents) {
       fixture.translationComponents = fixture.translationComponents.map(item => item.id === args.id ? {...item, installed: false, enabled: false} : item);
       if (!fixture.translationComponents.some(item => item.installed)) {
@@ -1964,8 +1969,24 @@ try {
   await firstTranslation.getByText("20.0 MiB en disco", {exact: true}).waitFor();
   await secondTranslation.getByText("19.5 MiB en disco", {exact: true}).waitFor();
   const componentFilters = optional.getByRole("group", {name: "Filtrar componentes"});
+  const allComponents = componentFilters.getByRole("button", {name: "Todos", exact: true});
   const installedFilter = componentFilters.getByRole("button", {name: "Instalados", exact: true});
+  const disabledFilter = componentFilters.getByRole("button", {name: "Desactivados", exact: true});
   const uninstalledFilter = componentFilters.getByRole("button", {name: "Sin instalar", exact: true});
+  await firstTranslation.getByRole("button", {name: "Desactivar", exact: true}).press("Enter");
+  await disabledFilter.press("Enter");
+  await optional.getByText("Espacio recuperable", {exact: true}).waitFor();
+  await optional.getByRole("status").getByText("20.0 MiB", {exact: true}).waitFor();
+  assert.equal(await optional.getByRole("article").count(), 1);
+  await allComponents.press("Enter");
+  await secondTranslation.getByRole("button", {name: "Desactivar", exact: true}).press("Enter");
+  await disabledFilter.press("Enter");
+  await optional.getByRole("status").getByText("45.4 MiB", {exact: true}).waitFor();
+  await firstTranslation.getByRole("button", {name: "Activar", exact: true}).press("Enter");
+  await firstTranslation.waitFor({state: "hidden"});
+  assert.equal(await disabledFilter.evaluate(button => button === document.activeElement), true);
+  await secondTranslation.getByRole("button", {name: "Activar", exact: true}).press("Enter");
+  await optional.getByText("No hay componentes en esta vista.", {exact: true}).waitFor();
   await installedFilter.press("Enter");
   assert.equal(await installedFilter.getAttribute("aria-pressed"), "true");
   assert.equal(await optional.getByRole("article").first().getAttribute("aria-labelledby"), "component-name-documents");

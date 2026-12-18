@@ -47,7 +47,9 @@ const platforms:Platform[] = [
 interface Asset {id:string;position:number;title:string;author:string|null;kind:string;width:number|null;height:number|null;date:string|null}
 interface Gallery {warnings?:string[];id:string;origin:string;assets:Asset[];offset:number;hasMore:boolean}
 interface Component {id:string;name:string;version:string;size:number;installedSize?:number;sharedTranslationSize?:number;license:string;source:string;installed:boolean;enabled:boolean;available:boolean;note?:string|null}
-type ComponentScope = "all" | "installed" | "uninstalled";
+type ComponentScope = "all" | "installed" | "disabled" | "uninstalled";
+const isRemovable = (component: Component) => component.installed && component.id !== "voice" && component.id !== "capture";
+const isTranslation = (component: Component) => component.id.startsWith("translate-");
 interface Hooks {command:<T>(name:string,args?:Record<string,unknown>)=>Promise<T>;snapshot:()=>Snapshot;render:()=>void;refresh:()=>Promise<void>;t:Copy;openLink:(url:string,videoOnly?:boolean)=>void;notify:(message:string)=>void;showError:(error:unknown)=>void}
 export function createPlatformsController(hooks:Hooks){
   const {t}=hooks;const federatedAuth=createFederatedAuthController({command:hooks.command,render:hooks.render,notify:hooks.notify,showError:hooks.showError,t});const galleryAuth=createGalleryAuth({command:hooks.command,render:hooks.render,notify:hooks.notify,t});let consent=false;let query='',group:Group|'all'='all',current:Platform|null=null,url='',gallery:Gallery|null=null,busy=false,collection='',kind='all',minimum='',minimumHeight='',fromDate='',toDate='',components:Component[]|null=null;
@@ -84,7 +86,7 @@ export function createPlatformsController(hooks:Hooks){
       case 'gallery-queue':if(gallery){busy=true;hooks.render();try{const jobs=await hooks.command<Job[]>('queue_gallery',{galleryId:gallery.id,ids:[...selected],collection:collection.trim()||current?.name||'Galería',clientRequest:crypto.randomUUID()});await hooks.refresh();selected.clear();hooks.notify(jobs.length?t('Selección añadida a Descargas.','Selection added to Downloads.'):t('Estos archivos ya están en la cola.','These files are already queued.'));}finally{busy=false;hooks.render();}}return true;
       case 'component-scope': {
         const scope = button.dataset.id;
-        if (scope === "all" || scope === "installed" || scope === "uninstalled") {
+        if (scope === "all" || scope === "installed" || scope === "disabled" || scope === "uninstalled") {
           componentScope = scope;
           hooks.render();
         }
@@ -118,7 +120,15 @@ export function createPlatformsController(hooks:Hooks){
         }
         return true;
       }
-      case 'component-toggle':await hooks.command('enable_component',{id:button.dataset.id,enabled:button.dataset.enabled==='true'});components=await hooks.command<Component[]>('optional_components');hooks.render();return true;
+      case 'component-toggle': {
+        const restoreFocus = document.activeElement === button;
+        const id = button.dataset.id;
+        await hooks.command('enable_component', { id, enabled: button.dataset.enabled === 'true' });
+        await loadComponents();
+        hooks.render();
+        if (restoreFocus && document.activeElement === document.body) focusComponent(id);
+        return true;
+      }
       default:return false;
     }
   }
@@ -132,10 +142,12 @@ export function createPlatformsController(hooks:Hooks){
   async function loadComponents(){components=await hooks.command<Component[]>('optional_components');}
   function showComponent(target: string): string {
     const matches = components?.filter(component => target === "translation"
-      ? component.id.startsWith("translate-") : component.id === target) ?? [];
+      ? isTranslation(component) : component.id === target) ?? [];
     const component = matches.find(item => !item.installed || !item.enabled) ?? matches[0];
     if (!component) return "optional-components-title";
-    if (componentScope !== "all" && component.installed !== (componentScope === "installed")) componentScope = "all";
+    if (componentScope === "installed" && !component.installed
+      || componentScope === "uninstalled" && component.installed
+      || componentScope === "disabled" && (!component.installed || component.enabled)) componentScope = "all";
     return `component-name-${component.id}`;
   }
   function focusComponent(id: string | undefined) {
@@ -148,19 +160,28 @@ export function createPlatformsController(hooks:Hooks){
     const translationStorage = components?.find(component => component.sharedTranslationSize !== undefined)?.sharedTranslationSize;
     const installed = components?.filter(component => component.installed) ?? [];
     const uninstalled = components?.filter(component => !component.installed) ?? [];
-    const measured = installed.reduce((sum, component) => sum + (component.installedSize ?? 0), translationStorage ?? 0);
-    const hasUnknown = installed.some(component => component.size > 0 && component.installedSize == null);
+    const disabled = installed.filter(component => !component.enabled);
+    const measuringDisabled = componentScope === "disabled";
+    const measuredComponents = measuringDisabled ? disabled.filter(isRemovable) : installed;
+    const disabledTranslation = disabled.some(isTranslation);
+    const includeShared = !measuringDisabled || disabledTranslation && !installed.some(component => component.enabled && isTranslation(component));
+    const measured = measuredComponents.reduce((sum, component) => sum + (component.installedSize ?? 0),
+      includeShared ? translationStorage ?? 0 : 0);
+    const hasUnknown = measuredComponents.some(component => component.size > 0 && component.installedSize == null);
+    const storageLabel = measuringDisabled
+      ? hasUnknown ? t("Espacio recuperable medido", "Measured reclaimable space") : t("Espacio recuperable", "Reclaimable space")
+      : hasUnknown ? t("Espacio medido", "Measured space") : t("En disco", "On disk");
     const filters = [
       ["all", t("Todos", "All"), components?.length ?? 0],
       ["installed", t("Instalados", "Installed"), installed.length],
+      ["disabled", t("Desactivados", "Disabled"), disabled.length],
       ["uninstalled", t("Sin instalar", "Not installed"), uninstalled.length],
     ] as const;
-    const visible = componentScope === "installed"
-      ? installed.sort((left, right) => (right.installedSize ?? -1) - (left.installedSize ?? -1))
+    const sorted = (entries: Component[]) => entries.sort((left, right) => (right.installedSize ?? -1) - (left.installedSize ?? -1));
+    const visible = componentScope === "installed" ? sorted(installed) : measuringDisabled ? sorted(disabled)
       : componentScope === "uninstalled" ? uninstalled : components;
     const rows = visible?.map(component => {
       const id = h(component.id);
-      const removable = component.installed && component.id !== "voice" && component.id !== "capture";
       const installing = installingComponent === component.id;
       const status = component.installed
         ? component.enabled ? t("Activado", "Enabled") : t("Desactivado", "Disabled")
@@ -184,7 +205,7 @@ export function createPlatformsController(hooks:Hooks){
           <div class="component-actions">${component.installed
             ? `<button type="button" id="component-primary-${id}" class="button secondary" data-action="component-toggle" data-id="${id}" data-enabled="${!component.enabled}">${component.enabled ? t("Desactivar", "Disable") : t("Activar", "Enable")}</button>`
             : `<button type="button" id="component-primary-${id}" class="button secondary" data-action="component-install" data-id="${id}" ${installingComponent || !component.available ? "disabled" : ""}>${installLabel}</button>`}
-            ${removable ? `<button type="button" class="button quiet" data-action="component-remove" data-id="${id}">${t("Eliminar", "Remove")}</button>` : ""}</div>
+            ${isRemovable(component) ? `<button type="button" class="button quiet" data-action="component-remove" data-id="${id}">${t("Eliminar", "Remove")}</button>` : ""}</div>
         </div></article>`;
     }).join("");
     return `<section class="optional-components" aria-labelledby="optional-components-title">
@@ -193,9 +214,9 @@ export function createPlatformsController(hooks:Hooks){
       ${components?.length ? `<div class="component-toolbar">
         <div class="segmented component-scopes" role="group" aria-label="${t("Filtrar componentes", "Filter components")}">${filters.map(([id, label, count]) => `
           <button type="button" class="button quiet" id="component-scope-${id}" data-action="component-scope" data-id="${id}" aria-pressed="${componentScope === id}">${label}<small aria-hidden="true">${count}</small></button>`).join("")}</div>
-        ${componentScope === "installed" && measured > 0 ? `<p class="component-measure" role="status"><strong>${mib(measured)}</strong><span>${hasUnknown ? t("Espacio medido", "Measured space") : t("En disco", "On disk")}</span></p>` : ""}
+        ${(componentScope === "installed" || measuringDisabled) && measured > 0 ? `<p class="component-measure" role="status"><strong>${mib(measured)}</strong><span>${storageLabel}</span></p>` : ""}
       </div>` : ""}
-      ${translationStorage !== undefined && componentScope !== "uninstalled" ? `<p class="field-note component-size">${t(
+      ${translationStorage !== undefined && componentScope !== "uninstalled" && (!measuringDisabled || disabledTranslation) ? `<p class="field-note component-size">${t(
         `${mib(translationStorage)} en disco para el motor y el vocabulario compartidos de traducción. Se liberan al quitar la última dirección instalada.`,
         `${mib(translationStorage)} on disk for the shared translation engine and vocabulary. Remove the last installed language direction to reclaim it.`)}</p>` : ""}
       <div class="component-list">${visible ? rows || `<p class="field-note" role="status">${t("No hay componentes en esta vista.", "No components in this view.")}</p>`
