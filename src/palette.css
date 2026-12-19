@@ -112,6 +112,7 @@
   line-height: 1.35;
 }
 .palette-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-copy .palette-path { direction: rtl; text-align: left; }
 .palette-copy small, .palette-kind, .palette-footer { font-size: 12px; color: var(--palette-muted, var(--muted)); }
 .palette-kind { padding-left: 5px; }
 .palette-empty {
@@ -134,6 +135,9 @@
   border-top: 1px solid var(--border);
   background: var(--palette-footer, var(--secondary));
 }
+.palette-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.palette-scope .button { min-height: 28px; padding: 3px 7px; color: var(--palette-muted, var(--muted)); }
+.palette-scope .button[aria-pressed="true"] { border-color: var(--edge); color: var(--text); background: var(--hover); }
 @media (prefers-contrast: more) {
   .palette-field, #palette-results [role="option"][aria-selected="true"] { border-color: var(--auxiliary); }
 }

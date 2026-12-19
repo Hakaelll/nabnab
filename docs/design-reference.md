@@ -26,6 +26,8 @@ Inicio y las demás secciones comparten el marco y el acceso **Buscar en nabnab*
 
 **Ctrl + K** abre la búsqueda desde la barra de título. Escribe el nombre de una herramienta, sección o archivo. Puedes omitir las tildes y combinar palabras del nombre y la categoría. Los nombres exactos aparecen primero, incluso cuando la biblioteca contiene muchas coincidencias por etiquetas. Los títulos largos tienen hasta dos líneas. Usa **↑** y **↓** o el puntero para seleccionar, **Intro** para abrir y **Esc** para volver al control anterior. La búsqueda reutiliza el emblema de Inicio, su desenfoque local y la línea de selección de las vistas de trabajo. El texto auxiliar gana contraste sobre la superficie translúcida. Con transparencia reducida o contraste alto, el panel es opaco. [Búsqueda en la ventana compacta](search-nabnab.webp)
 
+**Buscar en texto** limita los resultados a frases de subtítulos, artículos y OCR. La búsqueda por archivo admite el nombre de una carpeta y mantiene visible el final de las rutas largas.
+
 En **Herramientas**, cambia de categoría para ver sus operaciones. Cada grupo tiene un dibujo lineal propio. El formulario aparece al elegir una operación. En **Ajustes → Apariencia** puedes reducir el movimiento o usar superficies opacas. [Índice de herramientas](tools-workbench.png)
 
 Tokens canónicos: fondo `#090A0C`, secundario `#101114`, elevado `#17191D`, hover `#1E2126`, borde `#2B2E34`, texto `#F2F2F3`, secundario `#B2B5BD`, auxiliar `#858A95`, acción clara `#E9EBEF`. Espaciado 4/8/12/16/24/32, controles 36–40 px, radios 8–10 px y paneles 12–14 px. Fuente de sistema, 13–15 px habitual, títulos 20–24 px.

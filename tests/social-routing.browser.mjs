@@ -51,8 +51,13 @@ const fixture = `
       state.library.push({id: "metadata-" + index, name: "Dataset " + index + ".csv",
         path: "C:/Downloads/Dataset " + index + ".csv", kind: "file", duration: null, size: 64, collections: [], tags: [title]});
     }
-    state.library.push({id: "exact", name: title, path: "C:/Downloads/" + title,
+    state.library.push({id: "exact", name: title, path: "C:/Downloads/Final archive/" + title,
       kind: "file", duration: null, size: 64, collections: [], tags: []});
+    state.library.push({id: "late-subtitle", name: "Atlantic briefing.mp4", path: "C:/Downloads/Atlantic briefing.mp4",
+      kind: "video", duration: 30, size: 4096, collections: [], tags: [], details: {
+        bookmarks: [], chapters: [], sourceIds: [],
+        tracks: [{id: "captions", language: "es", segments: [{text: title, start: 5, end: 9}]}],
+      }});
     state.settings.reducedTransparency = false;
     fixture.paletteTitle = title;
   }
@@ -337,7 +342,10 @@ const fixture = `
       state.jobs = state.jobs.map(job => args.ids.includes(job.id) ? {...job, progress: null} : job);
       return state;
     }
-    if (cmd === "library_search" && ["?palette-ranking", "?course-notes", "?remove-playing"].includes(location.search)) return [];
+    if (cmd === "library_search" && location.search === "?palette-ranking") return args.query.startsWith("observacion de corrientes") ? [
+      {kind: "ocr", fileId: "exact", title: "Texto del escaneo", excerpt: fixture.paletteTitle},
+    ] : [];
+    if (cmd === "library_search" && ["?course-notes", "?remove-playing"].includes(location.search)) return [];
     if (cmd === "remove_library") {
       state.library = state.library.filter(item => item.id !== args.id);
       return state;
@@ -2968,6 +2976,18 @@ try {
   assert.equal(await palette.getByRole("option").nth(1).getAttribute("aria-selected"), "true");
   await query.press("ArrowUp");
   assert.equal(await query.getAttribute("aria-activedescendant"), await exactMatch.getAttribute("id"));
+  const searchText = palette.getByRole("button", {name: "Buscar en texto", exact: true});
+  await searchText.press("Enter");
+  await palette.getByRole("status").filter({hasText: "2 resultados"}).waitFor();
+  assert.equal(await searchText.getAttribute("aria-pressed"), "true");
+  await palette.getByRole("option").filter({hasText: /Atlantic briefing\.mp4 · 0:05/}).waitFor();
+  await palette.getByRole("option").filter({hasText: "Texto del escaneo"}).waitFor();
+  assert.equal(await query.evaluate(input => input === document.activeElement), true);
+  await searchText.press("Enter");
+  await query.fill("Final archive");
+  const byFolder = palette.getByRole("option").filter({hasText: title});
+  await byFolder.waitFor();
+  assert.equal(await byFolder.locator(".palette-path").getAttribute("title"), "C:/Downloads/Final archive/");
   await query.press("Escape");
   await palette.waitFor({state: "hidden"});
   assert.equal(await searchTrigger.evaluate(trigger => trigger === document.activeElement), true);

@@ -9,6 +9,7 @@ interface Result {
   kind: string;
   label: string;
   context: string;
+  pathContext?: boolean;
   glyph?: Icon;
   run(): void | Promise<void>;
 }
@@ -39,6 +40,8 @@ export function createPalette(hooks: Hooks) {
   let list: HTMLUListElement;
   let status: HTMLElement;
   let clear: HTMLButtonElement;
+  let textToggle: HTMLButtonElement;
+  let textOnly = false;
   let results: Result[] = [];
   let selected = 0, generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -51,29 +54,33 @@ export function createPalette(hooks: Hooks) {
       const normalized = searchKey(text);
       return words.every(word => normalized.includes(word));
     };
-    const actions: Result[] = [
+    const actions: Result[] = textOnly ? [] : [
       { id: "prepare", kind: t("Acción", "Action"), label: t("Preparar lote", "Prepare batch"),
         context: t("Inicio · enlaces y archivos .txt", "Home · links and .txt files"), glyph: "paste", run: hooks.prepare },
       { id: "source-add", kind: t("Acción", "Action"), label: t("Añadir fuente", "Add source"),
         context: t("Biblioteca · seguir una fuente", "Library · follow a source"), glyph: "add", run: hooks.addSource },
       ...hooks.destinations(query),
     ];
-    for (const preset of snapshot.presets ?? []) actions.push({ id: `preset:${preset.id}`, kind: t("Ajuste", "Preset"),
-      label: preset.name, context: t("Ajustes reutilizables", "Reusable presets"), glyph: "settings", run: () => hooks.preset(preset.id) });
-    for (const name of snapshot.collections) actions.push({ id: `collection:${name}`, kind: t("Colección", "Collection"),
-      label: name, context: t("Colección manual", "Manual collection"), glyph: "folder", run: () => hooks.collection(name) });
-    for (const collection of snapshot.smartCollections ?? []) actions.push({ id: `smart:${collection.id}`, kind: t("Colección", "Collection"),
-      label: collection.name, context: t("Colección inteligente", "Smart collection"), glyph: "folder", run: () => hooks.collection(`smart:${collection.id}`) });
-    for (const source of snapshot.sources ?? []) actions.push({ id: `source:${source.id}`, kind: t("Fuente", "Source"),
-      label: source.name, context: source.url, glyph: "link", run: () => hooks.source(source.id) });
+    if (!textOnly) {
+      for (const preset of snapshot.presets ?? []) actions.push({ id: `preset:${preset.id}`, kind: t("Ajuste", "Preset"),
+        label: preset.name, context: t("Ajustes reutilizables", "Reusable presets"), glyph: "settings", run: () => hooks.preset(preset.id) });
+      for (const name of snapshot.collections) actions.push({ id: `collection:${name}`, kind: t("Colección", "Collection"),
+        label: name, context: t("Colección manual", "Manual collection"), glyph: "folder", run: () => hooks.collection(name) });
+      for (const collection of snapshot.smartCollections ?? []) actions.push({ id: `smart:${collection.id}`, kind: t("Colección", "Collection"),
+        label: collection.name, context: t("Colección inteligente", "Smart collection"), glyph: "folder", run: () => hooks.collection(`smart:${collection.id}`) });
+      for (const source of snapshot.sources ?? []) actions.push({ id: `source:${source.id}`, kind: t("Fuente", "Source"),
+        label: source.name, context: source.url, glyph: "link", run: () => hooks.source(source.id) });
+    }
     const fileKind = t("Archivo", "File");
     const fileResult = (file: Snapshot["library"][number]): Result => ({
       id: `file:${file.id}`, kind: fileKind, label: file.name,
-      context: file.missing ? t("No disponible en disco", "Unavailable on disk") : file.path,
+      context: file.missing ? t("No disponible en disco", "Unavailable on disk") : file.path.replace(/[^\\/]+$/, ""),
+      pathContext: !file.missing,
       glyph: file.kind === "audio" || file.kind === "video" || file.kind === "image" ? file.kind : "file",
       run: () => hooks.inspect(file.id),
     });
     if (!query) {
+      if (textOnly) return [];
       const shortcuts = actions.slice(0, 12);
       return [...shortcuts, ...snapshot.library.slice(0, 16 - shortcuts.length).map(fileResult)];
     }
@@ -81,6 +88,7 @@ export function createPalette(hooks: Hooks) {
     const limit = 80;
     const ranked: Result[][] = [[], [], [], []];
     let matched = 0;
+    const filledCues = () => (textOnly ? ranked[3].length : matched) >= limit;
     const rank = (label: string) => {
       const normalized = searchKey(label);
       return normalized === needle ? 3 : normalized.startsWith(needle) ? 2 : words.every(word => normalized.includes(word)) ? 1 : 0;
@@ -94,20 +102,25 @@ export function createPalette(hooks: Hooks) {
       if (matches(`${result.label} ${result.kind} ${result.context}`)) add(result, rank(result.label));
     }
     for (const file of snapshot.library) {
-      const priority = rank(file.name);
-      if (ranked[priority].length < limit && (priority > 0 || matches(`${fileKind} ${metadataText(file)}`))) {
-        add(fileResult(file), priority);
+      if (!textOnly) {
+        const priority = rank(file.name);
+        if (ranked[priority].length < limit && (priority > 0 || matches(`${fileKind} ${metadataText(file)} ${file.path}`))) {
+          add(fileResult(file), priority);
+        }
       }
-      if (matched >= limit) continue;
+      if (filledCues()) {
+        if (textOnly) break;
+        continue;
+      }
       for (const track of detailsFor(file).tracks) {
         for (const [index, segment] of track.segments.entries()) {
-          if (matched >= limit) break;
+          if (filledCues()) break;
           const priority = rank(segment.text);
           if (priority > 0) add({ id: `cue:${file.id}:${track.id}:${index}`, kind: t("Subtítulo", "Subtitle"),
             label: segment.text, context: `${file.name} · ${durationLabel(segment.start)} · ${track.language}`,
             glyph: "captions", run: () => hooks.inspect(file.id, segment.start) }, priority);
         }
-        if (matched >= limit) break;
+        if (filledCues()) break;
       }
     }
     return ranked.reverse().flat().slice(0, limit);
@@ -133,7 +146,9 @@ export function createPalette(hooks: Hooks) {
     list.innerHTML = results.length ? results.map((result, index) =>
       `<li id="palette-option-${index}" role="option" aria-selected="false" data-palette-index="${index}">
         <span class="palette-glyph">${icon(result.glyph ?? "document")}</span>
-        <span class="palette-copy"><strong>${h(result.label)}</strong>${result.context ? `<small>${h(result.context)}</small>` : ""}</span>
+        <span class="palette-copy"><strong>${h(result.label)}</strong>${result.context ? result.pathContext
+          ? `<small class="palette-path" title="${h(result.context)}"><bdi>${h(result.context)}</bdi></small>`
+          : `<small>${h(result.context)}</small>` : ""}</span>
         <span class="palette-kind">${h(result.kind)}</span>
       </li>`).join("") : `<li class="palette-empty" role="presentation">${icon("search")}<span>${h(message ||
         t("Sin coincidencias. Prueba con otro nombre.", "No matches. Try another name."))}</span></li>`;
@@ -147,13 +162,20 @@ export function createPalette(hooks: Hooks) {
     const request = ++generation;
     const query = input.value.trim();
     clear.hidden = !input.value;
+    if (textOnly && query.length < 2) {
+      show([], t("Escribe una frase para buscar en subtítulos o documentos.", "Enter a phrase to search subtitles or documents."));
+      return;
+    }
     const local = find(query);
     const search = hooks.search;
     if (!search || query.length < 2) { show(local); return; }
     show(local, t("Buscando en documentos…", "Searching documents…"));
     timer = setTimeout(() => {
       void search(query).then(found => {
-        if (dialog.open && request === generation) show([...local, ...found], "", true);
+        if (dialog.open && request === generation) {
+          const localMatches = textOnly && found.length ? local.slice(0, Math.max(40, 80 - found.length)) : local;
+          show([...localMatches, ...found], "", true);
+        }
       }).catch(() => {
         if (dialog.open && request === generation) show(local, t("No se pudo buscar en documentos.", "Could not search documents."), true);
       });
@@ -173,6 +195,7 @@ export function createPalette(hooks: Hooks) {
   function open() {
     if (dialog.open) { input.focus(); input.select(); return; }
     previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    textOnly = false;
     dialog.innerHTML = `<div class="palette-field">
       <span class="source-emblem" aria-hidden="true"></span>
       <label id="palette-label" class="sr-only" for="palette-query">${t("Buscar en nabnab", "Search nabnab")}</label>
@@ -182,12 +205,14 @@ export function createPalette(hooks: Hooks) {
       <button id="palette-close" type="button" aria-label="${t("Cerrar búsqueda", "Close search")}"><kbd>Esc</kbd></button>
     </div>
     <ul id="palette-results" role="listbox" aria-label="${t("Resultados", "Results")}"></ul>
-    <div class="palette-footer"><span id="palette-status" role="status"></span>
+    <div class="palette-footer"><div class="palette-scope"><button id="palette-text-toggle" class="button quiet" type="button" aria-pressed="false">${icon("captions")}${t("Buscar en texto", "Search text")}</button>
+      <span id="palette-status" role="status"></span></div>
       <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> ${t("elegir", "select")} <kbd>↵</kbd> ${t("abrir", "open")}</span></div>`;
     input = dialog.querySelector<HTMLInputElement>("#palette-query")!;
     list = dialog.querySelector<HTMLUListElement>("#palette-results")!;
     status = dialog.querySelector<HTMLElement>("#palette-status")!;
     clear = dialog.querySelector<HTMLButtonElement>("#palette-clear")!;
+    textToggle = dialog.querySelector<HTMLButtonElement>("#palette-text-toggle")!;
     dialog.showModal();
     update();
     input.focus();
@@ -213,6 +238,13 @@ export function createPalette(hooks: Hooks) {
     if (event.target === dialog || event.target instanceof Element && event.target.closest("#palette-close")) { close(); return; }
     if (event.target instanceof Element && event.target.closest("#palette-clear")) {
       input.value = "";
+      update();
+      input.focus();
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest("#palette-text-toggle")) {
+      textOnly = !textOnly;
+      textToggle.setAttribute("aria-pressed", String(textOnly));
       update();
       input.focus();
       return;
