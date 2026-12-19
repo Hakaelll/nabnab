@@ -176,6 +176,13 @@ const fixture = `
           playbackPosition, lastPlayedAt: gap && chapter === 1 ? 3 : chapter, chapters: [], bookmarks: []}});
     }
   }
+  if (location.search === "?audio-tags") {
+    for (let index = 1; index <= 5; index++) {
+      state.library.push({id: "tag-" + index, path: "C:/Downloads/Track " + index + ".mp3",
+        name: "Track " + index + ".mp3", kind: "audio", size: 4096, duration: 30, collections: [], tags: [],
+        details: {sourceIds: [], audio: {artist: "Artist " + index, genre: "Jazz"}}});
+    }
+  }
   if (location.search === "?librivox-shelf") {
     const sourceUrl = "https://librivox.org/api/feed/audiobooks/id/123";
     const bookTitle = "Edición de prueba";
@@ -699,7 +706,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?audio-tags", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -1880,6 +1887,24 @@ try {
   await missingOnly.press("Enter");
   await page.locator('#audio-play-book-2').waitFor();
   assert.equal(await page.locator("#audio-query").evaluate(node => node === document.activeElement), true);
+
+  await page.goto(base + "?audio-tags");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="audio"]').click();
+  for (let index = 1; index <= 5; index++) await page.locator(`[data-action="audio-select"][data-id="tag-${index}"]`).check();
+  await page.getByRole("button", {name: "Editar etiquetas", exact: true}).click();
+  await page.locator('[data-action="audio-tag-enable"][data-field="artist"]').check();
+  await page.locator('[data-action="audio-tag-enable"][data-field="genre"]').check();
+  await page.locator("#audio-tag-genre").fill("Jazz");
+  await page.getByRole("button", {name: "Previsualizar cambios", exact: true}).press("Enter");
+  const tagPreview = page.getByRole("region", {name: "Previsualización de etiquetas"});
+  const tagFile = tagPreview.getByRole("combobox", {name: "Archivo para comparar"});
+  assert.equal(await tagPreview.getByRole("heading").evaluate(heading => heading === document.activeElement), true);
+  await tagFile.selectOption("tag-5");
+  const artistComparison = tagPreview.getByRole("row").filter({hasText: "Artist 5"});
+  await artistComparison.getByRole("cell", {name: "Se borra", exact: true}).waitFor();
+  await tagPreview.getByRole("cell", {name: "Sin cambios", exact: true}).waitFor();
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "audio_tags_edit")), false);
 
   await page.goto(base + "?librivox-shelf");
   await page.locator('button[data-page="platforms"]').click();

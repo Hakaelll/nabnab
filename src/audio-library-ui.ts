@@ -129,7 +129,7 @@ interface TrackView {
   offset: number;
   shelfOffset: number;
   selected: Set<string>;
-  tags: { patch: Partial<Record<TagField, string>>; preview: boolean } | null;
+  tags: { patch: Partial<Record<TagField, string>>; preview: boolean; previewId?: string } | null;
 }
 
 function createTrackView(): TrackView {
@@ -507,6 +507,26 @@ export function createAudioLibrary(hooks: Hooks) {
       ${action("audio-inspect", t("Detalles del archivo", "File details"), "info", "icon-button", `data-id="${h(item.id)}"`)}</li>`;
   }
 
+  function tagComparison(affected: LibraryItem[], tags: NonNullable<TrackView["tags"]>, fields: TagField[]) {
+    const item = affected.find(file => file.id === tags.previewId) ?? affected[0];
+    if (!item) return "";
+    return `<section class="audio-tag-preview" aria-labelledby="audio-tag-preview-heading">
+      <h3 id="audio-tag-preview-heading" tabindex="-1">${t("Previsualización de etiquetas", "Tag preview")}</h3>
+      ${affected.length > 1 ? `<label for="audio-tag-preview-file">${t("Archivo para comparar", "File to compare")}
+        <select id="audio-tag-preview-file">${affected.map(file => option(file.id, file.name, item.id)).join("")}</select></label>`
+        : `<strong>${h(item.name)}</strong>`}
+      <table><thead><tr><th scope="col">${t("Etiqueta", "Tag")}</th><th scope="col">${t("Actual", "Current")}</th>
+        <th scope="col">${t("Al guardar", "After saving")}</th></tr></thead><tbody>
+      ${fields.map(field => {
+        const previous = String(item.details?.audio?.[field] ?? "");
+        const value = tags.patch[field]?.trim() ?? "";
+        const next = value && (field === "disc" || field === "track") ? String(Number(value)) : value;
+        return `<tr><th scope="row">${h(tagName(field))}</th><td>${h(previous || "—")}</td>
+          <td>${previous === next ? t("Sin cambios", "Unchanged") : next ? h(next) : t("Se borra", "Cleared")}</td></tr>`;
+      }).join("")}</tbody></table>
+    </section>`;
+  }
+
   function editTags() {
     const { tags, selected } = views[category];
     if (!tags) return "";
@@ -519,8 +539,7 @@ export function createAudioLibrary(hooks: Hooks) {
         `<div><label><input type="checkbox" data-action="audio-tag-enable" data-field="${field}" ${patch[field] !== undefined ? "checked" : ""} ${disabled()}> ${tagName(field)}</label>
         <input id="audio-tag-${field}" aria-label="${h(tagName(field))}" ${field === "disc" || field === "track" ? 'type="number" min="1" max="65535"' : 'maxlength="256"'} value="${h(patch[field] ?? "")}" ${patch[field] === undefined || busy ? "disabled" : ""}></div>`).join("")}</div>
       <p class="field-note">${t("Se guardan en nabnab. Los archivos de audio se conservan.", "Changes are saved in nabnab. Audio files are preserved.")}</p>
-      ${tagPreview ? `<div class="audio-tag-preview" role="region" aria-label="${t("Previsualización de etiquetas", "Tag preview")}"><strong>${affected.length} ${t("archivos", "files")}</strong>
-        ${affected.slice(0, 4).map(item => `<div><span>${h(audioTitle(item))}</span><ul>${changed.map(field => `<li>${tagName(field)} · ${h(item.details?.audio?.[field] ?? "—")} → ${h(patch[field] || "—")}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
+      ${tagPreview ? tagComparison(affected, tags, changed) : ""}
       <div class="button-group"><button type="submit" class="button primary" ${busy || !changed.length ? "disabled" : ""}>${tagPreview ? t("Guardar etiquetas", "Save tags") : t("Previsualizar cambios", "Preview changes")}</button>
       ${tagPreview ? action("audio-tag-copies", t("Crear copias con etiquetas", "Create tagged copies"), "copy", "secondary",
         busy || affected.some(item => item.missing || !/\.(mp3|m4a|m4b|flac|ogg|opus)$/i.test(item.name)) ? "disabled" : "") : ""}</div>
@@ -1229,6 +1248,9 @@ export function createAudioLibrary(hooks: Hooks) {
       hooks.render(); return true;
     }
     switch (element.id) {
+      case "audio-tag-preview-file":
+        if (tags?.preview && selected.has(element.value)) { tags.previewId = element.value; hooks.render(); }
+        return true;
       case "audio-artist": artist = element.value; break;
       case "audio-album": album = element.value; break;
       case "audio-genre": genre = element.value; break;
@@ -1262,7 +1284,12 @@ export function createAudioLibrary(hooks: Hooks) {
     const view = views[category];
     const { tags, selected } = view;
     if (!tags || !form.reportValidity()) return true;
-    if (!tags.preview) { tags.preview = true; hooks.render(); return true; }
+    if (!tags.preview) {
+      tags.preview = true;
+      hooks.render();
+      document.getElementById("audio-tag-preview-heading")?.focus({ preventScroll: true });
+      return true;
+    }
     await run(async () => {
       await hooks.command("audio_tags_edit", { ids: [...selected], patch: tags.patch });
       view.tags = null;

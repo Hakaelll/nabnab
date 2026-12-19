@@ -46,6 +46,8 @@ Abre un M4B desde la **Estantería** para ver sus capítulos antes de reproducir
 
 Selecciona pistas para crear una lista, añadirlas a una existente o editar sus etiquetas. Puedes cambiar el orden y quitar entradas desde **Listas → Editar lista**. La previsualización de etiquetas muestra los campos que cambiarán. **Guardar etiquetas** actualiza la base de nabnab. **Crear copias con etiquetas** usa la cola para generar archivos nuevos y compara la huella de los flujos de audio antes de incorporarlos a Biblioteca. Se probaron MP3, M4A, M4B, FLAC, OGG y Opus con los motores de producción. Los originales se conservan.
 
+En un lote, **Archivo para comparar** permite revisar los valores actuales y nuevos de cada pista. La tabla distingue los campos que se borrarán de los que ya coinciden.
+
 Desde la pista actual, **Elegir portada** permite asociar un JPEG, PNG o WebP local. Quitar la asociación vuelve a mostrar la portada incrustada cuando está disponible.
 
 **Letras locales** lee el LRC que acompaña a la pista. **Asociar archivo LRC** permite elegir otro archivo local. El panel marca la línea actual y se actualiza al cambiar de pista. Pulsa una línea para saltar a su marca de tiempo o desactiva **Seguir letra** para recorrer la lista a tu ritmo. Las líneas con la misma marca aparecen juntas.
