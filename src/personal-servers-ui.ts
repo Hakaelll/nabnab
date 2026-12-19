@@ -130,6 +130,17 @@ export function createPersonalServers(hooks: Hooks) {
     await run("save", async () => { status = await hooks.command<ServerStatus>("personal_servers_status"); });
   }
 
+  function selectCopyReference(contentId: string): string | null {
+    if (busy) return null;
+    if (error?.operation === "save") throw new Error(error.message);
+    const reference = status?.references.find(entry => entry.contentId === contentId);
+    if (!reference) return null;
+    referenceId = reference.id;
+    referenceQuery = "";
+    referenceCopyFilter = "all";
+    return reference.id;
+  }
+
   function rememberSelection() {
     if (!serverId || reviewing) return;
     const files = entries ? selectedEntries() : pendingRefresh;
@@ -752,6 +763,6 @@ export function createPersonalServers(hooks: Hooks) {
     return true;
   }
 
-  return { load, renderBrowser, renderConnections, renderReferences, handleInput, handleSubmit, handleClick,
+  return { load, selectCopyReference, renderBrowser, renderConnections, renderReferences, handleInput, handleSubmit, handleClick,
     reviewCopy: (id: string, selection: PersonalSelection) => openReview({ kind: "copy", id, selection }) };
 }

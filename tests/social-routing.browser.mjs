@@ -1686,6 +1686,24 @@ try {
 
   await page.goto(base + "?references");
   await page.locator('button[data-page="library"]').click();
+  const inspectLocalArchive = page.locator('[data-action="inspect-media"][data-id="local-archive"]');
+  await inspectLocalArchive.click();
+  const findOrigin = page.getByRole("button", {name: "Buscar referencia de origen", exact: true});
+  await findOrigin.press("Enter");
+  const originReference = page.locator('[data-action="personal-reference"][data-id="archive-reference"]');
+  await originReference.waitFor();
+  assert.equal(await originReference.getAttribute("aria-pressed"), "true");
+  assert.equal(await originReference.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_server_browse")), false);
+  await page.evaluate(() => { fixture.server.references.find(reference => reference.id === "archive-reference").contentId = "personal:updated-archive"; });
+  await page.locator('[data-action="library-section"][data-section="files"]').click();
+  await inspectLocalArchive.click();
+  await findOrigin.press("Enter");
+  await page.getByText("No hay una referencia guardada para esta versión.", {exact: true}).waitFor();
+  assert.equal(await findOrigin.isVisible(), true);
+
+  await page.goto(base + "?references");
+  await page.locator('button[data-page="library"]').click();
   await page.locator('[data-action="library-section"][data-section="references"]').click();
   const referenceRow = page.locator('[data-action="personal-reference"][data-id="reference"]');
   const olderReference = page.locator('[data-action="personal-reference"][data-id="older-reference"]');

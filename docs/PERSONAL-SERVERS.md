@@ -16,6 +16,8 @@ En **Referencias**, busca por nombre de archivo, carpeta o servidor. Combina la 
 
 **Ver en Biblioteca** abre los detalles de la copia guardada dentro de nabnab. Desde allí puedes organizarla o enviarla a una herramienta. **Volver a la referencia** recupera los filtros, la selección y el foco.
 
+Si abriste la copia directamente desde Biblioteca, pulsa **Buscar referencia de origen**. Si existe una referencia guardada para esa versión, se abre con el foco en su fila. Si la referencia se actualizó a otra versión o se retiró, la copia sigue abierta en Biblioteca.
+
 Al pedir una copia, la ficha conserva la referencia abierta y muestra el estado y el destino del trabajo. Mientras esa versión esté en cola, en curso o en pausa, **Ver en Descargas** abre el trabajo existente para gestionarlo. Si falla, la ficha conserva el acceso a su diagnóstico.
 
 ![Filtro de disponibilidad y acceso directo a la copia local, con datos de prueba](personal-server-open-copy.webp)
