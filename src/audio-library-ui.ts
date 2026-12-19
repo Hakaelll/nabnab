@@ -142,7 +142,7 @@ export function createAudioLibrary(hooks: Hooks) {
   const views = { music: createTrackView(), podcasts: createTrackView(), books: createTrackView(), playlists: createTrackView() };
   let artist = "", album = "", genre = "", book = "";
   let chapterOffset = 0;
-  let editing: { id: string | null; name: string; entries: AudioPlaylistEntry[] } | null = null;
+  let editing: { id: string | null; name: string; entries: AudioPlaylistEntry[]; positionIndex?: number } | null = null;
   let activeList = "";
   let addTo = "";
   let busy = false;
@@ -608,9 +608,17 @@ export function createAudioLibrary(hooks: Hooks) {
         const playable = isPlayable(item);
         const description = playable ? item?.details?.audio?.artist ?? t("Archivo local", "Local file")
           : entry.kind === "remote" ? t("URL remota", "Remote URL") : t("Archivo ausente", "Missing file");
-        return `<li class="audio-playlist-entry"><span>${index + 1}</span><div><strong id="audio-list-title-${index}">${h(item ? audioTitle(item) : entry.title)}</strong><small>${h(description)}</small></div>
-          ${editing ? `<div class="button-group">${action("audio-list-up", t("Subir", "Move up"), undefined, "quiet", `data-index="${index}" ${index === 0 ? "disabled" : disabled()}`)}${action("audio-list-down", t("Bajar", "Move down"), undefined, "quiet", `data-index="${index}" ${index + 1 === entries.length ? "disabled" : disabled()}`)}
-            ${action("audio-list-delete-entry", t("Quitar de lista", "Remove from playlist"), "close", "icon-button", `data-index="${index}" ${disabled()}`)}</div>` : playable
+        const rowContext = `data-index="${index}" aria-describedby="audio-list-title-${index}"`;
+        const moveLabel = t("Cambiar posición", "Change position");
+        const up = t("Subir", "Move up"), down = t("Bajar", "Move down"), remove = t("Quitar de lista", "Remove from playlist");
+        return `<li class="audio-playlist-entry">
+          ${editing && entries.length > 1 ? action("audio-list-position", `${index + 1}`, undefined, "audio-list-position quiet",
+            `id="audio-list-position-${index}" ${rowContext} aria-label="${h(`${moveLabel} · ${index + 1}`)}" title="${h(moveLabel)}" aria-expanded="${editing.positionIndex === index}" ${disabled()}`) : `<span>${index + 1}</span>`}
+          <div><strong id="audio-list-title-${index}">${h(item ? audioTitle(item) : entry.title)}</strong><small>${h(description)}</small></div>
+          ${editing ? `<div class="button-group audio-list-actions">
+            ${action("audio-list-up", up, "chevronUp", "icon-button", `id="audio-list-up-${index}" ${rowContext} title="${h(up)}" ${index === 0 ? "disabled" : disabled()}`)}
+            ${action("audio-list-down", down, "chevronDown", "icon-button", `id="audio-list-down-${index}" ${rowContext} title="${h(down)}" ${index + 1 === entries.length ? "disabled" : disabled()}`)}
+            ${action("audio-list-delete-entry", remove, "close", "icon-button", `id="audio-list-delete-entry-${index}" ${rowContext} title="${h(remove)}" ${disabled()}`)}</div>` : playable
             ? `<div class="button-group">
               ${action("audio-list-play", playTrackLabel, "play", "icon-button",
                 `id="audio-list-play-${index}" data-index="${index}" title="${h(playTrackLabel)}" aria-describedby="audio-list-title-${index}"`)}
@@ -621,7 +629,13 @@ export function createAudioLibrary(hooks: Hooks) {
               ${item?.missing ? action("locate-media", t("Localizar archivo", "Locate file"), "folder", "secondary",
                 `id="audio-list-locate-${index}" data-id="${h(item.id)}" data-focus-after-locate="audio-list-play-${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`) : ""}
               ${action("audio-rematch-list", t("Buscar grabación", "Find recording"), "search", "quiet", `id="audio-review-entry-${index}" data-index="${index}" aria-describedby="audio-list-title-${index}" ${disabled()}`)}
-            </div>`}</li>`;
+            </div>`}
+          ${editing?.positionIndex === index ? `<form id="audio-list-position-form" class="audio-list-position-form">
+            <label for="audio-list-position-value">${t("Mover a la posición", "Move to position")}</label>
+            <input id="audio-list-position-value" type="number" min="1" max="${entries.length}" step="1" value="${index + 1}" required ${disabled()}>
+            <button type="submit" class="button secondary" ${disabled()}>${t("Mover", "Move")}</button>
+            ${action("audio-list-position", t("Cancelar", "Cancel"), undefined, "quiet", `data-index="${index}" ${disabled()}`)}
+          </form>` : ""}</li>`;
       }).join("")}</ol>` : `<p class="field-note">${t("Selecciona pistas en Audio para añadirlas a una lista.", "Select tracks in Audio to add them to a playlist.")}</p>`}
       ${editing ? `<div class="button-group"><button class="button primary" type="submit" form="audio-playlist-form" ${disabled()}>${t("Guardar lista", "Save playlist")}</button>
         ${action("audio-cancel-list", archivePlaylistBack ? t("Volver a archivos personales", "Back to personal archives") : t("Cancelar", "Cancel"), archivePlaylistBack ? "back" : undefined, "quiet", disabled())}
@@ -1124,15 +1138,30 @@ export function createAudioLibrary(hooks: Hooks) {
         await hooks.command("audio_playlist_remove", { id: editing?.id });
         activeList = ""; editing = null; await hooks.refresh();
       }); break;
+      case "audio-list-position": {
+        if (!editing?.entries[index]) break;
+        editing.positionIndex = editing.positionIndex === index ? undefined : index;
+        hooks.render();
+        const input = document.querySelector<HTMLInputElement>("#audio-list-position-value");
+        if (input) { input.focus(); input.select(); }
+        else document.getElementById(`audio-list-position-${index}`)?.focus();
+      } break;
       case "audio-list-up":
       case "audio-list-down":
       case "audio-list-delete-entry": {
         if (!editing || !Number.isInteger(index) || !editing.entries[index]) break;
         const entries = editing.entries;
         const destination = index + (name === "audio-list-up" ? -1 : 1);
-        if (name === "audio-list-delete-entry") entries.splice(index, 1);
+        editing.positionIndex = undefined;
+        const deleting = name === "audio-list-delete-entry";
+        if (deleting) entries.splice(index, 1);
         else if (destination >= 0 && destination < entries.length) [entries[index], entries[destination]] = [entries[destination], entries[index]];
         hooks.render();
+        const focusIndex = deleting ? Math.min(index, entries.length - 1) : destination;
+        const control = document.querySelector<HTMLButtonElement>(`#${name}-${focusIndex}:not(:disabled)`)
+          ?? document.getElementById(`audio-list-position-${focusIndex}`)
+          ?? document.getElementById("audio-playlist-name");
+        control?.focus();
       } break;
       case "audio-list-play": if (list?.entries[index]?.kind === "local") {
         const ids = list.entries.flatMap(entry => entry.kind === "local" ? [entry.id] : []);
@@ -1266,6 +1295,19 @@ export function createAudioLibrary(hooks: Hooks) {
   }
 
   async function submit(form: HTMLFormElement): Promise<boolean> {
+    if (form.id === "audio-list-position-form") {
+      const source = editing?.positionIndex;
+      const destination = (form.querySelector<HTMLInputElement>("#audio-list-position-value")?.valueAsNumber ?? 0) - 1;
+      if (!editing || source === undefined || !form.reportValidity() || !editing.entries[destination]) return true;
+      if (source !== destination) {
+        const [entry] = editing.entries.splice(source, 1);
+        editing.entries.splice(destination, 0, entry);
+      }
+      editing.positionIndex = undefined;
+      hooks.render();
+      document.getElementById(`audio-list-position-${destination}`)?.focus();
+      return true;
+    }
     if (form.id === "audio-csv-mapping" && imported?.kind === "csv") {
       const id = imported.id;
       await run(async () => {
