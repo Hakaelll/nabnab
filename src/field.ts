@@ -29,6 +29,22 @@ export function createFieldRenderer(canvas: HTMLCanvasElement) {
     // Keep the spatial profiles in sync with field-motion.ts.
     float fieldProfile(int scene, float u, float v) {
       switch (scene) {
+        case ${fieldScenes.dipole}: {
+          float x=u-.11*cos(time*.19), y=v+.17*x+.08*sin(time*.18);
+          float side=x*x+y*y-.2304;
+          float angle=atan(.96*y,side==0.?.0001:side);
+          float arcs=pow(.5+.5*cos(angle*10.-time*.48),5.);
+          float spread=exp(-pow(abs(abs(x)-.46),2.)*7.-y*y*1.6);
+          float shimmer=.58+.42*cos(x*9.-y*4.+time*.33);
+          return (.08+1.21*arcs)*spread*shimmer;
+        }
+        case ${fieldScenes.caustics}: {
+          float x=u+.10*cos(v*5.+time*.31), y=v+.14*sin(u*3.-time*.26);
+          float first=cos(13.*x+17.*y+time*.61), second=cos(11.*x-15.*y-time*.44);
+          float ridge=abs(first+second)-.28;
+          float light=pow(.5+.5*cos(6.*x+4.*y-time*.37),3.);
+          return (exp(-ridge*ridge*88.)+.28*exp(-ridge*ridge*12.))*(.22+.78*light);
+        }
         case ${fieldScenes.cells}: {
           float x=u*5.+.31*sin(v*5.-time*.24),y=v*5.+.29*sin(u*4.+time*.22);
           float border=max(cos(x*6.28),max(cos((.5*x+.87*y)*6.28),cos((.5*x-.87*y)*6.28)));

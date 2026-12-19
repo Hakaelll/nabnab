@@ -1,5 +1,5 @@
 export const fieldScenes = {
-  current: 0, halos: 18, aurora: 1, rosettes: 13, ribbons: 11, ripples: 16, weave: 2,
+  current: 0, dipole: 21, halos: 18, aurora: 1, caustics: 22, rosettes: 13, ribbons: 11, ripples: 16, weave: 2,
   rain: 3, dunes: 4, clusters: 17, wakes: 20, contours: 5, orbit: 6, constellation: 7, spirals: 15,
   mosaic: 14, tide: 8, prism: 9, cells: 19, fan: 12, interference: 10,
 } as const;
@@ -18,6 +18,7 @@ const hues: Record<FieldScene, number> = {
   [fieldScenes.spirals]: .64, [fieldScenes.ripples]: .49, [fieldScenes.clusters]: .76,
   [fieldScenes.halos]: .08,
   [fieldScenes.cells]: .39, [fieldScenes.wakes]: .81,
+  [fieldScenes.dipole]: .69, [fieldScenes.caustics]: .46,
 };
 export const fieldSweep = [.48, .30] as const;
 
@@ -46,6 +47,24 @@ function fieldProfile(scene: FieldScene, u: number, v: number, time: number): nu
   switch (scene) {
     case fieldScenes.current:
       return 0;
+    case fieldScenes.dipole: {
+      const x = u - .11 * Math.cos(time * .19);
+      const y = v + .17 * x + .08 * Math.sin(time * .18);
+      const angle = Math.atan2(.96 * y, x * x + y * y - .2304);
+      const arcs = (.5 + .5 * Math.cos(angle * 10 - time * .48)) ** 5;
+      const spread = Math.exp(-((Math.abs(x) - .46) ** 2) * 7 - y * y * 1.6);
+      const shimmer = .58 + .42 * Math.cos(x * 9 - y * 4 + time * .33);
+      return (.08 + 1.21 * arcs) * spread * shimmer;
+    }
+    case fieldScenes.caustics: {
+      const x = u + .10 * Math.cos(v * 5 + time * .31);
+      const y = v + .14 * Math.sin(u * 3 - time * .26);
+      const first = Math.cos(13 * x + 17 * y + time * .61);
+      const second = Math.cos(11 * x - 15 * y - time * .44);
+      const ridge = Math.abs(first + second) - .28;
+      const light = (.5 + .5 * Math.cos(6 * x + 4 * y - time * .37)) ** 3;
+      return (Math.exp(-ridge * ridge * 88) + .28 * Math.exp(-ridge * ridge * 12)) * (.22 + .78 * light);
+    }
     case fieldScenes.cells: {
       const x = u * 5 + .31 * Math.sin(v * 5 - time * .24);
       const y = v * 5 + .29 * Math.sin(u * 4 + time * .22);
