@@ -72,7 +72,8 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .audio-track:focus-visible, .audio-open:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
-.audio-track:disabled { cursor: default; color: var(--muted); }
+.audio-track-missing { cursor: default; color: var(--muted); }
+#audio-missing-only[aria-pressed="true"] { border-color: var(--edge); background: var(--hover); color: var(--text); }
 .audio-track small, .audio-open small, .audio-playlist-entry small, .audio-track-number, .audio-track-duration { color: var(--muted); font-size: 12px; }
 .audio-track-duration { font-variant-numeric: tabular-nums; }
 .audio-track-number { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }

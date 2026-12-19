@@ -1854,6 +1854,22 @@ try {
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.paused), true);
   assert.deepEqual(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "locate_media").map(call => call.args.id)), ["book-2", "book-2"]);
 
+  await page.goto(base + "?audiobook-gap");
+  await page.locator('button[data-page="library"]').click();
+  await page.locator('[data-action="library-section"][data-section="audio"]').click();
+  await page.locator('[data-action="audio-category"][data-id="books"]').click();
+  const missingOnly = page.getByRole("button", {name: "Solo archivos ausentes", exact: true});
+  await missingOnly.press("Enter");
+  const rowsWithMissing = page.locator(".audio-rows .audio-row");
+  assert.equal(await rowsWithMissing.count(), 1);
+  assert.equal(await rowsWithMissing.getByRole("button", {name: "Añadir a la cola de audio"}).count(), 0);
+  await rowsWithMissing.getByRole("button", {name: "Localizar archivo", exact: true}).press("Enter");
+  await page.getByRole("heading", {name: "No hay archivos ausentes con estos filtros"}).waitFor();
+  assert.equal(await missingOnly.evaluate(node => node === document.activeElement), true);
+  await missingOnly.press("Enter");
+  await page.locator('#audio-play-book-2').waitFor();
+  assert.equal(await page.locator("#audio-query").evaluate(node => node === document.activeElement), true);
+
   await page.goto(base + "?librivox-shelf");
   await page.locator('button[data-page="platforms"]').click();
   await page.locator('[data-action="open-fileSources"][data-id="librivox"]').click();

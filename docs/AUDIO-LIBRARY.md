@@ -2,6 +2,8 @@
 
 En **Biblioteca → Audio** puedes alternar entre Música, Podcasts, Audiolibros y Listas. En Música, elige una tarjeta de **Álbumes** para ver sus pistas, ordenadas por disco y número. La estantería usa portadas locales o incrustadas cuando están disponibles. También puedes filtrar por artista, álbum o género. Si un archivo antiguo aparece sin etiquetas, selecciónalo y usa **Leer etiquetas pendientes**.
 
+**Solo archivos ausentes** filtra las pistas que ya no están en su ruta guardada. Usa **Localizar archivo** en la fila para indicar la nueva ubicación. Si se recupera el archivo, desaparece del filtro de ausentes y vuelve a estar disponible para reproducir.
+
 Al abrir un álbum, la cabecera muestra su artista, la duración disponible y cuántas pistas faltan en disco. **Reproducir álbum** empieza por la primera pista disponible. **Álbum a continuación** coloca las demás en la cola sin interrumpir la pista actual. Ambas acciones usan el orden de disco y pista como base y abarcan el álbum aunque hayas filtrado la tabla. El reproductor aplica su preferencia de reproducción aleatoria al iniciar la escucha.
 
 ![Cabecera de un álbum de dos discos con archivos de prueba](audio-album-playback.png)

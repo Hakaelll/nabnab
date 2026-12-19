@@ -125,6 +125,7 @@ function compareChapters(left: LibraryItem, right: LibraryItem) {
 
 interface TrackView {
   query: string;
+  missingOnly: boolean;
   offset: number;
   shelfOffset: number;
   selected: Set<string>;
@@ -132,7 +133,7 @@ interface TrackView {
 }
 
 function createTrackView(): TrackView {
-  return { query: "", offset: 0, shelfOffset: 0, selected: new Set(), tags: null };
+  return { query: "", missingOnly: false, offset: 0, shelfOffset: 0, selected: new Set(), tags: null };
 }
 
 export function createAudioLibrary(hooks: Hooks) {
@@ -217,8 +218,10 @@ export function createAudioLibrary(hooks: Hooks) {
     const byCategory = all.filter(item => category === "books" ? isAudiobook(item)
       : category === "podcasts" ? !isAudiobook(item) && isPodcast(item)
       : !isAudiobook(item) && !isPodcast(item));
-    const needle = searchKey(views[category].query.trim());
+    const view = views[category];
+    const needle = searchKey(view.query.trim());
     const results = byCategory.filter(item => {
+      if (view.missingOnly && !item.missing) return false;
       const meta = item.details?.audio;
       if (category === "music" && (artist && artist !== JSON.stringify(meta?.artist ?? "")
         || album && album !== albumKey(item) || genre && genre !== JSON.stringify(meta?.genre ?? ""))) return false;
@@ -238,7 +241,7 @@ export function createAudioLibrary(hooks: Hooks) {
   }
 
   function filters(all: LibraryItem[]) {
-    const { query } = views[category];
+    const { query, missingOnly } = views[category];
     const artists = new Map<string, string>();
     const albums = new Map<string, string>();
     const genres = new Map<string, string>();
@@ -253,7 +256,9 @@ export function createAudioLibrary(hooks: Hooks) {
     const placeholder = category === "books" ? t("Título, lector o idioma", "Title, reader or language") : t("Título o artista", "Title or artist");
     return `<div class="audio-filters"><label>${t("Buscar audio", "Search audio")}<input id="audio-query" type="search" value="${h(query)}" placeholder="${placeholder}"></label>
       ${category === "music" ? filterSelect("artist", tagName("artist"), artists, artist) + filterSelect("album", tagName("album"), albums, album) + filterSelect("genre", tagName("genre"), genres, genre)
-        : category === "books" ? filterSelect("book", t("Libro", "Book"), books, book) : ""}</div>`;
+        : category === "books" ? filterSelect("book", t("Libro", "Book"), books, book) : ""}
+      ${missingOnly || all.some(item => item.missing) ? action("audio-missing-only", t("Solo archivos ausentes", "Missing files only"),
+        "folder", "quiet", `id="audio-missing-only" aria-pressed="${missingOnly}"`) : ""}</div>`;
   }
 
   function cover(item: LibraryItem, kind: "album" | "book") {
@@ -479,7 +484,7 @@ export function createAudioLibrary(hooks: Hooks) {
   }
 
   function row(item: LibraryItem) {
-    const { selected } = views[category];
+    const { selected, missingOnly } = views[category];
     const tags = item.details?.audio;
     const chapter = item.details?.audiobook;
     const title = audioTitle(item);
@@ -487,13 +492,18 @@ export function createAudioLibrary(hooks: Hooks) {
       : [tags?.artist ?? item.details?.creator, tags?.album, tags?.genre].filter(Boolean).join(" · ");
     const sequence = chapter ? `${t("Cap.", "Ch.")} ${chapter.chapter}`
       : tags?.track ? `${tags.disc ? `${tags.disc}.` : ""}${tags.track}` : "";
-    const attrs = `data-id="${h(item.id)}" ${item.missing ? "disabled" : ""}`;
+    const attrs = `data-id="${h(item.id)}"`;
+    const playId = `audio-play-${item.id}`;
+    const titleId = `audio-track-title-${item.id}`;
     return `<li class="audio-row${chapter ? " is-chapter" : ""}${player.current()?.id === item.id ? " is-playing" : ""}">
       <input type="checkbox" data-action="audio-select" data-id="${h(item.id)}" aria-label="${h(t("Seleccionar ", "Select ") + title)}" ${selected.has(item.id) ? "checked" : ""} ${busy || !selected.has(item.id) && selected.size >= 200 ? "disabled" : ""}>
-      <span class="audio-track-number">${h(sequence)}</span><span class="audio-cover"${item.details?.audioCover || tags?.embeddedCover ? ` data-thumbnail-id="${h(item.id)}"` : ""} aria-hidden="true">${icon("audio")}</span>
-      <button class="audio-track" data-action="audio-play" ${attrs}><strong>${h(title)}</strong><small>${h(item.missing ? t("Archivo no encontrado", "File not found") : description || noMetadata())}</small></button>
+      <span class="audio-track-number">${h(sequence)}</span><span class="audio-cover"${!item.missing && (item.details?.audioCover || tags?.embeddedCover) ? ` data-thumbnail-id="${h(item.id)}"` : ""} aria-hidden="true">${icon("audio")}</span>
+      ${item.missing ? `<div class="audio-track audio-track-missing"><strong id="${h(titleId)}">${h(title)}</strong><small>${t("Archivo no encontrado", "File not found")}</small></div>`
+        : `<button class="audio-track" id="${h(playId)}" data-action="audio-play" ${attrs}><strong>${h(title)}</strong><small>${h(description || noMetadata())}</small></button>`}
       <span class="audio-track-duration">${item.duration ? durationLabel(item.duration) : "—"}</span>
-      ${action("audio-add-queue", t("Añadir a la cola de audio", "Add to audio queue"), "add", "icon-button", attrs)}
+      ${item.missing ? action("locate-media", t("Localizar archivo", "Locate file"), "folder", "icon-button",
+        `${attrs} title="${t("Localizar archivo", "Locate file")}" aria-describedby="${h(titleId)}" data-focus-after-locate="${h(missingOnly ? "audio-missing-only" : playId)}"`)
+        : action("audio-add-queue", t("Añadir a la cola de audio", "Add to audio queue"), "add", "icon-button", attrs)}
       ${action("audio-inspect", t("Detalles del archivo", "File details"), "info", "icon-button", `data-id="${h(item.id)}"`)}</li>`;
   }
 
@@ -779,7 +789,9 @@ export function createAudioLibrary(hooks: Hooks) {
         ${embeddedChapters(chapterFile)}
         ${selection(next?.item, visible)}${editTags()}${request ? `<p role="status" class="field-note">${t("Leyendo etiquetas locales…", "Reading local tags…")} ${action("audio-cancel-read", t("Cancelar", "Cancel"), undefined, "quiet")}</p>` : ""}
         ${visible.length ? `<ol class="audio-rows">${visible.map(row).join("")}</ol>`
-          : `<div class="empty-state">${icon("audio")}<h2>${t("Sin audio en esta vista", "No audio in this view")}</h2><p>${t("Importa archivos o cambia los filtros.", "Import files or change the filters.")}</p></div>`}
+          : `<div class="empty-state">${icon("audio")}<h2>${view.missingOnly ? t("No hay archivos ausentes con estos filtros", "No missing files match these filters")
+            : t("Sin audio en esta vista", "No audio in this view")}</h2><p>${view.missingOnly ? t("Puedes volver a ver todos los archivos.", "You can show all files again.")
+            : t("Importa archivos o cambia los filtros.", "Import files or change the filters.")}</p></div>`}
         ${results.length > PAGE_SIZE ? `<div class="library-pagination"><span>${offset + 1}–${Math.min(offset + PAGE_SIZE, results.length)} / ${results.length}</span>
           ${action("audio-page-back", t("Anterior", "Previous"), undefined, "quiet", offset === 0 ? "disabled" : "")}${action("audio-page-next", t("Siguiente", "Next"), undefined, "quiet", offset + PAGE_SIZE >= results.length ? "disabled" : "")}</div>` : ""}`}</div>${context(upcoming, next, queue.length - upcoming.length)}</div></section>`;
   }
@@ -960,6 +972,13 @@ export function createAudioLibrary(hooks: Hooks) {
       case "audio-remove-queue": player.remove(index); break;
       case "audio-page-back": view.offset = Math.max(0, view.offset - PAGE_SIZE); hooks.render(); break;
       case "audio-page-next": view.offset += PAGE_SIZE; hooks.render(); break;
+      case "audio-missing-only":
+        view.missingOnly = !view.missingOnly;
+        view.offset = 0;
+        view.shelfOffset = 0;
+        hooks.render();
+        (document.getElementById("audio-missing-only") ?? document.getElementById("audio-query"))?.focus({ preventScroll: true });
+        break;
       case "audio-clear": selected.clear(); view.tags = null; hooks.render(); break;
       case "audio-edit-tags": view.tags = { patch: {}, preview: false }; hooks.render(); break;
       case "audio-cancel-tags": view.tags = null; hooks.render(); break;
