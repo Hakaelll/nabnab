@@ -812,6 +812,17 @@ try {
   await row.locator('[data-action="inspect-job"]').press("Enter");
   const jobDetails = page.locator(".inspector-body");
   await jobDetails.getByText("En espera de procesamiento", {exact: true}).waitFor();
+  for (const [phase, label] of [["merging", "Uniendo pistas"], ["extracting-audio", "Extrayendo audio"], ["remuxing", "Cambiando contenedor"]]) {
+    await page.evaluate(async phase => {
+      const { emit } = await import("/node_modules/@tauri-apps/api/event.js");
+      await emit("job-update", {...fixture.state.jobs[0], updatedAt: 2, state: "processing", progress: {phase, percent: null}});
+    }, phase);
+    await row.getByText(label, {exact: true}).waitFor();
+    await jobDetails.getByText(label, {exact: true}).waitFor();
+    for (const container of [row, jobDetails]) {
+      assert.equal(await container.getByRole("progressbar", {name: new RegExp(label)}).getAttribute("aria-valuenow"), null);
+    }
+  }
   const conversionBar = row.getByRole("progressbar", {name: /Conversión/});
   for (const percent of [null, 42]) {
     await page.evaluate(async percent => {

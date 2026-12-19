@@ -1143,7 +1143,8 @@ fn progress(app: &AppHandle, state: &AppState, id: &str, run_id: u64, mut update
             .find(|j| j.id == id && j.run_id == run_id && j.state.active())
         {
             job.state = match update.phase.as_str() {
-                "waiting-for-processing" | "processing" | "converting" => JobState::Processing,
+                "waiting-for-processing" | "processing" | "converting" | "merging" | "extracting-audio"
+                | "remuxing" => JobState::Processing,
                 "verifying" => JobState::Verifying,
                 _ => JobState::Downloading,
             };

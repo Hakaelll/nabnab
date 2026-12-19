@@ -58,9 +58,21 @@ function savedDirectBytes(job: Job): number {
 function personalCopyWithoutPartial(job: Job): boolean {
   return job.state === "paused" && job.source.kind === "personalFile" && job.runId > 0 && savedPersonalBytes(job) === 0;
 }
+function postprocessLabel(phase: string | undefined, t: Copy): string {
+  switch (phase) {
+    case "merging": return t("Uniendo pistas", "Merging tracks");
+    case "extracting-audio": return t("Extrayendo audio", "Extracting audio");
+    case "remuxing": return t("Cambiando contenedor", "Changing container");
+    default: return "";
+  }
+}
 function activityLabel(job:Job,t:Copy):string{
   if (job.state === "processing" && job.progress?.phase === "waiting-for-processing") return t("En espera de procesamiento", "Waiting to process");
   if (job.state === "processing" && job.progress?.phase === "converting") return t("Convirtiendo", "Converting");
+  if (job.state === "processing") {
+    const operation = postprocessLabel(job.progress?.phase, t);
+    if (operation) return operation;
+  }
   if (interruptedCopy(job)) return t("Interrumpida", "Interrupted");
   if (job.state === "paused" && job.source.kind === "personalFile") return t("En pausa", "Paused");
   return job.source.kind==='live'&&job.state==='downloading'?t('Grabando','Recording'):job.progress?.phase==='seeding'?t('Compartiendo','Seeding'):stateLabel(job.state,t);
@@ -72,6 +84,8 @@ function jobProgress(job: Job, t: Copy) {
   if (job.state === "downloading") return { percent, label: job.title };
   if (job.state !== "processing") return null;
   if (job.progress?.phase === "converting") return { percent, label: t("Conversión · ", "Conversion · ") + job.title };
+  const operation = postprocessLabel(job.progress?.phase, t);
+  if (operation) return { percent: null, label: operation + " · " + job.title };
   if (job.progress?.phase === "processing" && percent !== null) {
     return { percent, label: t("Procesamiento · ", "Processing · ") + job.title };
   }

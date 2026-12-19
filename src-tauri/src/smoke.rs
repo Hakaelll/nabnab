@@ -224,7 +224,9 @@ async fn real_engines_cancel_during_ffmpeg_conversion() {
     // Read at source speed so the test can cancel a live FFmpeg process rather than a finished conversion.
     args.splice(0..0, ["--postprocessor-args".into(), "ffmpeg_i:-re".into()]);
     let result = engine::run(&root, args, receiver, 40, false, move |progress| {
-        if progress.phase == "processing" && !started.swap(true, Ordering::SeqCst) {
+        if matches!(progress.phase.as_str(), "extracting-audio" | "processing")
+            && !started.swap(true, Ordering::SeqCst)
+        {
             let sender = sender.clone();
             let destination = destination.clone();
             let checked_output = checked_output.clone();

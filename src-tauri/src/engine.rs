@@ -213,6 +213,18 @@ fn emit_phase(emit: &impl Fn(Progress), request_id: u64, phase: &str) {
     });
 }
 
+fn postprocess_phase(line: &str) -> Option<&'static str> {
+    let marker = line.strip_prefix("__POST__");
+    let name = marker.or_else(|| line.strip_prefix('[')?.split_once(']').map(|(name, _)| name))?;
+    match name {
+        "Merger" => Some("merging"),
+        "ExtractAudio" => Some("extracting-audio"),
+        "VideoRemuxer" => Some("remuxing"),
+        _ if marker.is_some() => Some("processing"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 pub async fn run(
     root: &Path,
@@ -353,12 +365,8 @@ async fn observe_process(
                 err_emit(progress);
                 continue;
             }
-            if line.starts_with("__POST__")
-                || line.starts_with("[Merger]")
-                || line.starts_with("[ExtractAudio]")
-                || line.starts_with("[VideoRemuxer]")
-            {
-                emit_phase(&err_emit, request_id, "processing");
+            if let Some(phase) = postprocess_phase(&line) {
+                emit_phase(&err_emit, request_id, phase);
                 continue;
             }
             tail.push(line);
@@ -394,12 +402,8 @@ async fn observe_process(
                     }
                 } else if let Some(progress) = parse_progress(&line, request_id) {
                     emit(progress);
-                } else if line.starts_with("__POST__")
-                    || line.starts_with("[Merger]")
-                    || line.starts_with("[ExtractAudio]")
-                    || line.starts_with("[VideoRemuxer]")
-                {
-                    emit_phase(&emit, request_id, "processing");
+                } else if let Some(phase) = postprocess_phase(&line) {
+                    emit_phase(&emit, request_id, phase);
                 } else if line.starts_with("__TRANSFER__") {
                     emit_phase(&emit, request_id, "downloading");
                 } else if let Some(file) = line.strip_prefix("__FILE__") {
@@ -478,7 +482,7 @@ pub fn download_args(
         "--progress-template".into(),
         "download:__PROGRESS__%(progress)j".into(),
         "--progress-template".into(),
-        "postprocess:__POST__%(progress)j".into(),
+        "postprocess:__POST__%(progress.postprocessor)s".into(),
         "--print".into(),
         "before_dl:__TRANSFER__".into(),
         "--print".into(),
