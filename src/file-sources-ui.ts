@@ -13,6 +13,7 @@ type CloudProvider = "drive" | "onedrive" | "dropbox";
 type SourceTab = "public" | "personal" | CloudProvider;
 type CatalogSearch = "arxiv" | "librivox";
 type CatalogLanguage = { id: number; name: string };
+type ZenodoOrder = "source" | "largest" | "smallest";
 type RemovedZenodoMark = { filename: string; reason: "missing" | "checksum" | "changed" };
 export interface PublicAsset {
   id: string; sourceUrl: string; filename: string; mime: string; size: number | null;
@@ -143,6 +144,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let collection = "";
   let filter: "all" | "original" | "derivative" = "all";
   let localCopyFilter: "all" | "saved" | "missing" = "all";
+  let zenodoOrder: ZenodoOrder = "source";
   let reader = "";
   let chapterLanguage = "";
   let query = "";
@@ -164,7 +166,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   function clearSelection() { clearPublicSelection(); cloudSelected.clear(); exports.clear(); }
   function rememberPublicPage(page: PublicPage, label: string, focus: string) {
     const previous = {
-      searchMode, query, filter, localCopyFilter, reader, chapterLanguage, publicSelectionReview,
+      searchMode, query, filter, localCopyFilter, zenodoOrder, reader, chapterLanguage, publicSelectionReview,
       zenodoReviewStale, zenodoReviewUpdate, checkedCopy, arxivDetails, selected: [...publicSelected],
     };
     publicTrail.push({ page, label, restore() {
@@ -175,6 +177,7 @@ export function createFileSources(hooks: FileSourceHooks) {
       query = previous.query;
       filter = previous.filter;
       localCopyFilter = previous.localCopyFilter;
+      zenodoOrder = previous.zenodoOrder;
       reader = previous.reader;
       chapterLanguage = previous.chapterLanguage;
       publicSelectionReview = previous.publicSelectionReview;
@@ -240,6 +243,7 @@ export function createFileSources(hooks: FileSourceHooks) {
         publicPage = page;
         clearPublicSelection();
         localCopyFilter = showMissingChapters && page.provider === "librivox" ? "missing" : "all";
+        zenodoOrder = "source";
         query = ""; filter = "all"; reader = ""; chapterLanguage = "";
         const catalog = publicTrail.at(-1)?.page ?? null;
         if (page.provider === "librivox" && catalog && isLibrivoxLanguageBrowse(catalog)) {
@@ -346,6 +350,15 @@ export function createFileSources(hooks: FileSourceHooks) {
       && (!reader || asset.audiobook?.reader === reader)
       && (!chapterLanguage || language === chapterLanguage)
       && `${asset.filename} ${asset.title} ${asset.mime} ${asset.version ?? ""} ${asset.audiobook?.reader ?? ""} ${language} ${displayLibrivoxLanguage(language)}`.toLowerCase().includes(query.toLowerCase());
+  }
+  function orderZenodoFiles(assets: PublicAsset[]): PublicAsset[] {
+    if (zenodoOrder === "source") return assets;
+    const direction = zenodoOrder === "largest" ? -1 : 1;
+    return assets.slice().sort((left, right) => {
+      if (left.size === null) return right.size === null ? 0 : 1;
+      if (right.size === null) return -1;
+      return direction * (left.size - right.size);
+    });
   }
   function readerFilter(assets: PublicAsset[], reviewing: boolean): string {
     const credits = [...new Set(assets.map(asset => asset.audiobook?.reader ?? "").filter(Boolean))];
@@ -551,8 +564,9 @@ export function createFileSources(hooks: FileSourceHooks) {
     const localCopies = family ? savedFiles : chapters ? localChapters : savedZenodo;
     const canReview = canReviewPublicSelection();
     const reviewing = canReview && publicSelectionReview;
-    const visibleAssets = isPublic ? publicPage?.assets.filter(reviewing ? asset => publicSelected.has(asset.id) : asset =>
+    const matchingAssets = isPublic ? publicPage?.assets.filter(reviewing ? asset => publicSelected.has(asset.id) : asset =>
       matchesPublicFilter(asset) && (!localCopies || matchesCopyFilter(localCopies.has(asset.id)))) ?? [] : [];
+    const visibleAssets = zenodoFiles ? orderZenodoFiles(matchingAssets) : matchingAssets;
     const entries = isPublic ? publicPage?.entries ?? [] : [];
     const entryQuery = searchKey(query.trim());
     const visibleEntries = isSearch && entryQuery ? entries.filter(entry =>
@@ -614,6 +628,11 @@ export function createFileSources(hooks: FileSourceHooks) {
             ${option("missing", t("Sin copia local", "Without a local copy"), localCopyFilter)}
             ${option("saved", t("En Biblioteca", "In Library"), localCopyFilter)}
           </select>` : ""}
+          ${zenodoFiles ? `<select id="file-source-zenodo-order" aria-label="${t("Orden de archivos cargados", "Loaded file order")}" ${busy ? "disabled" : ""}>
+            ${option("source", t("Orden del registro", "Record order"), zenodoOrder)}
+            ${option("largest", t("Mayor tamaño primero", "Largest first"), zenodoOrder)}
+            ${option("smallest", t("Menor tamaño primero", "Smallest first"), zenodoOrder)}
+          </select>` : ""}
           ${canReview ? action("file-source-review", t("Solo seleccionados", "Selected only"), undefined, "quiet", `aria-pressed="${reviewing}" ${busy ? "disabled" : ""}`) : ""}
           <span${chapters || zenodoFiles ? ' aria-live="polite"' : ""}>${chapters ? t(`${visibleAssets.length} de ${chapters.length} capítulos cargados`, `${visibleAssets.length} of ${chapters.length} loaded chapters`)
             : zenodoFiles ? t(`${visibleAssets.length} de ${loadedCount} archivos cargados`, `${visibleAssets.length} of ${loadedCount} loaded files`)
@@ -652,6 +671,12 @@ export function createFileSources(hooks: FileSourceHooks) {
       if (element.id === "file-source-arxiv-field") { arxivField = element.value; return true; }
       if (element.id === "file-source-kind" && (element.value === "all" || element.value === "original" || element.value === "derivative")) { filter = element.value; hooks.render(); return true; }
       if (element.id === "file-source-copy-filter" && (element.value === "all" || element.value === "saved" || element.value === "missing")) { localCopyFilter = element.value; hooks.render(); return true; }
+      if (element.id === "file-source-zenodo-order" && (element.value === "source" || element.value === "largest" || element.value === "smallest")) {
+        zenodoOrder = element.value;
+        hooks.render();
+        document.getElementById(element.id)?.focus({ preventScroll: true });
+        return true;
+      }
       if (element.id === "file-source-reader") { reader = element.value; hooks.render(); return true; }
       if (element.id === "file-source-chapter-language") { chapterLanguage = element.value; hooks.render(); return true; }
       if (element.dataset.cloudSourceExport) { exports.set(element.dataset.cloudSourceExport, element.value); return true; }
@@ -773,18 +798,18 @@ export function createFileSources(hooks: FileSourceHooks) {
         if (!publicPage?.nextCursor || publicSelectionReview) break;
         const previous = publicPage;
         const catalog = isCatalogSearch(previous);
-        const chapterList = previous.provider === "librivox" && previous.assets.length > 0;
-        const known = new Set((chapterList ? previous.assets : previous.entries).map(entry => entry.id));
+        const fileList = !catalog && ["librivox", "zenodo"].includes(previous.provider) && previous.assets.length > 0;
+        const known = new Set((fileList ? previous.assets : previous.entries).map(entry => entry.id));
         const current = await inspectPublic(publicPage.nextCursor);
         const more = document.querySelector<HTMLElement>('[data-action="file-source-more"]');
         if (!current || tab !== "public" || publicPage?.sourceUrl !== previous.sourceUrl
           || document.activeElement !== document.body && document.activeElement !== more) break;
-        const firstNew = chapterList
+        const firstNew = fileList
           ? Array.from(document.querySelectorAll<HTMLInputElement>("[data-file-source-select]:enabled"))
             .find(input => input.dataset.fileSourceSelect && !known.has(input.dataset.fileSourceSelect))
           : catalog ? Array.from(document.querySelectorAll<HTMLElement>('[data-action="file-source-entry"]'))
             .find(button => button.dataset.id && !known.has(button.dataset.id)) : null;
-        (firstNew ?? more ?? document.querySelector<HTMLElement>(chapterList ? "#file-source-query" : ".file-source-result-heading h2[tabindex='-1']"))?.focus();
+        (firstNew ?? more ?? document.querySelector<HTMLElement>(fileList ? "#file-source-query" : ".file-source-result-heading h2[tabindex='-1']"))?.focus();
       } break;
       case "file-source-review":
         if (!busy && canReviewPublicSelection()) {
@@ -914,7 +939,8 @@ export function createFileSources(hooks: FileSourceHooks) {
           const saved = provider === "arxiv" ? arxivCopies(hooks.library())
             : provider === "zenodo" ? zenodoCopies(publicPage.assets, hooks.library())
             : librivoxCopies(publicPage.assets[0]?.audiobook?.bookId, hooks.library());
-          for (const asset of publicPage.assets) {
+          const assets = provider === "zenodo" ? orderZenodoFiles(publicPage.assets) : publicPage.assets;
+          for (const asset of assets) {
             if (!matchesPublicFilter(asset) || publicSelected.has(asset.id)) continue;
             const hasCopy = saved.has(asset.id);
             if (missingOnly ? hasCopy : !matchesCopyFilter(hasCopy)) continue;

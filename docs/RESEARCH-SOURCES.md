@@ -50,6 +50,7 @@ En **Biblioteca → Fuentes**, pulsa **Ignorar** para retirar un resultado de lo
 - Si el servidor admite rangos y proporciona un ETag fuerte, **Pausar** conserva los bytes recibidos y **Reanudar** intenta continuar desde ese punto. Cuando el servidor devuelve el archivo completo, nabnab empieza de nuevo con esa respuesta. [Validación HTTP con If-Range](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.5)
 - La fila y **Detalles** indican cuánto ocupa un parcial sin verificar. **Descartar parcial** elimina solo ese temporal. El trabajo sigue en Descargas para que puedas reintentarlo desde el principio.
 - El filtro **Copia local** muestra todos los archivos, los que no tienen copia local o los que ya están en Biblioteca. **Marcar archivos sin copia** añade los archivos visibles que faltan a la selección. El lote admite hasta 199 archivos y la cola empieza al pulsar **Añadir a Descargas**.
+- Puedes ordenar los archivos cargados de mayor a menor tamaño o al revés. Los archivos sin tamaño publicado quedan al final. Las marcas se conservan al ordenar y al cargar otra página.
 - Usa **Solo seleccionados** para revisar todos los archivos marcados, incluidos los que el texto de búsqueda había ocultado. Puedes quitar archivos y ver cómo cambia el total. Pulsa el botón de nuevo para recuperar la búsqueda anterior.
 - Los registros con archivos restringidos, embargados o sin acceso público declarado muestran metadatos sin permitir la descarga. La cola guarda archivos sin ejecutarlos.
 

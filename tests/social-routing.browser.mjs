@@ -2921,6 +2921,29 @@ try {
   }
 
   await page.goto(base + "?zenodo-copy");
+  await page.evaluate(() => { fixture.paginateZenodo = true; });
+  await page.locator('button[data-page="platforms"]').click();
+  await page.locator('[data-action="open-fileSources"][data-id="zenodo"]').click();
+  await page.locator("#file-source-url").fill("https://zenodo.org/records/123");
+  await page.locator("#file-source-url").press("Enter");
+  const zenodoOrder = page.getByRole("combobox", {name: "Orden de archivos cargados"});
+  const zenodoRows = page.locator("[data-file-source-select]");
+  const zenodoFile = name => page.locator(`[data-file-source-select="zenodo:123:${name}.csv"]`);
+  const zenodoRowNames = () => zenodoRows.evaluateAll(rows => rows.map(row => row.dataset.fileSourceSelect));
+  await zenodoOrder.selectOption("smallest");
+  assert.equal(await zenodoOrder.evaluate(control => control === document.activeElement), true);
+  await zenodoFile("small").check();
+  await page.getByRole("button", {name: "Cargar más", exact: true}).press("Enter");
+  await zenodoFile("large").waitFor();
+  assert.equal(await zenodoFile("large").evaluate(control => control === document.activeElement), true);
+  assert.deepEqual(await zenodoRowNames(), ["zenodo:123:small.csv", "zenodo:123:large.csv", "zenodo:123:unknown.csv"]);
+  await zenodoOrder.selectOption("largest");
+  assert.deepEqual(await zenodoRowNames(), ["zenodo:123:large.csv", "zenodo:123:small.csv", "zenodo:123:unknown.csv"]);
+  await page.getByRole("button", {name: "Solo seleccionados", exact: true}).click();
+  assert.deepEqual(await zenodoRowNames(), ["zenodo:123:small.csv"]);
+  assert.equal(await zenodoFile("small").isChecked(), true);
+
+  await page.goto(base + "?zenodo-copy");
   await page.locator('button[data-page="library"]').click();
   await page.locator('[data-action="inspect-media"][data-id="zenodo-local"]').click();
   const verifyLibrary = page.getByRole("button", {name: "Verificar archivo", exact: true});
