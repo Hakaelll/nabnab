@@ -18,6 +18,8 @@ Dentro de un curso, busca por unidad, título de lección o nombre del adjunto. 
 
 **Reproducir lección** abre el primer vídeo o audio disponible en el reproductor compartido. El vídeo vuelve a la lección en pausa. El audio continúa en la barra compacta mientras consultas materiales y notas, y recupera su posición aunque sea una lección corta. **Usar tiempo actual** toma la posición del archivo de la lección cuando está en el reproductor. Pulsa el tiempo de una nota para volver a ese punto.
 
+En **Materiales**, **Abrir lectura** muestra los PDF y EPUB guardados en el lector local, desde la última página leída. Usa el botón de cerrar o **Esc** para volver al adjunto con la búsqueda y el borrador de la nota de la lección. El lector usa el componente opcional MuPDF.
+
 Mientras nabnab está abierto, puedes cambiar de curso o de lección y volver a una nota que todavía estabas redactando. El texto y el tiempo se recuerdan para esa lección. Pulsa **Guardar nota** para conservarlos al cerrar la aplicación.
 
 Si la lección pendiente con la posición guardada más reciente es distinta de la que tienes abierta, **Retomar lección** muestra su nombre y el punto de escucha o visionado. Al pulsar el botón se abre esa lección y se reproduce desde ese punto. Cuando ninguna posición tiene fecha, se usa el orden del temario.

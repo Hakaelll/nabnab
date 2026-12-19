@@ -1,5 +1,6 @@
 import { cancellableStates, escapeHtml as h, type Copy, type LibraryItem, type Job } from "./contracts";
 import type { createAudioPlayer } from "./audio-player";
+import { supportsDocumentReader } from "./documents-ui";
 import { isPlayable, resumePosition } from "./playback-preferences";
 import { bytesLabel, durationLabel, searchKey } from "./presentation";
 import { action, icon, option } from "./views-common";
@@ -70,6 +71,7 @@ interface CourseHooks {
   notify(text: string, kind?: "info" | "success" | "error"): void;
   showError(error: unknown): void;
   openLibrary(id: string): void;
+  openDocument(id: string, controlId: string): Promise<void>;
   locateFile(id: string): Promise<void>;
   player: Pick<ReturnType<typeof createAudioPlayer>, "play" | "playAt" | "playFrom" | "current" | "timeFor">;
   t: Copy;
@@ -265,6 +267,7 @@ export function createCoursesController(hooks: CourseHooks) {
       <div class="source-item-main"><strong id="${h(titleId)}">${h(asset.title)}</strong>
         <span>${h(materialKind(asset.kind, localStudy))} · ${h(status(asset, item, job))}</span>${asset.restriction ? `<small>${h(asset.restriction)}</small>` : ""}</div>
       ${item?.missing ? action("course-locate-file", t("Localizar archivo", "Locate file"), "folder", "secondary", `${fileAttributes} ${busy ? "disabled" : ""}`)
+        : item && supportsDocumentReader(item) ? action("course-open-document", t("Abrir lectura", "Open reading"), "document", "secondary", fileAttributes)
         : item ? action("course-open-file", t("Ver en biblioteca", "View in library"), undefined, "quiet", fileAttributes)
         : job ? `<div class="button-group course-material-actions">
           ${canRetry ? action("retry-job", job.state === "paused" ? t("Reanudar", "Resume") : t("Reintentar", "Retry"), "retry", "secondary",
@@ -1220,6 +1223,7 @@ export function createCoursesController(hooks: CourseHooks) {
         return true;
       }
       case "course-learned": if (course && lesson) await perform(async () => { await hooks.command("course_learned", { courseId: course.id, lessonId: lesson.id, learned: !lesson.learned }); }); break;
+      case "course-open-document": if (element.dataset.id) await hooks.openDocument(element.dataset.id, element.id); return true;
       case "course-open-file": if (element.dataset.id) hooks.openLibrary(element.dataset.id); return true;
       case "course-locate-file": {
         const id = element.dataset.id;

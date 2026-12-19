@@ -117,7 +117,10 @@ const fixture = `
         folder: state.settings.folder, source: {kind: "advancedFile", url: "https://example.org/material.pdf"}});
     }
     const lesson = (id, title) => ({id, title, learned: false, assets: [], notes: []});
-    const material = (id, title) => ({id, title, kind: "attachment", status: "local", libraryId: null, urlRef: null, jobIds: []});
+    const material = (id, title, libraryId = null) => ({id, title, kind: "attachment", status: "local", libraryId, urlRef: null, jobIds: []});
+    state.library.push({id: "course-handout", name: "Guía geodésica.pdf", path: "C:/Downloads/guia.pdf",
+      kind: "document", duration: null, size: 1024, collections: [], tags: [],
+      details: {bookmarks: [], chapters: [], sourceIds: [], tracks: [], playbackPosition: 2}});
     const course = (id, title, lessons) => ({
       id, title, provider: "local", url: null, createdAt: 1,
       sections: [{id: "unit", title: "Unit", lessons}],
@@ -125,7 +128,7 @@ const fixture = `
     fixture.courses = [
       course("course-a", "Álgebra de campo", [
         {...lesson("first", "First lesson"), learned: true},
-        {...lesson("second", "Second lesson"), assets: [material("map-a", "Mapa geodésico.pdf"), material("map-b", "Guía geodésica.pdf")]},
+        {...lesson("second", "Second lesson"), assets: [material("map-a", "Mapa geodésico.pdf"), material("map-b", "Guía geodésica.pdf", "course-handout")]},
         {...lesson("unit-resources-unit", "Attachments"), learned: true},
       ]),
       {...course("course-b", "Edición de sonido", [
@@ -497,8 +500,8 @@ const fixture = `
       }
       return [];
     }
-    if (cmd === "document_info" && fixture.arxiv) return {pages: 3, copy: true, assemble: true, print: true};
-    if (cmd === "document_page" && fixture.arxiv) return {page: args.page, pages: 3,
+    if (cmd === "document_info" && (fixture.arxiv || args.id === "course-handout")) return {pages: 3, copy: true, assemble: true, print: true};
+    if (cmd === "document_page" && (fixture.arxiv || args.id === "course-handout")) return {page: args.page, pages: 3,
       png: Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/44AAAAASUVORK5CYII="), byte => byte.charCodeAt(0)),
       text: "Saved version one", textAvailable: true};
     if (cmd === "public_source_inspect") {
@@ -2248,6 +2251,18 @@ try {
   await selectLesson("second");
   assert.equal(await noteText.inputValue(), "");
   await noteText.fill("Second draft");
+  await lessonSearch.fill("geodes");
+  const openReading = page.getByRole("button", {name: "Abrir lectura", exact: true});
+  await openReading.press("Enter");
+  const courseReader = page.getByRole("dialog", {name: "Guía geodésica.pdf", exact: true});
+  await courseReader.getByText("Página 2 / 3", {exact: true}).waitFor();
+  assert.equal(await courseReader.locator("#inline-reader-heading").evaluate(heading => heading === document.activeElement), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await courseReader.count(), 0);
+  assert.equal(await openReading.evaluate(button => button === document.activeElement), true);
+  assert.equal(await lessonSearch.inputValue(), "geodes");
+  assert.equal(await noteText.inputValue(), "Second draft");
+  await lessonSearch.fill("");
   await searchCourse("algebra campo", "Álgebra de campo", "Carpeta local");
   assert.equal(await noteText.inputValue(), "Second draft");
   await backToCourses.click();
@@ -2882,7 +2897,7 @@ try {
   await arxivReader.getByText("Página 2 / 3", {exact: true}).waitFor();
   await page.getByRole("dialog", {name: "2506.08399v1.pdf", exact: true}).waitFor();
   assert.ok(await arxivReader.evaluate(node => node.closest("dialog").clientWidth > 700));
-  assert.equal(await page.evaluate(() => document.activeElement.id), "arxiv-reader-heading");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "inline-reader-heading");
   await page.getByRole("button", {name: "Cerrar detalles", exact: true}).press("Enter");
   await arxivReader.waitFor({state: "hidden"});
   assert.equal(await newerVersion.isChecked(), true);

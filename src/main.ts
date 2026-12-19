@@ -73,7 +73,7 @@ type LibraryVerification = { file: string } & (
   | { status: "match" | "changed" | "cancelled" | "error" }
 );
 let libraryVerification: LibraryVerification | null = null;
-let arxivReaderId: string | null = null;
+let inlineReader: { id: string; returnFocus: () => void } | null = null;
 let compactHome = false;
 let renderedPreviewRequest = 0;
 let pointerInput = false;
@@ -245,7 +245,9 @@ const audioPlayer=createAudioPlayer({
   playlists: () => snapshot.audioPlaylists ?? [], thumbnails: observePlaybackCovers,
   windowVisible: desktopWindowVisible,
 });
-const courses=createCoursesController({command,getSnapshot:()=>snapshot,refresh,render:renderCurrent,notify,showError,t,player:audioPlayer,locateFile:locateMedia,openLibrary:id=>{librarySection='files';library.detailId=id;navigate('library');if(snapshot.library.some(i=>i.id===id&&i.kind==='document'))void documents.open(id);}});
+const courses=createCoursesController({command,getSnapshot:()=>snapshot,refresh,render:renderCurrent,notify,showError,t,player:audioPlayer,locateFile:locateMedia,
+  openDocument:(id,controlId)=>openInlineReader(id,()=>document.getElementById(controlId)?.focus({preventScroll:true})),
+  openLibrary:id=>{librarySection='files';library.detailId=id;navigate('library');}});
 const audioLibrary=createAudioLibrary({
   snapshot: () => snapshot, command, refresh, render: renderCurrent, notify, showError, t, player: audioPlayer,
   invalidateCover: invalidateThumbnail,
@@ -552,23 +554,23 @@ function renderLibraryVerification(): void {
 function renderInspector(force=false): void {
   if(deviceShare.isOpen())return;
   const job=page==='downloads'?snapshot.jobs.find(item=>item.id===downloads.detailId):null;
-  const itemId = arxivReaderId ?? (page === "library" && librarySection === "files" ? library.detailId : null);
+  const itemId = inlineReader?.id ?? (page === "library" && librarySection === "files" ? library.detailId : null);
   const item = itemId ? snapshot.library.find(item => item.id === itemId) : null;
   if (referenceCopyId && item?.id !== referenceCopyId) referenceCopyId = null;
   if (libraryVerification && (!item || item.missing || libraryVerification.file !== verificationFile(item))) {
     cancelLibraryVerification(false);
   }
-  const readingArxiv = Boolean(item && item.id === arxivReaderId);
+  const readingInline = Boolean(item && item.id === inlineReader?.id);
   const key=job?`job:${job.id}:${job.runId}:${job.updatedAt}:${job.folder}:${job.state}:${job.progress?.phase??""}:${job.progress?.percent??""}:${job.progress?.downloaded??""}:${job.progress?.total??""}`:item?`media:${verificationFile(item)}:${Boolean(item.missing)}:${item.collections.join(',')}:${item.tags.join(',')}`:"";
   const aside=required("#inspector");const dialog=required<HTMLDialogElement>("#detail-dialog");const opening=!inspectorKey&&!!key;
-  dialog.classList.toggle("is-arxiv-reader", readingArxiv);
-  if (readingArxiv) dialog.setAttribute("aria-labelledby", "arxiv-reader-heading");
+  dialog.classList.toggle("is-inline-reader", readingInline);
+  if (readingInline) dialog.setAttribute("aria-labelledby", "inline-reader-heading");
   else dialog.removeAttribute("aria-labelledby");
   if(!key){aside.hidden=true;if(dialog.open)dialog.close();inspectorKey="";required(".content-layout").classList.remove("has-inspector");return;}
   if(force||key!==inspectorKey){inspectorBody.innerHTML=job?jobInspector(job,snapshot,t):item?mediaInspector(item,snapshot,t):"";inspectorKey=key;
-    if (readingArxiv) {
+    if (readingInline) {
       const title = inspectorBody.querySelector("h2");
-      if (title) { title.id = "arxiv-reader-heading"; title.tabIndex = -1; }
+      if (title) { title.id = "inline-reader-heading"; title.tabIndex = -1; }
     }
     if(job&&job.id===courseDownloadOrigin?.jobId){inspectorBody.querySelector('.inspector-heading')?.insertAdjacentHTML('afterend',`<button type="button" class="button quiet" data-action="return-to-course">${icon('back')}${t('Volver al material','Back to material')}</button>`);}
     if (item && item.id === referenceCopyId) inspectorBody.querySelector(".inspector-heading")?.insertAdjacentHTML("afterend",
@@ -579,7 +581,7 @@ function renderInspector(force=false): void {
     if(job&&['pending','paused'].includes(job.state))inspectorBody.insertAdjacentHTML('beforeend',`<form id="job-scheduling" class="settings-form" data-id="${h(job.id)}"><h3>${t('Prioridad y programación','Priority and schedule')}</h3>${schedulingFields('job',job.priority??'normal',job.schedule??{kind:'immediate'},localTimezone,t)}<button type="submit" class="button secondary">${t('Guardar programación','Save schedule')}</button><div class="button-group"><button type="button" class="button quiet" data-action="job-next" data-id="${h(job.id)}">${t('Ejecutar a continuación','Run next')}</button><button type="button" class="button quiet" data-action="job-up" data-id="${h(job.id)}">${t('Subir','Move up')}</button><button type="button" class="button quiet" data-action="job-down" data-id="${h(job.id)}">${t('Bajar','Move down')}</button></div></form>`);
   }
   if (item) renderLibraryVerification();
-  if(window.innerWidth>=1120 && !readingArxiv){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
+  if(window.innerWidth>=1120 && !readingInline){if(dialog.open)dialog.close();aside.hidden=false;if(inspectorBody.parentElement!==aside)aside.append(inspectorBody);required(".content-layout").classList.add("has-inspector");}
   else{aside.hidden=true;required(".content-layout").classList.remove("has-inspector");if(inspectorBody.parentElement!==dialog)dialog.append(inspectorBody);if(!dialog.open)dialog.showModal();
     if (desktop) {
       for (const element of inspectorBody.querySelectorAll<HTMLElement>("[data-thumbnail-id]")) enqueueThumbnail(element);
@@ -857,7 +859,7 @@ function openComponentSettings(component: string): void {
   navigate("settings", component);
 }
 function navigate(next: Page, component?: string): void {
-  arxivReaderId = null;
+  inlineReader = null;
   if (next !== "platforms" || platformModule !== "fileSources") fileSources.leave();
   if(next!=='downloads')courseDownloadOrigin=null;
   if(next!=='tools'){voice.deactivate();stemsTool.leave();}
@@ -1092,12 +1094,21 @@ async function queueTool(): Promise<void> {
   tools.options=readToolOptions();if(!tools.ids.size)return;
   const jobs=await command<Job[]>("queue_tool",{ids:[...tools.ids],options:tools.options,clientRequest:crypto.randomUUID()});const ids=new Set(jobs.map(job=>job.id));snapshot.jobs=[...snapshot.jobs.filter(job=>!ids.has(job.id)),...jobs];downloads.filter='all';navigate('downloads');notify(t("Operación añadida a la cola. Los originales se conservan.", "Operation added to the queue. Originals are preserved."),"success");
 }
+async function openInlineReader(id: string, returnFocus: () => void): Promise<void> {
+  const item = snapshot.library.find(file => file.id === id);
+  if (!item || item.missing) return;
+  inlineReader = { id, returnFocus };
+  inspectorKey = "";
+  renderInspector();
+  document.getElementById("inline-reader-heading")?.focus({ preventScroll: true });
+  await documents.open(id);
+}
 function closeInspector(): void {
-  if (arxivReaderId) {
-    const id = arxivReaderId;
-    arxivReaderId = null;
+  if (inlineReader) {
+    const { returnFocus } = inlineReader;
+    inlineReader = null;
     renderInspector();
-    document.querySelector<HTMLElement>(`[data-action="open-arxiv-copy"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    returnFocus();
     return;
   }
   const id=page==='downloads'?downloads.detailId:library.detailId;
@@ -1249,7 +1260,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   switch(action){
     case 'open-library-collection':librarySection='files';library.collection=button.dataset.collection??'';library.offset=0;renderCurrent();break;
     case 'job-next':case 'job-up':case 'job-down':{const job=snapshot.jobs.find(j=>j.id===id);if(job)applySnapshot(await command<Snapshot>('configure_jobs',{ids:[id],priority:job.priority??'normal',schedule:job.schedule??{kind:'immediate'},orderAction:action.slice(4)}));break;}
-    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives?.leave();if(section!==librarySection)arxivReaderId=null;librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await loadPersonalArchives();}break;}
+    case 'library-section':{const section=button.dataset.section;if(section==='files'||section==='collections'||section==='sources'||section==='later'||section==='references'||section==='audio'||section==='archives'){if(section!=='archives')personalArchives?.leave();if(section!==librarySection)inlineReader=null;librarySection=section;renderCurrent();if(section==='references')await personalServers.load();if(section==='archives')await loadPersonalArchives();}break;}
     case 'prepare-single':await batches.prepare(home.input,quickPreset||null);break;
     case 'save-single-later':await batches.prepare(home.input,quickPreset||null,true);break;
     case 'dismiss-message':notify("");break;
@@ -1386,10 +1397,9 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
       const file = snapshot.library.find(item => item.id === id);
       if (!file || file.missing || file.kind !== "document" || !/\.pdf$/i.test(file.name)
         || !file.details?.contentId?.startsWith("arxiv:")) break;
-      arxivReaderId = id;
-      renderInspector();
-      document.getElementById("arxiv-reader-heading")?.focus({ preventScroll: true });
-      await documents.open(id);
+      await openInlineReader(id, () => {
+        document.querySelector<HTMLElement>(`[data-action="open-arxiv-copy"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      });
       break;
     }
     case 'open-media':await command('open_media',{id,folder:false});break;
