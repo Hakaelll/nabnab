@@ -162,10 +162,10 @@ const fixture = `
       source: {kind: "personalFile", selection}, outputs: [], folder: state.settings.folder,
       error: {code: "webdav_changed", message: "The remote file changed.", technical: ""}});
     state.library.push({id: "local", path: "C:/Downloads/example.pdf", kind: "document", name: "example.pdf",
-      duration: null, size: 4096, collections: [], details: {contentId: "personal:proof"}});
+      duration: null, size: 4096, collections: [], tags: [], details: {contentId: "personal:proof"}});
     state.library.push({...state.library.at(-1), id: "missing-local", missing: true, details: {contentId: "personal:older"}});
     state.library.push({id: "local-archive", path: "C:/Downloads/notes.zip", kind: "file", name: "notes.zip",
-      duration: null, size: 4096, collections: [], details: {contentId: "personal:archive"}});
+      duration: null, size: 4096, collections: [], tags: [], details: {contentId: "personal:archive"}});
   }
   if (location.search === "?audiobook" || location.search === "?audiobook-gap") {
     const gap = location.search === "?audiobook-gap";
@@ -1673,6 +1673,19 @@ try {
   await page.getByRole("button", {name: /notes\.zip/}).click();
   assert.equal(await page.getByRole("button", {name: "Abrir copia local"}).count(), 0);
   assert.equal(await page.getByRole("button", {name: "Mostrar carpeta de la copia"}).isEnabled(), true);
+  const referenceQuery = page.locator("#personal-reference-query");
+  await referenceQuery.fill("notes");
+  const copyDetails = page.getByRole("button", {name: "Ver en Biblioteca", exact: true});
+  await copyDetails.press("Enter");
+  const backToReference = page.getByRole("button", {name: "Volver a la referencia", exact: true});
+  await backToReference.waitFor();
+  await page.getByRole("heading", {name: "notes.zip", exact: true}).waitFor();
+  await backToReference.press("Enter");
+  assert.equal(await referenceQuery.inputValue(), "notes");
+  assert.equal(await copyFilter.inputValue(), "saved");
+  assert.equal(await copyDetails.evaluate(button => button === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_server_browse")), false);
+  await referenceQuery.fill("");
   await referenceRow.click();
   const reviewReference = page.getByRole("button", {name: "Revisar en servidor"});
   const copyReference = page.getByRole("button", {name: "Obtener copia local"});

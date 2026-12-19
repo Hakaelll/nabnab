@@ -110,6 +110,7 @@ const transcriptionManager=createTranscriptionManager({command,render:renderCurr
 const torrents=createTorrentsController({command,refresh,notify,showError,t,render:renderCurrent,settings:()=>{preferences.section='engines';navigate('settings');void loadSettingsSection().catch(showError);},folder:()=>snapshot.settings.folder});
 let platformModule:'catalog'|'torrent'|'courses'|'telegram'|'live'|'exports'|'files'|'fileSources'='catalog';
 let courseDownloadOrigin: { jobId: string; controlId: string } | null = null;
+let referenceCopyId: string | null = null;
 const mediaEdits=createMediaEdits({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const palettes=createPalettes({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const personalServers=createPersonalServers({
@@ -120,6 +121,13 @@ const personalServers=createPersonalServers({
   chooseFolder: () => { void chooseFolder().then(renderCurrent).catch(showError); },
   openBrowser: () => { platformModule = "fileSources"; navigate("platforms"); fileSources.openPersonal(); },
   openReferences: async () => { librarySection = "references"; navigate("library"); await personalServers.load(); },
+  openCopy: id => {
+    referenceCopyId = id;
+    librarySection = "files";
+    library.detailId = id;
+    navigate("library");
+    inspectorBody.querySelector<HTMLElement>('[data-action="return-to-reference"]')?.focus({ preventScroll: true });
+  },
   openDownload: jobId => {
     navigate("downloads");
     const selector = `[data-action="review-personal-copy"][data-id="${CSS.escape(jobId)}"]`;
@@ -546,6 +554,7 @@ function renderInspector(force=false): void {
   const job=page==='downloads'?snapshot.jobs.find(item=>item.id===downloads.detailId):null;
   const itemId = arxivReaderId ?? (page === "library" && librarySection === "files" ? library.detailId : null);
   const item = itemId ? snapshot.library.find(item => item.id === itemId) : null;
+  if (referenceCopyId && item?.id !== referenceCopyId) referenceCopyId = null;
   if (libraryVerification && (!item || item.missing || libraryVerification.file !== verificationFile(item))) {
     cancelLibraryVerification(false);
   }
@@ -562,6 +571,8 @@ function renderInspector(force=false): void {
       if (title) { title.id = "arxiv-reader-heading"; title.tabIndex = -1; }
     }
     if(job&&job.id===courseDownloadOrigin?.jobId){inspectorBody.querySelector('.inspector-heading')?.insertAdjacentHTML('afterend',`<button type="button" class="button quiet" data-action="return-to-course">${icon('back')}${t('Volver al material','Back to material')}</button>`);}
+    if (item && item.id === referenceCopyId) inspectorBody.querySelector(".inspector-heading")?.insertAdjacentHTML("afterend",
+      `<button type="button" class="button quiet" data-action="return-to-reference">${icon("back")}${t("Volver a la referencia", "Back to reference")}</button>`);
     if(item?.kind==='article')inspectorBody.insertAdjacentHTML("beforeend",articles.renderInspector(item));
     if(item?.details?.ocrRef)inspectorBody.insertAdjacentHTML("beforeend",ocr.renderInspector(item));
     if(item&&(item.kind==='article'||item.details?.ocrRef||item.kind==='document'&&/\.(pdf|epub|txt|md)$/i.test(item.name)))inspectorBody.insertAdjacentHTML('beforeend',`<section class="local-narration-action"><button class="button secondary" data-action="voice-from-library" data-id="${h(item.id)}">${icon('audio')}${t('Preparar narración local','Prepare local narration')}</button></section>`);
@@ -1145,6 +1156,14 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   }
   if(action==='share-open'){deviceShare.open();return;}
   if(action==='share-file'){deviceShare.open({ids:[id]});return;}
+  if (action === "return-to-reference" && referenceCopyId) {
+    referenceCopyId = null;
+    librarySection = "references";
+    library.detailId = null;
+    navigate("library");
+    (document.getElementById("personal-local-copy-details") ?? document.getElementById("personal-reference-query"))?.focus({ preventScroll: true });
+    return;
+  }
   if (action === "open-research-origin") {
     const item = snapshot.library.find(file => file.id === id);
     const source = item && researchOrigin(item);

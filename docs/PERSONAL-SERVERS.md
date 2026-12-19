@@ -14,6 +14,8 @@ Durante la sesión, nabnab recuerda las marcas de hasta 12 carpetas que has deja
 
 En **Referencias**, busca por nombre de archivo, carpeta o servidor. Combina la búsqueda con **Con copia local** o **Solo referencia remota**. Al seleccionar una referencia con copia, su panel muestra la ruta del archivo guardado. **Abrir copia local** abre los formatos compatibles en la aplicación predeterminada de Windows. **Mostrar carpeta de la copia** localiza cualquier copia en el Explorador. Ambas acciones funcionan con el servidor desconectado. Si falta el archivo local o la copia corresponde a otra versión, la referencia aparece en **Solo referencia remota**.
 
+**Ver en Biblioteca** abre los detalles de la copia guardada dentro de nabnab. Desde allí puedes organizarla o enviarla a una herramienta. **Volver a la referencia** recupera los filtros, la selección y el foco.
+
 Al pedir una copia, la ficha conserva la referencia abierta y muestra el estado y el destino del trabajo. Mientras esa versión esté en cola, en curso o en pausa, **Ver en Descargas** abre el trabajo existente para gestionarlo. Si falla, la ficha conserva el acceso a su diagnóstico.
 
 ![Filtro de disponibilidad y acceso directo a la copia local, con datos de prueba](personal-server-open-copy.webp)

@@ -34,6 +34,7 @@ interface Hooks {
   chooseFolder(): void;
   openBrowser(): void;
   openReferences(): Promise<void>;
+  openCopy(id: string): void;
   openDownload(jobId: string): void;
   t: Copy;
 }
@@ -495,8 +496,9 @@ export function createPersonalServers(hooks: Hooks) {
       ${chosen ? `<div class="file-source-selection personal-review"><div class="file-source-selection-title"><strong>${h(chosen.selection.path.at(-1) ?? "")}</strong><span>${chosen.selection.stamp.size === null ? t("Tamaño desconocido", "Unknown size") : bytesLabel(chosen.selection.stamp.size)}</span></div>
         ${localCopy ? `<div class="personal-local-copy">
           <div><strong>${t("Copia local", "Local copy")}</strong><small>${h(localCopy.path)}</small></div>
-          <div class="button-group">${canOpenCopy ? action("open-media", t("Abrir copia local", "Open local copy"), "arrow", "primary", `data-id="${h(localCopy.id)}"`) : ""}
-            ${action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", canOpenCopy ? "quiet" : "primary", `data-id="${h(localCopy.id)}"`)}</div>
+          <div class="button-group">${action("personal-open-copy", t("Ver en Biblioteca", "View in Library"), "library", "primary", `id="personal-local-copy-details" data-id="${h(localCopy.id)}" ${disabled()}`)}
+            ${canOpenCopy ? action("open-media", t("Abrir copia local", "Open local copy"), "arrow", "quiet", `data-id="${h(localCopy.id)}"`) : ""}
+            ${action("reveal-media", t("Mostrar carpeta de la copia", "Show local copy folder"), "folder", "quiet", `data-id="${h(localCopy.id)}"`)}</div>
         </div>` : missingCopies.has(chosen.contentId) ? `<p class="field-note">${t("La copia registrada ya no está en su ubicación. Puedes obtener otra copia cuando el servidor esté accesible.", "The saved copy is missing from its location. You can get another copy when the server is available.")}</p>` : ""}
         ${transferLocations(chosen.serverName, chosen.selection.path.slice(0, -1), copying ? copyJob?.folder : undefined)}
         ${copyJob ? `<p class="field-note" role="status">${copyJob.state === "error" ? t("La última copia falló.", "The last copy failed.") : t("Copia", "Copy") + " · " + stateLabel(copyJob.state, t)}</p>` : ""}<div class="button-group">
@@ -597,6 +599,11 @@ export function createPersonalServers(hooks: Hooks) {
       case "personal-open":
         if (reviewing) selected.clear();
         reviewing = null; hooks.openBrowser(); await load(); break;
+      case "personal-open-copy": {
+        const reference = status?.references.find(entry => entry.id === referenceId);
+        const copy = hooks.library().find(item => item.id === id && !item.missing && item.details?.contentId === reference?.contentId);
+        if (reference && copy) hooks.openCopy(copy.id);
+      } break;
       case "personal-references": {
         const reviewedReferenceId = reviewing?.kind === "reference" ? reviewing.id : null;
         if (reviewing) selected.clear();
