@@ -61,7 +61,7 @@ npm install --no-save --package-lock=false playwright@1.62.1
 npm run dev
 ```
 
-Con Vite en otra terminal y los motores verificados, `node tests/nabnab.browser.mjs` ejecuta la matriz de interfaz con IPC simulado. `PLAYWRIGHT_MODULE` permite señalar una instalación existente del módulo. El vídeo utiliza el FFmpeg del proyecto; no requiere el codificador privado de Playwright.
+Con Vite en otra terminal, `node tests/nabnab.browser.mjs` ejecuta la matriz de interfaz con IPC simulado. `PLAYWRIGHT_MODULE` permite señalar una instalación existente del módulo. Para grabar el recorrido de vídeo y comprobar las transiciones y los colores forzados, ejecuta el mismo comando con `NABNAB_UI_VIDEO_ONLY=1`. Usa el FFmpeg del proyecto, guarda el MP4 y el informe en `artifacts/nabnab` y limpia los fotogramas temporales.
 
 Para los recorridos de aplicación real, se necesita la compilación debug y este fixture sintético de seis segundos. El directorio, los perfiles y las salidas de prueba están excluidos de Git:
 

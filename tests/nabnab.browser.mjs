@@ -1,8 +1,9 @@
 // UI contract checks use explicit IPC fixtures. Native media/security checks run separately.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 
@@ -93,39 +94,54 @@ async function measureGlass(page) {
   await writeFile('artifacts/nabnab/glass-cadence.json',JSON.stringify(report,null,2));await cdp.detach();
 }
 async function captureWalkthrough() {
-  const page=await browser.newPage({viewport:{width:1280,height:800}});
-  const cdp=await page.context().newCDPSession(page);
-  const frameDir=`artifacts/nabnab/video-${Date.now()}`;await mkdir(frameDir,{recursive:true});
+  const frameDir = await mkdtemp(resolve(await realpath(tmpdir()), "nabnab-walkthrough-"));
   const frames=[],writes=[];
-  cdp.on('Page.screencastFrame',frame=>{
-    const file=`frame-${String(frames.length).padStart(5,'0')}.jpg`;frames.push({file,time:frame.metadata.timestamp});
-    writes.push(writeFile(`${frameDir}/${file}`,Buffer.from(frame.data,'base64')).finally(()=>cdp.send('Page.screencastFrameAck',{sessionId:frame.sessionId}).catch(()=>{})));
-  });
-  await cdp.send('Page.startScreencast',{format:'jpeg',quality:88,maxWidth:1280,maxHeight:800,everyNthFrame:1});
-  await mockPage(page);await page.goto(base);await page.locator('#url').waitFor();await page.waitForTimeout(700);
-  await page.locator('#url').fill('https://example.org/open-movie');await page.locator('#load').click();await page.waitForFunction(()=>window.fixture.metadata.length===1);await page.waitForTimeout(450);
-  await page.evaluate(()=>{const request=window.fixture.metadata[0];request.resolve({requestId:request.id,title:'Big Buck Bunny · Blender Open Movie',duration:65,thumbnail:'https://example.org/thumbnail-fixture',uploader:'Blender Studio',heights:[1080,720],hasAudio:true,hasVideo:true,entries:[],subtitleLanguages:['en','es'],capabilities:{video:true,audio:true,images:false,batches:false,subtitles:true,verified:false}});});
-  await page.locator('#download').waitFor();await page.waitForTimeout(650);
-  await page.locator('.sidebar .nav-item').first().hover();
-  await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===200);
-  await page.mouse.move(1100,120);
-  await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===64);
-  await page.screenshot({path:'artifacts/nabnab/glass-preview-1280-1x.png'});
-  await page.locator('#download').click();await page.locator('.nav-item[data-page=downloads]').click();
-  assert(await page.locator('#page-content').evaluate(element=>element.getAnimations().length>0),'Pointer navigation has a bounded surface transition');
-  await page.keyboard.press('Control+1');assert.equal(await page.locator('#home-page').isVisible(),true);
-  assert.equal(await page.locator('#home-content').evaluate(element=>element.getAnimations().length),0,'Keyboard navigation interrupts motion and arrives immediately');
-  await page.locator('.nav-item[data-page=downloads]').click();await page.waitForTimeout(500);
-  await page.locator('.nav-item[data-page=library]').click();await page.locator('[data-action=import-files]').first().click();await page.locator('.media-item [data-action=inspect-media]').nth(2).click();await page.waitForTimeout(700);
-  await page.locator('#inspector [data-action=tool-media]').click();await page.waitForTimeout(550);await page.locator('.nav-item[data-page=settings]').click();await page.waitForTimeout(550);
-  await page.locator('.nav-item[data-page=home]').click();await page.waitForTimeout(900);await page.screenshot({path:'artifacts/nabnab/glass-home-1280-1x.png'});
-  await cdp.send('Page.stopScreencast');await Promise.all(writes);await cdp.detach();assert(frames.length>20,'The video contains actual browser screencast frames');
-  const concat=frames.map((frame,index)=>`file '${frame.file}'\nduration ${Math.max(.01,(frames[index+1]?.time??frame.time+.1)-frame.time)}`).join('\n');
-  await writeFile(`${frameDir}/frames.ffconcat`,`ffconcat version 1.0\n${concat}\nfile '${frames.at(-1).file}'\n`);
-  await promisify(execFile)(resolve('src-tauri/engines/ffmpeg.exe'),['-hide_banner','-loglevel','error','-nostdin','-y','-safe','0','-f','concat','-i',resolve(`${frameDir}/frames.ffconcat`),'-t','30','-vf','fps=25,format=yuv420p','-c:v','libopenh264','-b:v','4M','-threads','1','-movflags','+faststart',resolve('artifacts/nabnab/glass-walkthrough.mp4')]);
-  await writeFile('artifacts/nabnab/glass-video.json',JSON.stringify({source:'Actual Edge CDP screencast. IPC and thumbnail fixtures are explicit; native transport is tested separately.',frames:frames.length,capturedSeconds:frames.at(-1).time-frames[0].time,path:'artifacts/nabnab/glass-walkthrough.mp4'},null,2));
-  await page.emulateMedia({forcedColors:'active'});assert.equal(await page.locator('#field').evaluate(element=>getComputedStyle(element).display),'none');assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element).backdropFilter),'none');
-  await page.close();
+  let page;
+  let frameWriteError;
+  try {
+    page=await browser.newPage({viewport:{width:1280,height:800}});
+    const cdp=await page.context().newCDPSession(page);
+    cdp.on('Page.screencastFrame',frame=>{
+      const file=`frame-${String(frames.length).padStart(5,'0')}.jpg`;frames.push({file,time:frame.metadata.timestamp});
+      writes.push(writeFile(`${frameDir}/${file}`,Buffer.from(frame.data,'base64')).catch(error=>{ frameWriteError ??= error; })
+        .finally(()=>cdp.send('Page.screencastFrameAck',{sessionId:frame.sessionId}).catch(()=>{})));
+    });
+    await cdp.send('Page.startScreencast',{format:'jpeg',quality:88,maxWidth:1280,maxHeight:800,everyNthFrame:1});
+    await mockPage(page);await page.goto(base);await page.locator('#url').waitFor();await page.waitForTimeout(700);
+    await page.locator('#url').fill('https://example.org/open-movie');
+    await page.waitForFunction(()=>window.fixture.metadata.length===1);
+    await page.waitForTimeout(450);
+    await page.evaluate(()=>{const request=window.fixture.metadata[0];request.resolve({requestId:request.id,title:'Big Buck Bunny · Blender Open Movie',duration:65,thumbnail:'https://example.org/thumbnail-fixture',uploader:'Blender Studio',heights:[1080,720],hasAudio:true,hasVideo:true,entries:[],subtitleLanguages:['en','es'],capabilities:{video:true,audio:true,images:false,batches:false,subtitles:true,verified:false}});});
+    await page.locator('#download').waitFor();await page.waitForTimeout(650);
+    await page.locator('.sidebar .nav-item').first().hover();
+    await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===200);
+    await page.mouse.move(1100,120);
+    await page.waitForFunction(()=>document.querySelector('.sidebar').offsetWidth===64);
+    await page.screenshot({path:'artifacts/nabnab/glass-preview-1280-1x.png'});
+    await page.locator('#download').click();await page.locator('.nav-item[data-page=downloads]').click();
+    assert(await page.locator('#page-content').evaluate(element=>element.getAnimations().length>0),'Pointer navigation has a bounded surface transition');
+    await page.keyboard.press('Control+1');assert.equal(await page.locator('#home-page').isVisible(),true);
+    assert.equal(await page.locator('#home-content').evaluate(element=>element.getAnimations().length),0,'Keyboard navigation interrupts motion and arrives immediately');
+    await page.locator('.nav-item[data-page=downloads]').click();await page.waitForTimeout(500);
+    await page.locator('.nav-item[data-page=library]').click();await page.locator('[data-action=import-files]').first().click();await page.locator('.media-item [data-action=inspect-media]').nth(2).click();await page.waitForTimeout(700);
+    await page.locator('#inspector [data-action=tool-media]').click();await page.waitForTimeout(550);await page.locator('.nav-item[data-page=settings]').click();await page.waitForTimeout(550);
+    await page.locator('.nav-item[data-page=home]').click();await page.waitForTimeout(900);await page.screenshot({path:'artifacts/nabnab/glass-home-1280-1x.png'});
+    await cdp.send('Page.stopScreencast');await Promise.all(writes);await cdp.detach();assert(frames.length>20,'The video contains actual browser screencast frames');
+    if (frameWriteError) throw frameWriteError;
+    const concat=frames.map((frame,index)=>`file '${frame.file}'\nduration ${Math.max(.01,(frames[index+1]?.time??frame.time+.1)-frame.time)}`).join('\n');
+    await writeFile(`${frameDir}/frames.ffconcat`,`ffconcat version 1.0\n${concat}\nfile '${frames.at(-1).file}'\n`);
+    await promisify(execFile)(resolve('src-tauri/engines/ffmpeg.exe'),['-hide_banner','-loglevel','error','-nostdin','-y','-safe','0','-f','concat','-i',resolve(`${frameDir}/frames.ffconcat`),'-t','30','-vf','fps=25,format=yuv420p','-c:v','libopenh264','-b:v','4M','-threads','1','-movflags','+faststart',resolve('artifacts/nabnab/glass-walkthrough.mp4')]);
+    await writeFile('artifacts/nabnab/glass-video.json',JSON.stringify({source:'Actual Edge CDP screencast. IPC and thumbnail fixtures are explicit; native transport is tested separately.',frames:frames.length,capturedSeconds:frames.at(-1).time-frames[0].time,path:'artifacts/nabnab/glass-walkthrough.mp4'},null,2));
+    await page.emulateMedia({forcedColors:'active'});assert.equal(await page.locator('#field').evaluate(element=>getComputedStyle(element).display),'none');assert.equal(await page.locator('.url-control').evaluate(element=>getComputedStyle(element).backdropFilter),'none');
+  } finally {
+    try {
+      await page?.close();
+    } finally {
+      await Promise.all(writes);
+      if (await realpath(frameDir) !== frameDir) throw Error(`Refusing to clean a redirected path: ${frameDir}`);
+      await rm(frameDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  }
 }
 async function checkPlatformNavigation(){
   const page=await browser.newPage({viewport:{width:1180,height:780}});
@@ -390,7 +406,6 @@ try {
     await page.close();
   }
   await writeFile('artifacts/nabnab/browser-results.json',JSON.stringify(results,null,2));
-  await captureWalkthrough();
   console.log(JSON.stringify(results,null,2));
   }
 } finally { await browser.close(); }
