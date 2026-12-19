@@ -46,6 +46,8 @@ Abre **Herramientas → Subtítulos → Crear doblaje** o búscalo con **Ctrl + 
 
 Desde **Comparar y editar**, usa **Preparar muestra** en un segmento guardado para abrir el doblaje con ese número seleccionado. El panel muestra su texto y su intervalo antes de sintetizarlo. Si hay ediciones pendientes, guárdalas primero. La voz se genera al pulsar **Escuchar muestra**.
 
+La muestra presenta en paralelo el texto original y el texto de la voz. Si la pista está vinculada a un vídeo local, **Ver original en vídeo** lo abre en pausa al inicio del segmento. Al volver, puedes seguir escuchando la muestra que ya habías preparado.
+
 Durante la preparación de la muestra o la revisión de las pistas de vídeo, **Cancelar** solicita detener la operación y devuelve el foco a su botón. Puedes reintentar de inmediato. Una respuesta tardía de la operación cancelada se descarta.
 
 ![Muestra de 1,70 segundos ajustada a 1,41 segundos para un intervalo de 1,45 segundos](dubbing-adjusted-preview.png)

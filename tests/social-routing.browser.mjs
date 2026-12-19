@@ -291,6 +291,7 @@ const fixture = `
       original: [{identifier: "second", start: 12.25, end: 15.75, text: "Original cue"}], translated: ["Texto previo"]};
   }
   if (location.search === "?dubbing") {
+    state.library.find(item => item.id === "subtitles").parentId = "dub-video";
     fixture.translation.original.push({identifier: "third", start: 17, end: 18.5, text: "Another cue"});
     fixture.translation.translated.push("Segunda frase");
     const wav = "C:/Downloads/draft.wav";
@@ -678,7 +679,7 @@ async function inspect(url) {
   await page.locator("#load").click();
 }
 try {
-  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|timer-book|playing|queued|following|stems-library|stems-sample|vocals-older|vocals-newer|translation-video)$/, async route => {
+  await page.route(/^http:\/\/nabmedia\.localhost\/(volume-track|timer-book|playing|queued|following|stems-library|stems-sample|vocals-older|vocals-newer|translation-video|dub-video)$/, async route => {
     const url = route.request().url();
     const wave = Buffer.alloc(url.endsWith("stems-sample") ? 128044 : 320044);
     wave.write("RIFF", 0);
@@ -693,7 +694,7 @@ try {
     wave.writeUInt16LE(16, 34);
     wave.write("data", 36);
     wave.writeUInt32LE(wave.length - 44, 40);
-    if (/\/(?:volume-track|timer-book|vocals-older|vocals-newer|translation-video)$/.test(url)) {
+    if (/\/(?:volume-track|timer-book|vocals-older|vocals-newer|translation-video|dub-video)$/.test(url)) {
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
       const headers = {"Access-Control-Allow-Origin": "*", "Accept-Ranges": "bytes"};
       if (range) {
@@ -2589,6 +2590,18 @@ try {
     duration: 5, segmentText: "Texto previo", truncated: false, fit: "tooLong", speechSeconds: 5, availableSeconds: 3.5,
   }));
   await page.locator('.dub-sample-feedback [data-fit="tooLong"]').getByText("Supera el tiempo disponible", {exact: true}).waitFor();
+  await page.locator(".dub-sample-cue").getByText("Original cue", {exact: true}).waitFor();
+  const savedSample = await page.locator("#dub-sample-slot audio").elementHandle();
+  assert.ok(savedSample);
+  const originalVideo = page.getByRole("button", {name: "Ver original en vídeo", exact: true});
+  await originalVideo.press("Enter");
+  await page.waitForFunction(() => {
+    const video = document.getElementById("audio-engine");
+    return video.dataset.localPlayer === "dub-video" && video.paused && Math.abs(video.currentTime - 12.25) < .1;
+  });
+  await page.locator('#playback-stage [data-stage-action="back"]').press("Enter");
+  assert.equal(await savedSample.evaluate(player => player === document.querySelector("#dub-sample-slot audio") && player.paused), true);
+  assert.equal(await originalVideo.evaluate(button => button === document.activeElement), true);
   await page.locator("#dub-video").selectOption("dub-video");
   await page.locator("#dub-mode").selectOption("mix");
   await page.locator("#dub-review-audio").click();

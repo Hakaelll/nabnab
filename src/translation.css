@@ -67,6 +67,9 @@
 .dub-sample audio { display: block; width: 100%; height: 36px; }
 .dub-sample[data-preview="true"] { grid-template-columns: minmax(0, 1fr); }
 .dub-sample-cue { min-width: 0; padding-block: 4px; }
+.dub-sample-context { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 5px; }
+.dub-sample-context .button { padding-inline: 8px; }
+.dub-sample-cue .translation-columns > div { min-width: 0; }
 .dub-sample-cue p { margin: 4px 0 0; white-space: pre-wrap; }
 .dub-sample-feedback { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; border-inline-start: 2px solid var(--border); background: var(--surface); border-radius: 6px; }
 .dub-sample-feedback [role="status"] { display: grid; gap: 4px; }

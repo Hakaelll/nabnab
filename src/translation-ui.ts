@@ -93,6 +93,12 @@ export function createTranslationTool(hooks: Hooks) {
       return cue ? `${timing(cue.start)} – ${timing(cue.end)}` : "";
     },
     cueText: index => draft?.translated[index]?.replace(/<\/?(?:b|i|u)>/gi, "") ?? "",
+    originalCue: index => {
+      const cue = draft?.original[index];
+      if (!draft || !cue) return;
+      return { text: cue.text.replace(/<\/?(?:b|i|u)>/gi, ""), videoId: sourceVideo(draft)?.id };
+    },
+    reviewOriginal: reviewCueVideo,
     focusCue: async index => {
       dubbingCueToReview = index;
       showCue(index);
@@ -279,6 +285,15 @@ export function createTranslationTool(hooks: Hooks) {
     return isPlayable(video) && video.kind === "video" ? video : undefined;
   }
 
+  function reviewCueVideo(index: number, focusId: string): boolean {
+    const cue = draft?.original[index];
+    const video = draft && sourceVideo(draft);
+    if (!cue || !video) return false;
+    if (hooks.reviewVideo(video.id, cue.start, focusId)) return true;
+    hooks.notify(t("Vuelve del minirreproductor para revisar el vídeo.", "Return from the mini player to review the video."));
+    return false;
+  }
+
   function comparison(current: Draft) {
     const video = sourceVideo(current);
     const dubIssues = new Set(dubbing.timingIssues());
@@ -440,12 +455,7 @@ export function createTranslationTool(hooks: Hooks) {
     if (kind.startsWith("dub-")) return dubbing.click(kind, button);
     switch (kind) {
       case "translation-review-video": {
-        const index = Number(button.dataset.index);
-        const cue = draft?.original[index];
-        const video = draft && sourceVideo(draft);
-        if (cue && video && !hooks.reviewVideo(video.id, cue.start, button.id)) {
-          hooks.notify(t("Vuelve del minirreproductor para revisar el vídeo.", "Return from the mini player to review the video."));
-        }
+        reviewCueVideo(Number(button.dataset.index), button.id);
         return true;
       }
       case "translation-edit-draft": await hooks.openTool("translation"); return true;

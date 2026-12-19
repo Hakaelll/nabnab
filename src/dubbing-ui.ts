@@ -26,6 +26,8 @@ interface Hooks {
   focusCue(index: number): Promise<void>;
   cueTiming(index: number): string;
   cueText(index: number): string;
+  originalCue(index: number): { text: string; videoId?: string } | undefined;
+  reviewOriginal(index: number, focusId: string): boolean;
   snapshot(): Snapshot;
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   render(): void;
@@ -284,6 +286,7 @@ export function createDubbing(hooks: Hooks) {
     const paused = job?.state === "paused";
     const voiceInProgress = !audio && job && pending(job);
     const cue = Math.min(sampleCue, draft.count - 1);
+    const original = hooks.originalCue(cue);
     const progressLabel = inspection?.command === "dub_sample" ? t("Preparando muestra de voz…", "Preparing voice sample…")
       : inspection ? t("Revisando pistas del vídeo…", "Checking video tracks…")
         : t("Preparando operación local…", "Preparing local operation…");
@@ -298,8 +301,13 @@ export function createDubbing(hooks: Hooks) {
         ${action("dub-sample", t("Escuchar muestra", "Play sample"), "play", "secondary", `id="dub-play-sample"`)}
       </fieldset>
       ${cue >= 0 ? `<div class="dub-sample"${sampleText ? "" : ' data-preview="true"'}>
-        <div class="dub-sample-cue"><time>${h(hooks.cueTiming(cue))}</time>
-          <p>${h(sampleText || hooks.cueText(cue))}</p></div>
+        <div class="dub-sample-cue"><div class="dub-sample-context"><time>${h(hooks.cueTiming(cue))}</time>
+          ${original?.videoId ? action("dub-review-original", t("Ver original en vídeo", "View original video"), "play", "quiet",
+            `id="dub-review-original" data-index="${cue}" ${busy ? "disabled" : ""}`) : ""}</div>
+          <div class="translation-columns">
+            <div><small>${t("Original", "Original")}</small><p>${h(original?.text ?? "")}</p></div>
+            <div><small>${t("Texto de la voz", "Voice text")}</small><p>${h(sampleText || hooks.cueText(cue))}</p></div>
+          </div></div>
         ${sampleText ? `<div id="dub-sample-slot"></div>${sampleResult()}` : ""}</div>` : ""}
       ${job && job.id !== wav?.id ? issues.length ? timingReview(issues)
         : `<div class="dub-result" role="status"><span>${stateLabel(job.state, t)} · WAV</span>${job.error ? `<p>${h(job.error.message)}</p>` : ""}</div>` : ""}
@@ -384,6 +392,10 @@ export function createDubbing(hooks: Hooks) {
     }
     if (actionName === "dub-edit-sample") {
       if (!operation && sampleTiming?.fit === "tooLong") await hooks.focusCue(sampleCue);
+      return true;
+    }
+    if (actionName === "dub-review-original") {
+      if (!operation && hooks.reviewOriginal(Number(button.dataset.index), button.id)) player?.pause();
       return true;
     }
     if (actionName === "dub-review-audio") {
