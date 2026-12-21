@@ -4,7 +4,7 @@ nabnab is a Windows desktop app for downloading media and documents, organizing 
 
 [Download the Windows x64 installer](https://github.com/Hakaelll/nabnab/releases/latest) · [Run from source](#run-from-source) · [Browse supported platforms](docs/PLATFORMS.md) · [See the Home screen](docs/brand/home.webp)
 
-While nabnab is open, press **Ctrl + Space** to paste a link, an arXiv identifier, or a Zenodo record ID or DOI into a small desktop launcher. Press **Enter** to review it in nabnab or **Esc** to dismiss the launcher. [Desktop launcher](docs/quick-link.webp)
+While nabnab is open, press **Ctrl + Space** to paste a link, an arXiv identifier, or a Zenodo record ID or DOI into a small desktop launcher. The source appears beside a recognized identifier. Press **Enter** to review it in nabnab or **Esc** to dismiss the launcher. [Desktop launcher](docs/quick-link.webp)
 
 ## Get started
 

@@ -17,12 +17,16 @@ main.innerHTML = `<form aria-label="${t("Abrir en nabnab", "Open in nabnab")}">
   <img src="${import.meta.env.BASE_URL}emblem.png" alt="" width="19" height="19">
   <input type="text" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false" autofocus
     aria-label="${t("Enlace o identificador", "Link or identifier")}" placeholder="${t("Pega un enlace o un identificador", "Paste a link or identifier")}" aria-describedby="quick-link-error">
-  <button type="submit" aria-label="${t("Analizar enlace", "Analyze link")}" title="${t("Analizar enlace", "Analyze link")}">${icon("arrow")}</button>
+  <div class="quick-link-actions">
+    <span id="quick-link-source"></span>
+    <button type="submit" aria-label="${t("Analizar enlace", "Analyze link")}" title="${t("Analizar enlace", "Analyze link")}">${icon("arrow")}</button>
+  </div>
 </form><p id="quick-link-error" role="alert" hidden></p>`;
 const input = main.querySelector("input")!;
 const error = main.querySelector<HTMLParagraphElement>("#quick-link-error")!;
 const form = main.querySelector("form")!;
 const submit = main.querySelector("button")!;
+const source = main.querySelector<HTMLElement>("#quick-link-source")!;
 const invalidInput = () => t("Usa un enlace HTTP o HTTPS, o un identificador de arXiv o Zenodo.", "Use an HTTP or HTTPS link, or an arXiv or Zenodo identifier.");
 let closing = false;
 
@@ -66,6 +70,7 @@ form.addEventListener("submit", event => {
 input.addEventListener("input", () => {
   if (!error.hidden) showError();
   const research = researchIdentifier(input.value);
+  source.textContent = research?.provider ?? "";
   submit.title = research ? t(`Abrir ficha de ${research.provider}`, `Open ${research.provider} record`)
     : t("Analizar enlace", "Analyze link");
   submit.setAttribute("aria-label", submit.title);

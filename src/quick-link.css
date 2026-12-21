@@ -16,7 +16,10 @@ button { display: grid; place-items: center; width: 37px; height: 37px; padding:
 }
 button svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 button:hover { background: #292d35; }
-input:not(:placeholder-shown) ~ button:enabled { color: #101114; background: #e9ebef; }
+.quick-link-actions { display: flex; align-items: center; gap: 7px; }
+#quick-link-source { border-inline-start: 1px solid #454951; padding-inline-start: 9px; color: #c1c6d0; font-size: 12px; }
+#quick-link-source:empty { display: none; }
+input:not(:placeholder-shown) ~ .quick-link-actions button:enabled { color: #101114; background: #e9ebef; }
 @media (prefers-reduced-motion: no-preference) {
   button { transition: background-color 160ms ease-out, color 160ms ease-out; }
 }
@@ -27,5 +30,6 @@ button:focus-visible { outline: 1px solid currentColor; outline-offset: -3px; }
 }
 @media (forced-colors: active) {
   form, button { border-color: ButtonText; }
+  #quick-link-source { color: CanvasText; }
   form:focus-within, button:focus-visible { outline: 2px solid Highlight; }
 }
