@@ -63,6 +63,8 @@ Contacts and messages require explicit selection at import and explicit reveal w
 
 [Hide private data in a compact window (synthetic records)](personal-archive-privacy-hide.webp)
 
+In the private CSV review, **Cancel** or **Esc** returns to the previous record view and keeps the selected records and search. The focus returns to **Export CSV**.
+
 Reimporting the same SHA-256 package under the same provider and account adds missing records and categories. Nabnab extracts missing media and reports how many selected files it reused. It counts each managed copy once. Open **Provenance → Remove import** to delete the indexed records and managed media copies while preserving the source export.
 
 The removal review identifies the source package and shows the recorded size of its managed media copies. Confirm to remove that import or cancel to return to **Provenance**.

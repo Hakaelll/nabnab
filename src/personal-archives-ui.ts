@@ -135,7 +135,8 @@ export function createPersonalArchives(hooks: Hooks) {
   let listeningSelection: { group: ListeningGroup; offset: number; search: ArchiveSearch; applied: ArchiveSearch } | null = null;
   let search: ArchiveSearch = { query: "", from: "", to: "" }, appliedSearch = search;
   let offset = 0, requestId = 0;
-  let privateOpen = false, confirming = false, privateExport = false;
+  let privateOpen = false, confirming = false;
+  let privateExport: { selectedOnlyBeforeReview: boolean } | null = null;
   let loaded = false, busy = false, visible = false, adding = false;
   let continuing: Archive | null = null;
   let error = "";
@@ -173,7 +174,7 @@ export function createPersonalArchives(hooks: Hooks) {
     listeningView = "events";
     listeningSelection = null;
     privateOpen = false;
-    privateExport = false;
+    privateExport = null;
     selected.clear();
     selectedOnly = false;
   }
@@ -818,9 +819,9 @@ export function createPersonalArchives(hooks: Hooks) {
 
   async function exportSelected() {
     if (busy || !category || !selected.size || privateCategory(category) && (!privateOpen || !privateExport)) return;
-    const request = { id: archiveId, category, records: [...selected.keys()], consent: privateExport };
+    const request = { id: archiveId, category, records: [...selected.keys()], consent: Boolean(privateExport) };
     const focused = document.activeElement?.closest("#archive-export, .archive-confirm");
-    privateExport = false;
+    closePrivateExport();
     await run(async () => {
       const saved = await hooks.command<boolean>("personal_archive_export", request);
       if (saved) hooks.notify(t("Selección exportada.", "Selection exported."), "success");
@@ -828,6 +829,20 @@ export function createPersonalArchives(hooks: Hooks) {
     if (focused && document.activeElement === document.body && visible && archiveId === request.id && category === request.category) {
       (document.getElementById("archive-error") ?? document.getElementById("archive-export"))?.focus();
     }
+  }
+
+  function closePrivateExport() {
+    if (!privateExport) return;
+    selectedOnly = privateExport.selectedOnlyBeforeReview;
+    privateExport = null;
+  }
+
+  function cancelConfirmation() {
+    const cancellingRemoval = confirming;
+    confirming = false;
+    closePrivateExport();
+    hooks.render();
+    document.getElementById(cancellingRemoval ? "archive-remove" : "archive-export")?.focus();
   }
 
   async function click(kind: string, button: HTMLElement) {
@@ -950,14 +965,10 @@ export function createPersonalArchives(hooks: Hooks) {
         if (postAttachments) await openAttachments(postAttachments.post, postAttachments.page.offset + PAGE);
         break;
       case "archive-remove":
-        confirming = true; privateExport = false; hooks.render();
+        confirming = true; closePrivateExport(); hooks.render();
         document.getElementById("archive-remove-title")?.focus();
         break;
-      case "archive-cancel-confirm": {
-        const cancellingRemoval = confirming;
-        confirming = false; privateExport = false; hooks.render();
-        document.getElementById(cancellingRemoval ? "archive-remove" : "archive-export")?.focus();
-      } break;
+      case "archive-cancel-confirm": cancelConfirmation(); break;
       case "archive-remove-confirm": {
         if (!confirming || !current()) break;
         await run(async () => {
@@ -973,7 +984,8 @@ export function createPersonalArchives(hooks: Hooks) {
       } break;
       case "archive-export":
         if (category && privateCategory(category) && privateOpen && selected.size && !busy) {
-          selectedOnly = true; privateExport = true; hooks.render();
+          privateExport ??= { selectedOnlyBeforeReview: selectedOnly };
+          selectedOnly = true; hooks.render();
           document.getElementById("archive-export-title")?.focus();
         }
         else await exportSelected();
@@ -981,7 +993,7 @@ export function createPersonalArchives(hooks: Hooks) {
       case "archive-selected":
         if (!busy && (selected.size || selectedOnly)) {
           selectedOnly = !selectedOnly;
-          privateExport = false;
+          privateExport = null;
           hooks.render();
           (document.getElementById("archive-selected") ?? document.getElementById("archive-query"))?.focus();
         }
@@ -1050,7 +1062,7 @@ export function createPersonalArchives(hooks: Hooks) {
       const row = visibleRows().find(item => item.id === target.value);
       if (row && target.checked && selected.size < 200) selected.set(row.id, row);
       if (!target.checked) selected.delete(target.value);
-      privateExport = false;
+      privateExport = null;
       hooks.render();
       (document.querySelector<HTMLInputElement>(`input[name="archive-record"][value="${CSS.escape(target.value)}"]`)
         ?? document.getElementById("archive-selected"))?.focus({ preventScroll: true });
@@ -1071,7 +1083,7 @@ export function createPersonalArchives(hooks: Hooks) {
         if (!await read(filters, 0)) return;
         if (filters.from !== appliedSearch.from || filters.to !== appliedSearch.to) {
           selected.clear();
-          privateExport = false;
+          privateExport = null;
         }
         selectedOnly = false;
         appliedSearch = filters;
@@ -1112,6 +1124,7 @@ export function createPersonalArchives(hooks: Hooks) {
     if (event.key !== "Escape" || busy || !(event.target instanceof HTMLElement)) return false;
     if (mediaPreview && event.target.closest(".archive-media-preview")) backFromMedia();
     else if (postAttachments && event.target.closest(".archive-attachments")) backFromAttachments();
+    else if ((privateExport || confirming) && event.target.closest(".archive-confirm")) cancelConfirmation();
     else return false;
     return true;
   }

@@ -2587,6 +2587,16 @@ try {
   assert.equal(await privateReview.getByRole("heading").evaluate(node => node === document.activeElement), true);
   assert.equal(await privateMessage.isChecked(), true);
   assert.equal(await otherMessage.isChecked(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await privateReview.count(), 0);
+  assert.equal(await reviewArchiveSelection.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator("#archive-query").inputValue(), "otro");
+  assert.equal(await privateMessage.count(), 0);
+  assert.equal(await otherMessage.isChecked(), true);
+  assert.equal(await exportArchiveSelection.evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.evaluate(() => fixture.calls.some(call => call.cmd === "personal_archive_export")), false);
+  await exportArchiveSelection.press("Enter");
+  assert.equal(await privateMessage.isChecked(), true);
   await otherMessage.press("Space");
   assert.equal(await otherMessage.count(), 0);
   assert.equal(await privateExport.count(), 0);
