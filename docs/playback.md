@@ -103,6 +103,8 @@ En Windows, compilación 26200, con Intel Iris Xe y ANGLE/D3D11, se observaron 6
 
 El frontend de producción ocupa 2.221.082 bytes, 7.602 menos que `e191ff3` con el mismo compilador. Las 16 vistas previas bajaron de 65.850 a 55.240 bytes. El código de escenas se carga al abrir la vista musical. Se mantuvieron WebView2 y FFmpeg como motores existentes. La medida corresponde al frontend compilado. El instalador requiere su propia medición.
 
+Una segunda comparación con Vite 7.3.7 mide 1.542.609 bytes para el frontend de 0.4.0 (`eea85f6`) y 1.606.605 bytes para `c3cf4cc`, un aumento de 63.996 bytes (4,15 %). Para repetir la medición tras compilar, ejecuta `npm run size:release -- --frontend`. El comando suma el tamaño de los archivos de salida sin compresión y separa JavaScript, CSS y recursos estáticos. La medida del instalador usa `npm run size:release`.
+
 Las pruebas de navegador de audio y biblioteca cubren las listas, los capítulos, los marcadores y la búsqueda de subtítulos.
 
 [Vídeo con controles](playback/video-controls.png) · [Pistas de audio](playback/video-audio-tracks.png) · [Vídeo con los controles ocultos](playback/video-clean.png) · [Subtítulos ASS externos](playback/video-ass.png) · [Subtítulos integrados en MKV](playback/video-embedded.png) · [Previsualización al buscar](playback/video-seek.png) · [Música a 900 px](playback/music.png) · [Fósforo](playback/phosphor-full.png) · [Galería de escenas](playback/scenes.webp) · [Ajustes de escena](playback/scene-settings.webp) · [Barra compacta a 900 px](playback/compact.png)

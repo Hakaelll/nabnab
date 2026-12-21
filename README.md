@@ -117,6 +117,8 @@ Run `npm run cache:dev` to measure the Vite cache, Cargo incremental files and s
 
 If Cargo's build intermediates take up too much space, preview them with `npm run cache:dev -- --build` and remove them with `npm run cache:dev -- --build --apply`. Cargo will rebuild those dependencies on the next compilation. The standalone app and installers remain available.
 
+After `npm run build`, use `npm run size:release -- --frontend` to measure the compiled JavaScript, CSS, and static files. Pass the output directory after `--frontend` to measure a different build.
+
 To see how much space you can reclaim, run the dry run first. Close the development app before cleaning. The next development build recreates `src-tauri/target/debug/`. Manage app caches separately in **Settings → Sessions and privacy**.
 
 ```powershell
