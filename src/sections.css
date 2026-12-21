@@ -163,11 +163,11 @@ body[data-page="platforms"] #page-content .platform-filters [aria-current="page"
 body[data-page="platforms"] .platform-list { border: 1px solid var(--section-edge); border-radius: 18px; min-width: 0; padding: 5px; background: var(--work-surface); }
 body[data-page="platforms"] .platform-row { display: grid; grid-template-columns: 44px minmax(0,1fr) minmax(0,160px) 16px; gap: 15px; min-height: 88px; padding: 13px 15px; margin: 0; border: 0; border-radius: 12px; transition: background-color var(--feedback); }
 body[data-page="platforms"] .platform-symbol { width: 44px; height: 44px; border-radius: 14px; background: var(--glass-reflection), var(--surface); box-shadow: var(--inset); color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -.4px; display: grid; place-items: center; }
-.platform-symbol img { display: block; object-fit: contain; filter: invert(.91); }
+.platform-logo { display: block; object-fit: contain; filter: brightness(0) invert(.91); }
 .platform-heading-identity { display: flex; align-items: center; gap: 13px; }
 .platform-heading-identity .platform-symbol { flex-shrink: 0; }
 @media (forced-colors: active) {
-  .platform-symbol img { filter: none; background: white; border-radius: 3px; forced-color-adjust: none; }
+  .platform-logo { filter: none; background: white; border-radius: 3px; forced-color-adjust: none; }
 }
 body[data-page="platforms"] .platform-main { gap: 5px; }
 body[data-page="platforms"] :is(.platform-main,.platform-requirements) { min-width: 0; overflow-wrap: anywhere; }

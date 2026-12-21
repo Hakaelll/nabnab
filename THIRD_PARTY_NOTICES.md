@@ -1,6 +1,8 @@
 # Third-party notices
 
-The local platform marks under `public/platform-logos` are unchanged SVG files from [Simple Icons 16.0.0](https://github.com/simple-icons/simple-icons/tree/16.0.0/icons). The set is distributed under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/16.0.0/LICENSE.md). The PeerTube artwork by Framasoft is listed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See the [upstream trademark notice](https://github.com/simple-icons/simple-icons/blob/16.0.0/DISCLAIMER.md) for the separate rights associated with brand marks.
+Most local platform marks under `public/platform-logos` are unchanged SVG files from [Simple Icons 16.0.0](https://github.com/simple-icons/simple-icons/tree/16.0.0/icons). The set is distributed under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/16.0.0/LICENSE.md). The PeerTube artwork by Framasoft is listed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See the [upstream trademark notice](https://github.com/simple-icons/simple-icons/blob/16.0.0/DISCLAIMER.md) for the separate rights associated with brand marks.
+
+The [LibriVox](https://www.svgrepo.com/svg/517494/librivox) and [OneDrive](https://www.svgrepo.com/svg/355151/onedrive) illustrations are unchanged SVG Repo files listed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). nabnab renders them in monochrome beside the provider names.
 
 nabnab launches the following separate engine executables. They are not linked into its Rust binary.
 
