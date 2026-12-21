@@ -21,7 +21,7 @@ Choose one image in the batch. Click the thumbnail to place the crop, or adjust 
 
 Select **Generate preview**. The comparison shows the same crop at the same size, using bicubic interpolation on the left and Real-ESRGAN on the right. Fine details are inferred. Results can vary with the source and model.
 
-In **Side by side**, choose **Zoom both 2×** to inspect a detail. Focus either preview and use the arrow keys or scrollbars. The other preview follows the same point in the crop.
+In **Side by side**, choose **Zoom both 2×** to inspect a detail. Drag either image or focus it and use the arrow keys. The other preview follows the same point in the crop.
 
 ![Matched native crop comparison on an illustration](upscale-preview.png)
 

@@ -1190,6 +1190,21 @@ try {
     const after = document.getElementById("upscale-after");
     return after.scrollTop > y && after.scrollTop === before.scrollTop;
   }, center.y);
+  await original.scrollIntoViewIfNeeded();
+  const panBox = await original.boundingBox();
+  assert.ok(panBox);
+  const beforeDrag = await original.evaluate(frame => ({ x: frame.scrollLeft, y: frame.scrollTop }));
+  await page.mouse.move(panBox.x + panBox.width / 2, panBox.y + panBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(panBox.x + panBox.width / 2 + 32, panBox.y + panBox.height / 2 + 28);
+  await page.mouse.up();
+  await page.waitForFunction(({ x, y }) => {
+    const before = document.getElementById("upscale-before");
+    const after = document.getElementById("upscale-after");
+    return before.scrollLeft < x && before.scrollTop < y
+      && before.scrollLeft === after.scrollLeft && before.scrollTop === after.scrollTop
+      && before.dataset.comparisonPan === "";
+  }, beforeDrag);
   await page.getByRole("button", { name: "Deslizador", exact: true }).press("Enter");
   const wipe = page.locator(".upscale-wipe-frame");
   const split = page.locator("#upscale-split");

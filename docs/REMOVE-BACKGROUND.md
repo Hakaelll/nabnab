@@ -10,7 +10,7 @@ Select **Overlay mask** to see a larger cutout with the removed area tinted pink
 
 ![A preview with the removed area tinted pink around the leaves](background-mask-overlay.png)
 
-Select **Zoom preview 2×** to inspect the edges. Scroll the preview or focus it and use the arrow keys. The two panes scroll together in the side-by-side view. nabnab keeps the current area in view when you switch layouts or viewing surfaces. The export keeps its original dimensions.
+Select **Zoom preview 2×** to inspect the edges. Drag the image or focus it and use the arrow keys. The two panes scroll together in the side-by-side view. nabnab keeps the current area in view when you switch layouts or viewing surfaces. The export keeps its original dimensions.
 
 ![Synchronized cutout and mask zoom with a synthetic preview](background-edge-zoom.png)
 

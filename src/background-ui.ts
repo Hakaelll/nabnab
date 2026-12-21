@@ -141,8 +141,8 @@ export function createBackgroundTool(hooks: Hooks) {
         ${option("grid", t("Cuadrícula", "Checkerboard"), surface)}${option("light", t("Claro", "Light"), surface)}${option("dark", t("Oscuro", "Dark"), surface)}
       </select></label>` : ""}</div>
     ${zoomed ? `<p class="field-note" id="background-pan-note">${overlay
-      ? t("Desplaza la muestra con las barras o las flechas.", "Scroll the preview with its scrollbars or the arrow keys.")
-      : t("Desplaza cualquiera de las dos vistas con las barras o las flechas. La otra sigue el mismo punto.", "Scroll either view with its scrollbars or the arrow keys. The other follows the same point.")}</p>` : ""}`;
+      ? t("Arrastra la imagen o usa las flechas para ver otra zona.", "Drag the image or use the arrow keys to view another area.")
+      : t("Arrastra una imagen o usa las flechas. La otra vista sigue el mismo punto.", "Drag either image or use the arrow keys. The other view follows the same point.")}</p>` : ""}`;
   }
 
   function bind() {

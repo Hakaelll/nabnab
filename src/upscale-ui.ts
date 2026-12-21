@@ -218,7 +218,7 @@ export function createUpscaleTool(hooks: Hooks) {
         `aria-pressed="${zoomed}" ${disabled()}`) : ""}
     </div>${comparisonMode === "pair" ? `<div class="upscale-pair" data-zoomed="${zoomed}" style="--crop-ratio:${preview.cropWidth / preview.cropHeight}">
       ${frame("upscale-before", original, before)}${frame("upscale-after", processed, after)}
-    </div>${zoomed ? `<p class="field-note" id="upscale-pan-note">${t("Usa las flechas o las barras en cualquiera de las dos vistas. La otra sigue el mismo punto.", "Use the arrow keys or scrollbars in either view. The other follows the same point.")}</p>` : ""}` : `<figure class="upscale-wipe" style="--split:${split}%;--crop-ratio:${preview.cropWidth / preview.cropHeight}">
+    </div>${zoomed ? `<p class="field-note" id="upscale-pan-note">${t("Arrastra una imagen o usa las flechas. La otra vista sigue el mismo punto.", "Drag either image or use the arrow keys. The other view follows the same point.")}</p>` : ""}` : `<figure class="upscale-wipe" style="--split:${split}%;--crop-ratio:${preview.cropWidth / preview.cropHeight}">
       <figcaption><span>${original}</span><span>${processed}</span></figcaption>
       <div class="asset-preview-image upscale-wipe-frame">${before}${after}<span class="upscale-wipe-divider" aria-hidden="true"></span>
         <span class="upscale-wipe-handle" aria-hidden="true">${icon("back")}${icon("arrow")}</span></div>
