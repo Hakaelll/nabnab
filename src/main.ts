@@ -1836,7 +1836,7 @@ if(desktop){
       if(page==="tools"&&!showToolCatalog&&current?.state!==payload.state
         && (payload.source.kind==="sticker" ? localToolModule==="stickers"
           : (payload.source.kind==="upscale"||payload.source.kind==="background")&&localToolModule===payload.source.kind))renderCurrent();
-      if(page==="platforms"&&platformModule==="courses"&&current?.state!==payload.state)courses.observeJob(payload.id);
+      if(page==="platforms"&&platformModule==="courses")courses.observeJob(payload, current?.state!==payload.state);
       if(page==="library"&&librarySection==="references"&&payload.source.kind==="personalFile"&&current?.state!==payload.state)renderCurrent();
       scheduleJobsRender();
     });

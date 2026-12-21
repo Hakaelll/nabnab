@@ -3,7 +3,7 @@ import type { createAudioPlayer } from "./audio-player";
 import { supportsDocumentReader } from "./documents-ui";
 import { isPlayable, resumePosition } from "./playback-preferences";
 import { bytesLabel, durationLabel, searchKey } from "./presentation";
-import { action, icon, option } from "./views-common";
+import { action, icon, option, stateLabel } from "./views-common";
 import "./courses.css";
 
 const browserCoursePlatforms = {
@@ -231,7 +231,8 @@ export function createCoursesController(hooks: CourseHooks) {
   function status(asset: CourseAsset, item: LibraryItem | undefined, job?: Job) {
     if (item && !item.missing) return t("Guardado", "Saved");
     if (job?.state === "paused") return t("Descarga pausada", "Download paused");
-    if (job && active(job)) return t("En cola", "Queued");
+    if (job?.state === "pending") return t("En cola", "Queued");
+    if (job && active(job)) return stateLabel(job.state, t);
     if (item?.missing) return t("Archivo ausente", "Missing file");
     if (asset.status === "drm") return "DRM";
     if (asset.status === "downloadable") {
@@ -241,6 +242,12 @@ export function createCoursesController(hooks: CourseHooks) {
     }
     if (asset.id.startsWith("coursera-item-")) return t("Consultar en Coursera", "View in Coursera");
     return asset.status === "local" ? t("Archivo ausente", "Missing file") : t("Sin descarga autorizada", "No authorized download");
+  }
+  function transferDetail(job: Job): string {
+    const percent = job.progress?.percent;
+    if (typeof percent === "number" && percent >= 0 && percent <= 100) return ` · ${Math.floor(percent)}%`;
+    const bytes = job.progress?.downloaded;
+    return typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0 ? ` · ${bytesLabel(bytes)}` : "";
   }
   function materialKind(kind: string, localStudy: boolean): string {
     if (!localStudy) return kind;
@@ -265,7 +272,8 @@ export function createCoursesController(hooks: CourseHooks) {
       ${localStudy && asset.status !== "downloadable" ? "" : `<label><input type="checkbox" data-course-asset="${h(asset.id)}"
         ${selected.has(asset.id) ? "checked" : ""} ${available(asset, job) ? "" : "disabled"} aria-label="${h(t("Seleccionar ", "Select ") + asset.title)}"></label>`}
       <div class="source-item-main"><strong id="${h(titleId)}">${h(asset.title)}</strong>
-        <span>${h(materialKind(asset.kind, localStudy))} · ${h(status(asset, item, job))}</span>${asset.restriction ? `<small>${h(asset.restriction)}</small>` : ""}</div>
+        <span>${h(materialKind(asset.kind, localStudy))} · ${h(status(asset, item, job))}${job?.state === "downloading" && (!item || item.missing)
+          ? `<span data-course-transfer="${h(job.id)}">${h(transferDetail(job))}</span>` : ""}</span>${asset.restriction ? `<small>${h(asset.restriction)}</small>` : ""}</div>
       ${item?.missing ? action("course-locate-file", t("Localizar archivo", "Locate file"), "folder", "secondary", `${fileAttributes} ${busy ? "disabled" : ""}`)
         : item && supportsDocumentReader(item) ? action("course-open-document", t("Abrir lectura", "Open reading"), "document", "secondary", fileAttributes)
         : item ? action("course-open-file", t("Ver en biblioteca", "View in library"), undefined, "quiet", fileAttributes)
@@ -1271,8 +1279,15 @@ export function createCoursesController(hooks: CourseHooks) {
     }
     hooks.render(); return true;
   }
-  function observeJob(id: string) {
-    if (current()?.sections.some(section => section.lessons.some(lesson => lesson.assets.some(asset => asset.jobIds.includes(id))))) hooks.render();
+  function observeJob(job: Job, stateChanged: boolean) {
+    if (stateChanged) {
+      if (current()?.sections.some(section => section.lessons.some(lesson => lesson.assets.some(asset => asset.jobIds.includes(job.id))))) hooks.render();
+    } else if (job.state === "downloading") {
+      const detail = transferDetail(job);
+      for (const element of document.querySelectorAll(`[data-course-transfer="${CSS.escape(job.id)}"]`)) {
+        if (element.textContent !== detail) element.textContent = detail;
+      }
+    }
   }
   return { open, openSaved, render, handleInput, handleSubmit, handleClick, observeJob, supportsDrop, receiveDrop };
 }

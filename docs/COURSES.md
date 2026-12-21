@@ -52,6 +52,8 @@ Si el proveedor mueve una lección a otra unidad, nabnab conserva sus notas y el
 
 Tras **Añadir a la cola**, la revisión indica cuántos trabajos se crearon y cuántos se vincularon desde Descargas. **Consultar trabajos** permite abrir cada uno y volver al curso desde su ficha. Los materiales que siguen disponibles tras la confirmación quedan marcados para revisarlos de nuevo.
 
+La ficha del material distingue la espera en cola, la descarga y la verificación. Durante la descarga muestra el porcentaje comunicado por la cola o los bytes recibidos si falta ese porcentaje.
+
 Los adjuntos PDF/EPUB dependen de la lectura y clasificación documental de la biblioteca. El módulo de cursos no ejecuta adjuntos ni contenido HTML de lecciones. No muestra compras ni catálogos externos, y conectar una sesión no descarga todo el curso.
 
 ## Materiales de Rocketseat, Coursera, Domestika y Skillshare
