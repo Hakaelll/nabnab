@@ -2894,9 +2894,14 @@ try {
   await page.goto(base + "?stems-listening");
   await page.locator("#audio-toggle").click();
   await page.waitForFunction(() => document.querySelector("#audio-engine").currentTime > 0);
+  const stemsModule = url => new URL(url).pathname.endsWith("/stems-ui.ts");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(entry => new URL(entry.name).pathname.endsWith("/stems-ui.ts"))), false);
   await page.locator('button[data-page="tools"]').click();
   await page.locator('.tool-catalog [data-action="tool-catalog-group"][data-id="audio"]').click();
+  const stemsRequested = page.waitForRequest(request => stemsModule(request.url()));
   await page.locator('.tool-catalog [data-action="tool-module"][data-id="stems"]').click();
+  await stemsRequested;
   const stemsPicker = page.locator("#stems-picker-toggle");
   await stemsPicker.press("Enter");
   const stemsSearch = page.locator("#stems-query");

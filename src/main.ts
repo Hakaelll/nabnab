@@ -8,7 +8,6 @@ import {createImageAssets} from "./image-assets-ui";
 import {createStickerTool} from "./stickers-ui";
 import {createUpscaleTool} from "./upscale-ui";
 import {createBackgroundTool} from "./background-ui";
-import {createStemsTool} from "./stems-ui";
 import {createFileOrganization} from "./file-organization-ui";
 import {createPortableCollections} from "./portable-collections-ui";
 import {createDeviceShare} from "./device-share-ui";
@@ -146,9 +145,31 @@ const imageAssets=createImageAssets({command,snapshot:()=>snapshot,refresh,rende
 const stickerTool=createStickerTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t});
 const upscaleTool=createUpscaleTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("upscale")});
 const backgroundTool=createBackgroundTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("background")});
-const stemsTool=createStemsTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("stems"),
-  compare:(id,group)=>audioPlayer.compareTrack(id,group),comparison:()=>audioPlayer.comparison(),restoreComparison:()=>audioPlayer.restoreComparison(),
-  playingId:()=>audioPlayer.current()?.id,pausePlayback:()=>audioPlayer.pause(),share:ids=>deviceShare.open({ids})});
+let stemsTool: ReturnType<typeof import("./stems-ui").createStemsTool> | undefined;
+let stemsModuleFailed = false;
+
+async function loadStemsModule() {
+  if (stemsTool) return stemsTool;
+  try {
+    const { createStemsTool } = await import("./stems-ui");
+    stemsTool ??= createStemsTool({command,snapshot:()=>snapshot,refresh,render:renderCurrent,notify,t,components:()=>openComponentSettings("stems"),
+      compare:(id,group)=>audioPlayer.compareTrack(id,group),comparison:()=>audioPlayer.comparison(),restoreComparison:()=>audioPlayer.restoreComparison(),
+      playingId:()=>audioPlayer.current()?.id,pausePlayback:()=>audioPlayer.pause(),share:ids=>deviceShare.open({ids})});
+    stemsModuleFailed = false;
+    return stemsTool;
+  } catch (error) {
+    stemsModuleFailed = true;
+    if (page === "tools" && localToolModule === "stems" && !showToolCatalog) renderCurrent();
+    throw error;
+  }
+}
+
+function stemsWorkspace() {
+  if (stemsTool) return stemsTool.render();
+  const message = stemsModuleFailed ? t("No se pudo abrir la herramienta. Vuelve a abrir nabnab.", "Could not open the tool. Reopen nabnab.")
+    : t("Cargando herramienta…", "Loading tool…");
+  return `<h2>${t("Separar pistas", "Separate stems")}</h2><p class="field-note" role="status">${message}</p>`;
+}
 let translationTool: ReturnType<typeof import("./translation-ui").createTranslationTool> | undefined;
 let translationModuleFailed = false;
 
@@ -666,7 +687,7 @@ function renderCurrent(): void {
       directory.querySelector('.tool-search')?.insertAdjacentHTML('afterend',moduleNav);
       if(localToolModule!=='media'){
         for(const button of directory.querySelectorAll('[data-action="tool-kind"]'))button.setAttribute('aria-pressed','false');
-        required('.tool-workspace').innerHTML=localToolModule==='documents'?documentToolsPanel(snapshot,t):localToolModule==='pdfEdits'?documentEdits.render():localToolModule==='ocr'?ocr.renderTools():localToolModule==='composition'?mediaEditsPanel(snapshot,t):localToolModule==='imageAssets'?imageAssets.render():localToolModule==='stickers'?stickerTool.render():localToolModule==='upscale'?upscaleTool.render():localToolModule==='background'?backgroundTool.render():localToolModule==='stems'?stemsTool.render():localToolModule==='translation'||localToolModule==='dubbing'?translationWorkspace(localToolModule):localToolModule==='fileOrganization'?fileOrganization.renderTools():localToolModule==='portable'?portable.render():localToolModule==='screenCapture'?screenCapture.render():localToolModule==='voice'?voice.render():palettesPanel(snapshot,t);
+        required('.tool-workspace').innerHTML=localToolModule==='documents'?documentToolsPanel(snapshot,t):localToolModule==='pdfEdits'?documentEdits.render():localToolModule==='ocr'?ocr.renderTools():localToolModule==='composition'?mediaEditsPanel(snapshot,t):localToolModule==='imageAssets'?imageAssets.render():localToolModule==='stickers'?stickerTool.render():localToolModule==='upscale'?upscaleTool.render():localToolModule==='background'?backgroundTool.render():localToolModule==='stems'?stemsWorkspace():localToolModule==='translation'||localToolModule==='dubbing'?translationWorkspace(localToolModule):localToolModule==='fileOrganization'?fileOrganization.renderTools():localToolModule==='portable'?portable.render():localToolModule==='screenCapture'?screenCapture.render():localToolModule==='voice'?voice.render():palettesPanel(snapshot,t);
       }
       if(showToolCatalog){
         const studio=required('.tool-studio');
@@ -867,8 +888,8 @@ function navigate(next: Page, component?: string): void {
   inlineReader = null;
   if (next !== "platforms" || platformModule !== "fileSources") fileSources.leave();
   if(next!=='downloads')courseDownloadOrigin=null;
-  if(next!=='tools'){voice.deactivate();stemsTool.leave();}
-  else if(localToolModule!=='stems')stemsTool.leave();
+  if(next!=='tools'){voice.deactivate();stemsTool?.leave();}
+  else if(localToolModule!=='stems')stemsTool?.leave();
   if(next!=='library'||librarySection!=='archives')personalArchives?.leave();
   const changed=page!==next;cancelSurfaceMotion();
   if(page==='tools'){try{tools.options=readToolOptions();}catch{/* Keep the last valid options while a draft is incomplete. */}}
@@ -897,7 +918,11 @@ async function loadLocalTool() {
   switch (localToolModule) {
     case "upscale": await upscaleTool.load(); break;
     case "background": await backgroundTool.load(); break;
-    case "stems": await stemsTool.load(); break;
+    case "stems": {
+      const tool = stemsTool ?? await loadStemsModule();
+      if (page === "tools" && localToolModule === "stems" && !showToolCatalog) await tool.load();
+      break;
+    }
     case "translation": case "dubbing": {
       const mode = localToolModule;
       const tool = translationTool ?? await loadTranslationModule();
@@ -910,7 +935,7 @@ async function loadLocalTool() {
 }
 async function openLocalTool(module: LocalToolModule) {
   if (module !== "voice") voice.deactivate();
-  if (module !== "stems") stemsTool.leave();
+  if (module !== "stems") stemsTool?.leave();
   showToolCatalog = false;
   localToolModule = module;
   if (page !== "tools") { navigate("tools"); return; }
@@ -919,7 +944,7 @@ async function openLocalTool(module: LocalToolModule) {
 }
 async function openMediaTool(kind: ToolKind) {
   voice.deactivate();
-  stemsTool.leave();
+  stemsTool?.leave();
   localToolModule = "media";
   showToolCatalog = false;
   tools.kind = kind;
@@ -1161,7 +1186,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   const id=button.dataset.id??"";
   if(action==='open-palette'){palette.open();return;}
   if(action==='tool-catalog-open'){
-    if(localToolModule==='stems')stemsTool.leave();
+    if(localToolModule==='stems')stemsTool?.leave();
     showToolCatalog=true;toolCategory="";toolSearch='';renderCurrent();required('#main').scrollTop=0;
     document.getElementById('tool-search')?.focus();return;
   }
@@ -1273,7 +1298,7 @@ async function handleAction(action: string, button: HTMLButtonElement, event?: M
   if(action==='open-torrents'||action==='open-torrent'){platformModule='torrent';navigate('platforms');await torrents.load();renderCurrent();return;}
   if(action==='platform-back'){showPlatformsCatalog();return;}
   if(await automation.click(action,button)||await screenCapture.click(action,button)||await voice.click(action,button))return;
-  if(await imageAssets.click(action,button)||await stickerTool.click(action)||await upscaleTool.click(action,event)||await backgroundTool.click(action)||await stemsTool.click(action,button)||await translationTool?.click(action,button)||await fileOrganization.click(action,button)||await portable.click(action,button))return;
+  if(await imageAssets.click(action,button)||await stickerTool.click(action)||await upscaleTool.click(action,event)||await backgroundTool.click(action)||await stemsTool?.click(action,button)||await translationTool?.click(action,button)||await fileOrganization.click(action,button)||await portable.click(action,button))return;
   if(await articles.click(action,button)||await ocr.click(action,button)||await documentEdits.click(action))return;
   if(audioPlayer.click(action,button)||await audioLibrary.click(action,button)||await personalArchives?.click(action,button))return;
   if(await personalServers.handleClick(action,button)||await fileSources.handleClick(action,button))return;
@@ -1616,7 +1641,7 @@ document.addEventListener('input',event=>{
   if(event.target instanceof HTMLElement&&['upscale-query','upscale-split','upscale-x','upscale-y'].includes(event.target.id)&&upscaleTool.input(event.target))return;
   if(event.target instanceof HTMLElement&&event.target.id==='background-query'&&backgroundTool.input(event.target))return;
   if(event.target instanceof HTMLInputElement&&event.target.type==='range'&&backgroundTool.adjustEdge(event.target))return;
-  if(event.target instanceof HTMLElement&&['stems-query','stems-start','stems-position','stems-window'].includes(event.target.id)&&stemsTool.input(event.target))return;
+  if(event.target instanceof HTMLElement&&['stems-query','stems-start','stems-position','stems-window'].includes(event.target.id)&&stemsTool?.input(event.target))return;
   if(event.target instanceof HTMLElement&&translationTool?.input(event.target))return;
   if(event.target instanceof HTMLElement&&personalArchives?.input(event.target))return;
   if(event.target instanceof HTMLElement&&(automation.change(event.target)||screenCapture.change(event.target)||voice.change(event.target)||imageAssets.input(event.target)||fileOrganization.input(event.target)||(event.target.id==='portable-query'&&portable.change(event.target))||audioPlayer.input(event.target)||audioLibrary.input(event.target)||personalServers.handleInput(event.target)||fileSources.handleInput(event.target)||advancedFiles.handleInput(event.target)||sourceExports.handleInput(event.target)||live.input(event.target)||telegram.handleInput(event.target)||courses.handleInput(event.target)||torrents.handleInput(event.target)||platforms.handleInput(event.target)||batches.handleInput(event.target)||sources.handleInput(event.target)||libraryFeatures.handleInput(event.target)))return;
@@ -1632,7 +1657,7 @@ document.addEventListener('change',event=>{
   if(target instanceof HTMLElement&&target.closest('#sticker-form')&&stickerTool.input(target,event.type))return;
   if(target instanceof HTMLElement&&!['upscale-query','upscale-split','upscale-x','upscale-y'].includes(target.id)&&upscaleTool.input(target))return;
   if(target instanceof HTMLElement&&target.id!=='background-query'&&backgroundTool.input(target))return;
-  if(target instanceof HTMLElement&&stemsTool.change(target))return;
+  if(target instanceof HTMLElement&&stemsTool?.change(target))return;
   if(target instanceof HTMLElement&&(target.id.startsWith('dub-')||['translation-source','translation-pair','translation-format','translation-bilingual','translation-draft'].includes(target.id))){void translationTool?.change(target).catch(showError);return;}
   if(target instanceof HTMLElement&&target.closest('.personal-archives')){void personalArchives?.change(target).catch(showError);return;}
   if((target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement)&&(articles.change(target)||ocr.change(target)))return;
@@ -1691,7 +1716,7 @@ document.addEventListener('change',event=>{
 document.addEventListener('submit',event=>{const form=event.target;if(form instanceof HTMLFormElement&&form.method!=="dialog"){event.preventDefault();void submitForm(form).catch(showError);}});
 async function submitForm(form: HTMLFormElement): Promise<void> {
   if(await automation.submit(form)||await screenCapture.submit(form)||await voice.submit(form))return;
-  if(await imageAssets.submit(form)||await stickerTool.submit(form)||await upscaleTool.submit(form)||await backgroundTool.submit(form)||await stemsTool.submit(form)||await translationTool?.submit(form)||await fileOrganization.submit(form)||await portable.submit(form))return;
+  if(await imageAssets.submit(form)||await stickerTool.submit(form)||await upscaleTool.submit(form)||await backgroundTool.submit(form)||await stemsTool?.submit(form)||await translationTool?.submit(form)||await fileOrganization.submit(form)||await portable.submit(form))return;
   if(await articles.submit(form)||await ocr.submit(form)||await documentEdits.submit(form))return;
   if(await audioLibrary.submit(form)||await personalArchives?.submit(form))return;
   if(await personalServers.handleSubmit(form)||await fileSources.handleSubmit(form))return;
@@ -1760,7 +1785,7 @@ document.addEventListener('dragleave',event=>{if(event.relatedTarget===null)requ
 document.addEventListener('drop',event=>{event.preventDefault();required('#drop-indicator').hidden=true;void(async()=>{const file=event.dataTransfer?.files[0];if(file){if(file.name.toLowerCase().endsWith('.txt')){if(file.size>1024*1024)throw new Error(t("El archivo de enlaces supera el límite de 1 MB.", "The links file exceeds the 1 MB limit."));navigate('home');updateSourceInput(await file.text());}else notify(t("Arrastra archivos desde el explorador a la aplicación de escritorio.", "Drop files from Explorer into the desktop application."));return;}const value=event.dataTransfer?.getData('text/uri-list')||event.dataTransfer?.getData('text/plain');if(value){navigate('home');updateSourceInput(value);}})().catch(showError);});
 
 audioPlayer.mount();
-required("#audio-engine").addEventListener("play", stemsTool.pauseSample);
+required("#audio-engine").addEventListener("play", () => stemsTool?.pauseSample());
 renderCurrent();
 if(desktop){
   const nativeWindow=getCurrentWindow();
@@ -1806,7 +1831,7 @@ if(desktop){
       if(current&&(current.runId>payload.runId||(current.runId===payload.runId&&current.updatedAt>payload.updatedAt)))return;
       snapshot.jobs=current?snapshot.jobs.map(job=>job.id===payload.id?payload:job):[...snapshot.jobs,payload];
       if(page==="tools"&&(localToolModule==="translation"||localToolModule==="dubbing"))translationTool?.observe(payload,localToolModule);
-      if(page==="tools"&&localToolModule==="stems"&&!showToolCatalog&&current?.state!==payload.state)stemsTool.observe(payload);
+      if(page==="tools"&&localToolModule==="stems"&&!showToolCatalog&&current?.state!==payload.state)stemsTool?.observe(payload);
       if(page==="tools"&&localToolModule==="portable"&&current?.state!==payload.state&&portable.isExportJob(payload.id))renderCurrent();
       if(page==="tools"&&!showToolCatalog&&current?.state!==payload.state
         && (payload.source.kind==="sticker" ? localToolModule==="stickers"

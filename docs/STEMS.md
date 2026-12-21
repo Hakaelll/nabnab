@@ -2,6 +2,8 @@
 
 En **Herramientas → Audio y voz → Separar pistas**, elige un audio o vídeo de Biblioteca. Si la duración está disponible, arrastra el control de la línea de tiempo o muévelo con las flechas para elegir el inicio. La banda clara y sus tiempos indican el tramo que se va a analizar, de hasta ocho segundos. **Inicio (segundos)** permite ajustarlo con precisión y también funciona si falta la duración. Si cambias el inicio, vuelve a generar la muestra.
 
+La interfaz de separación se carga al abrir la herramienta. El bloque principal de JavaScript y CSS pasó de 1.119.050 bytes a 1.096.254 bytes. El frontend completo aumentó 744 bytes al separar el módulo.
+
 **Elegir audio o vídeo** muestra miniaturas de vídeo, portadas disponibles y datos de cada archivo. Puedes buscar por nombre. Al elegir un archivo, su vista previa permanece junto a los controles de entrada.
 
 ![Selección de un tramo de ocho segundos en un audio de prueba](stems-sample-window.png)
