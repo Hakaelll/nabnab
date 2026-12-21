@@ -176,6 +176,16 @@ label.file-source-row { cursor: pointer; }
   display: grid;
   gap: 12px;
 }
+.file-source-catalog > .button-group button[aria-expanded="true"] {
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--action);
+}
+@media (forced-colors: active) {
+  .file-source-catalog > .button-group button[aria-expanded="true"] {
+    border-block-end-color: Highlight;
+    text-decoration: underline;
+  }
+}
 .file-source-catalog-form {
   display: flex;
   flex-wrap: wrap;

@@ -129,7 +129,7 @@ export function createFileSources(hooks: FileSourceHooks) {
   let tab: SourceTab = "public";
   let url = "";
   let searchMode: CatalogSearch | null = null;
-  let searchQuery = "";
+  const searchQueries: Record<CatalogSearch, string> = { arxiv: "", librivox: "" };
   let arxivField = "title";
   let language = "";
   let languages: CatalogLanguage[] = [];
@@ -337,9 +337,9 @@ export function createFileSources(hooks: FileSourceHooks) {
     const disabled = busy ? "disabled" : "";
     return `<div class="file-source-catalog"><div class="button-group" role="group" aria-label="${t("Búsqueda en catálogos", "Catalog search")}">
       ${searches.map(id => `<button class="button secondary" type="button" data-action="file-source-search-mode" data-id="${id}" aria-expanded="${searchMode === id}" aria-controls="file-source-catalog-form" ${disabled}>${icon("search")}${publicNames[id]}</button>`).join("")}
-    </div>${searchMode ? `<form id="file-source-catalog-form" class="file-source-catalog-form">
+    </div>${searchMode ? `<form id="file-source-catalog-form" class="file-source-catalog-form" aria-label="${t("Buscar en ", "Search in ") + publicNames[searchMode]}">
       ${searchMode === "arxiv" ? `<label>${t("Buscar por", "Search by")}<select id="file-source-arxiv-field" ${disabled}>${option("title", t("Título", "Title"), arxivField)}${option("author", t("Autor", "Author"), arxivField)}${option("category", t("Categoría", "Category"), arxivField)}</select></label>` : ""}
-      <label>${searchMode === "arxiv" ? t("Consulta", "Query") : t("Inicio del título", "Beginning of title")}<input id="file-source-catalog-query" value="${h(searchQuery)}" ${searchMode === "arxiv" || !languages.length ? "required" : ""} maxlength="160" ${disabled}></label>
+      <label>${searchMode === "arxiv" ? t("Consulta", "Query") : t("Inicio del título", "Beginning of title")}<input id="file-source-catalog-query" type="search" value="${h(searchQueries[searchMode])}" ${searchMode === "arxiv" || !languages.length ? "required" : ""} maxlength="160" ${disabled}></label>
       ${searchMode === "librivox" ? `<label>${t("Idioma", "Language")}${librivoxLanguage(disabled)}</label>` : ""}
       <button type="submit" class="button primary" ${disabled}>${t("Buscar", "Search")}</button>
     </form>${searchMode === "librivox" && languages.length ? `<p class="field-note">${t("Deja el título vacío para explorar las ediciones recientes de un idioma.", "Leave the title blank to browse recent editions in one language.")}</p>` : ""}` : `<div id="file-source-catalog-form" hidden></div>`}</div>`;
@@ -642,7 +642,10 @@ export function createFileSources(hooks: FileSourceHooks) {
   }
   function handleInput(element: HTMLElement): boolean {
     if (element instanceof HTMLInputElement) {
-      if (element.id === "file-source-catalog-query") { searchQuery = element.value; return true; }
+      if (element.id === "file-source-catalog-query" && searchMode) {
+        searchQueries[searchMode] = element.value;
+        return true;
+      }
       if (element.id === "file-source-language") { language = element.value; return true; }
       if (element.id === "file-source-url") { url = element.value; return true; }
       if (element.id === "file-source-collection") { collection = element.value; return true; }
@@ -690,7 +693,7 @@ export function createFileSources(hooks: FileSourceHooks) {
     }
     if (form.id === "file-source-catalog-form") {
       if (!busy && searchMode && form.reportValidity()) {
-        const query = searchQuery.trim();
+        const query = searchQueries[searchMode].trim();
         const selectedLanguage = languages.find(option => option.name === language);
         if (!query && !(searchMode === "librivox" && selectedLanguage)) {
           error = t("Escribe un título o elige un idioma del catálogo.", "Enter a title or choose a catalog language.");
@@ -958,7 +961,6 @@ export function createFileSources(hooks: FileSourceHooks) {
         const id = element.dataset.id;
         if (id === "arxiv" || id === "librivox") {
           searchMode = searchMode === id ? null : id;
-          searchQuery = "";
           if (searchMode === "librivox") void loadLibrivoxLanguages();
           hooks.render();
           if (searchMode) document.getElementById("file-source-catalog-query")?.focus();
@@ -987,7 +989,6 @@ export function createFileSources(hooks: FileSourceHooks) {
     clearSelection();
     error = "";
     url = "";
-    searchQuery = "";
     searchMode = id === "zenodo" ? null : id;
     if (searchMode === "librivox") void loadLibrivoxLanguages();
     hooks.render();

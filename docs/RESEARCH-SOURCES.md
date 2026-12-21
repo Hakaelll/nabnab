@@ -10,6 +10,8 @@ La ficha muestra cuántos archivos aceptó la cola y la carpeta de destino. **Ve
 
 **Filtrar resultados cargados** busca por título o identificador, con o sin tildes, en los catálogos de arXiv y LibriVox y en las comunidades e historiales de Zenodo. **Cargar más** aplica el mismo filtro a la página nueva. Puedes abrir una ficha y volver a la lista con el filtro activo.
 
+arXiv y LibriVox conservan por separado lo que escribes en su buscador mientras la aplicación está abierta. Al volver a un catálogo, puedes editar la consulta anterior y pulsar **Buscar**.
+
 ![Un catálogo de LibriVox filtrado después de cargar otra página, con datos de prueba](research-catalog-filter.webp)
 
 Si abriste la ficha con **Elegir archivos** desde una fuente seguida, pulsa **Volver a la fuente** para recuperar la página, los filtros y el foco de la fila.
