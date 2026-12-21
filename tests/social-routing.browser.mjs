@@ -2674,6 +2674,9 @@ try {
     duration: 5, segmentText: "Texto previo", truncated: false, fit: "tooLong", speechSeconds: 5, availableSeconds: 3.5,
   }));
   await page.locator('.dub-sample-feedback [data-fit="tooLong"]').getByText("Supera el tiempo disponible", {exact: true}).waitFor();
+  const timingBars = page.locator(".dub-duration-row");
+  assert.deepEqual(await timingBars.locator(".dub-duration-value").allTextContents(), ["3,50 s", "5,00 s"]);
+  assert.deepEqual(await timingBars.locator(".dub-duration-track i").evaluateAll(bars => bars.map(bar => bar.style.width)), ["70%", "100%"]);
   await page.locator(".dub-sample-cue").getByText("Original cue", {exact: true}).waitFor();
   const savedSample = await page.locator("#dub-sample-slot audio").elementHandle();
   assert.ok(savedSample);

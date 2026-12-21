@@ -196,16 +196,24 @@ export function createDubbing(hooks: Hooks) {
     if (!sampleTiming) return "";
     const { fit, speechSeconds, availableSeconds, duration, truncated } = sampleTiming;
     const seconds = new Intl.NumberFormat(hooks.snapshot().settings.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const speech = seconds.format(speechSeconds), available = seconds.format(availableSeconds);
     const label = fit === "tooLong" ? t("Supera el tiempo disponible", "Exceeds the available time")
       : fit === "needsAcceleration" ? t("Muestra con voz acelerada", "Preview with faster speech")
         : t("Cabe en el intervalo", "Fits the cue");
-    const adjusted = fit === "needsAcceleration" && !truncated ? seconds.format(duration) : null;
-    const timing = adjusted
-      ? t(`${speech} s originales → ${adjusted} s ajustados · ${available} s disponibles`, `${speech} s original → ${adjusted} s adjusted · ${available} s available`)
-      : t(`${speech} s de voz · ${available} s disponibles`, `${speech} s of speech · ${available} s available`);
-    return `<div class="dub-sample-feedback"><div role="status" data-fit="${fit}">
-      <strong>${label}</strong><span>${timing}</span>
+    const adjusted = fit === "needsAcceleration" && !truncated;
+    const scale = Math.max(speechSeconds, availableSeconds, adjusted ? duration : 0, 0.01);
+    const timingRow = (name: string, value: number, kind: string) => {
+      const width = Math.max(0, Math.min(100, 100 * value / scale));
+      return `<div class="dub-duration-row" data-duration-kind="${kind}">
+        <dt>${name}</dt><dd><span class="dub-duration-track" aria-hidden="true"><i style="width:${width.toFixed(2)}%"></i></span>
+        <span class="dub-duration-value">${seconds.format(value)} s</span></dd></div>`;
+    };
+    return `<div class="dub-sample-feedback"><div data-fit="${fit}">
+      <strong role="status">${label}</strong>
+      <dl class="dub-duration">
+        ${timingRow(t("Intervalo disponible", "Available interval"), availableSeconds, "interval")}
+        ${timingRow(t("Voz original", "Original speech"), speechSeconds, "original")}
+        ${adjusted ? timingRow(t("Voz ajustada", "Adjusted speech"), duration, "adjusted") : ""}
+      </dl>
       ${truncated ? `<small>${t("La escucha incluye los primeros 12 segundos.", "The preview plays the first 12 seconds.")}</small>` : ""}
       </div>${fit === "tooLong" ? action("dub-edit-sample", t("Editar este segmento", "Edit this cue"), "document", "quiet") : ""}</div>`;
   }
