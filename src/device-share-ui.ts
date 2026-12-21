@@ -41,13 +41,23 @@ export function createDeviceShare(hooks: Hooks) {
   const textCount = (size: number) => `${size} / ${maxTextBytes} B`;
   const textLimitNote = (size: number) => size > maxTextBytes
     ? t("El texto supera 8 KiB. Acórtalo para continuar.", "The text exceeds 8 KiB. Shorten it to continue.") : "";
+  const linkValidation = () => {
+    const value = link.trim();
+    if (!value) return "";
+    const invalid = t("Introduce un enlace completo que empiece por HTTP o HTTPS.", "Enter a full link starting with HTTP or HTTPS.");
+    if (!/^https?:\/\//i.test(value)) return invalid;
+    let parsed: URL;
+    try { parsed = new URL(value); } catch { return invalid; }
+    if (parsed.username || parsed.password) return t("El enlace contiene credenciales. Envía la copia local desde Archivos.", "The link contains credentials. Send the local copy from Files.");
+    return "";
+  };
   const isAvailable = (id: string) => {
     const item = hooks.item(id);
     return item !== undefined && !item.missing;
   };
   function selection(): Payload | null {
     if (mode === "files") return ids.length > 0 && ids.length <= maxFiles && ids.every(isAvailable) ? { kind: "files", ids } : null;
-    if (mode === "link") return link.trim() ? { kind: "link", url: link.trim() } : null;
+    if (mode === "link") return link.trim() && !linkValidation() ? { kind: "link", url: link.trim() } : null;
     return text.trim() && textBytes() <= maxTextBytes ? { kind: "text", text } : null;
   }
 
@@ -152,7 +162,11 @@ export function createDeviceShare(hooks: Hooks) {
             ${button("source", t("Usar enlace de origen", "Use source link"), "secondary", Boolean(busy))}</div>` : ""}
           ${ids.length > 1 ? `<div class="device-share-package">${button("zip", t("Preparar ZIP de la selección", "Prepare selection ZIP"), "secondary", Boolean(busy || unavailable))}
             ${unavailable ? "" : `<p class="field-note">${t("Podrás revisar el envío en Colección portátil cuando el ZIP esté listo.", "You can review the share in Portable collection once the ZIP is ready.")}</p>`}</div>` : ""}</div>` : mode === "link"
-          ? `<label for="share-url">${t("Enlace HTTP o HTTPS", "HTTP or HTTPS link")}<input id="share-url" type="url" maxlength="2048" value="${h(link)}" ${busy ? "disabled" : ""}></label><p class="field-note">${t("Para enlaces privados o con firma, elige el archivo local en Archivos.", "For private or signed links, choose the local file under Files.")}</p>`
+          ? `<label for="share-url">${t("Enlace HTTP o HTTPS", "HTTP or HTTPS link")}
+            <input id="share-url" type="url" maxlength="2048" value="${h(link)}" aria-invalid="${Boolean(linkValidation())}"
+              aria-describedby="share-url-validation share-url-help" ${busy ? "disabled" : ""}></label>
+            <div class="device-share-link-help"><p id="share-url-validation" class="field-note" role="status">${h(linkValidation())}</p>
+            <p id="share-url-help" class="field-note">${t("Para enlaces privados o con firma, elige el archivo local en Archivos.", "For private or signed links, choose the local file under Files.")}</p></div>`
           : textField()}
         <label for="share-device">${t("Dispositivo emparejado", "Paired device")}<select id="share-device" ${busy || !devices.length ? "disabled" : ""}>${option("", t("Elige un dispositivo", "Choose a device"), selected?.id ?? "")}${devices.map(device => option(device.id, deviceLabel(device), selected?.id ?? "")).join("")}</select></label>
         ${unavailableDevice() && !busy && !error ? `<p class="field-note" role="status">${h(deviceUnavailable())}</p>`
@@ -299,11 +313,22 @@ export function createDeviceShare(hooks: Hooks) {
       dialog.addEventListener("input", event => {
         const element = event.target;
         if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) return;
-        if (element.id === "share-url") link = element.value;
+        if (element.id === "share-url") {
+          link = element.value;
+          const validation = linkValidation();
+          element.setAttribute("aria-invalid", String(Boolean(validation)));
+          const message = dialog?.querySelector("#share-url-validation");
+          if (message && message.textContent !== validation) message.textContent = validation;
+        }
         else if (element.id === "share-text-value") { text = element.value; syncTextField(element); }
         else if (element.id === "share-device") deviceId = element.value;
         const review = dialog?.querySelector<HTMLButtonElement>("#share-review");
         if (review) review.disabled = Boolean(busy || !reachableDevice() || !supported() || !selection());
+      });
+      dialog.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || event.isComposing || !(event.target instanceof HTMLInputElement) || event.target.id !== "share-url") return;
+        const review = dialog?.querySelector<HTMLButtonElement>("#share-review:enabled");
+        if (review) { event.preventDefault(); review.click(); }
       });
       document.body.append(dialog);
     }

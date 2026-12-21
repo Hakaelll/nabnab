@@ -28,6 +28,8 @@ Al abrir **Enviar a dispositivo** desde un archivo de arXiv, Zenodo o LibriVox, 
 
 Puedes enviar hasta 50 archivos por solicitud, un enlace público o hasta 8 KiB de texto. El contador mide bytes UTF-8 y **Revisar envío** se habilita cuando el texto cabe. Los enlaces con credenciales, fragmentos, destinos locales o parámetros de acceso se rechazan también cuando aparecen en el texto. Se admite el parámetro público `v` de los enlaces de vídeo de YouTube. Para enlaces privados puedes elegir la copia local.
 
+En **Enlace público**, el campo indica si falta el protocolo o si el enlace contiene credenciales. Con un dispositivo seleccionado, pulsa **Intro** para abrir la revisión. El envío requiere **Confirmar envío**.
+
 En el lector de PDF y EPUB, abre **Texto de esta página**, selecciona un fragmento y pulsa **Enviar texto seleccionado**. La revisión muestra el nombre del documento, la página y el texto que se va a enviar. El lector comprueba los permisos de copia antes de ofrecer la acción. [Lector de documentos](DOCUMENTS.md#lector-pdf-y-epub)
 
 ![Revisión del fragmento seleccionado de un EPUB sintético en Windows](device-share-document-excerpt.png)

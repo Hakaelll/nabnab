@@ -1550,9 +1550,21 @@ try {
     await page.locator("#share-close").press("Enter");
     await page.locator('[data-action="share-selected"]').click();
     await page.locator(`#share-${mode}`).click();
-    await page.locator(field).fill(content);
     await page.locator("#share-device").selectOption("paired-phone");
-    await page.locator("#share-review").click();
+    const shareField = page.locator(field);
+    if (mode === "link") {
+      const previousReviews = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_prepare").length);
+      await shareField.fill("example.org/ficha");
+      assert.equal(await shareField.getAttribute("aria-invalid"), "true");
+      assert.equal(await page.locator("#share-review").isDisabled(), true);
+      await shareField.fill("https://usuario@example.org/ficha");
+      await page.getByText("El enlace contiene credenciales. Envía la copia local desde Archivos.", {exact: true}).waitFor();
+      await shareField.press("Enter");
+      assert.equal(await page.evaluate(() => fixture.calls.filter(call => call.cmd === "device_share_prepare").length), previousReviews);
+    }
+    await shareField.fill(content);
+    if (mode === "link") await shareField.press("Enter");
+    else await page.locator("#share-review").click();
     await share.getByText(content, {exact: true}).waitFor();
     await page.evaluate(() => { delete fixture.finishShare; });
     await page.locator("#share-send").click();

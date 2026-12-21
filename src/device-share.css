@@ -9,6 +9,9 @@
 .device-share-text-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; margin-top: 6px; font-size: 12px; }
 .device-share-text-meta [role="status"] { color: var(--error); }
 .device-share-text-meta output { margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.device-share-link-help { margin-top: -6px; }
+#share-url-validation { color: var(--error); }
+#share-url-validation:empty { display: none; }
 .device-share-files { padding: 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
 .device-share-selection { max-height: 150px; overflow: auto; scrollbar-width: thin; }
 .device-share-selection li { display: flex; align-items: center; gap: 8px; padding: 4px; min-height: 34px; }
