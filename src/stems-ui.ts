@@ -1,12 +1,13 @@
 import { selectedSource, toolChoice } from "./tool-preview";
 import "./stems.css";
-import { cancellableStates, escapeHtml as h, type Copy, type Job, type Snapshot } from "./contracts";
+import { cancellableStates, escapeHtml as h, type Copy, type Job, type LibraryItem, type Snapshot } from "./contracts";
 import { bytesLabel, durationLabel, isCancelled, searchKey } from "./presentation";
 import { action, icon, option, stateLabel } from "./views-common";
 import { isPlayable } from "./playback-preferences";
 
 interface Component { id: string; installed: boolean; enabled: boolean; available: boolean; size: number; installedSize?: number }
 interface Preview { previewId: number; seconds: number; channels: number; originalChannels: number }
+type StemRole = "Vocals" | "Instrumental";
 interface Hooks {
   snapshot(): Snapshot;
   command<T>(name: string, args?: Record<string, unknown>): Promise<T>;
@@ -55,7 +56,7 @@ export function createStemsTool(hooks: Hooks) {
   let component: Component | null = null;
   let libraryId = "", query = "", start = 0;
   let picking = false;
-  let publishedJobId = "";
+  let publishedSetId = "";
   let preview: Preview | null = null;
   let exportPreviewId = 0;
   let busy = false, error = "", requestId = 0, revision = 0;
@@ -113,29 +114,42 @@ export function createStemsTool(hooks: Hooks) {
   function publishedSets() {
     if (!libraryId) return [];
     const { jobs, library } = hooks.snapshot();
-    const derived = library.filter(item => !item.missing && item.kind === "audio" && item.parentId === libraryId && item.details?.stems);
-    return jobs.filter(job => matchesSource(job) && job.state === "completed")
-      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-      .flatMap(job => {
-        const files = (["Vocals", "Instrumental"] as const).flatMap(role => {
-          const item = derived.find(item => item.details?.stems?.setId === job.id
-            && item.details.stems.role === role && job.outputs.includes(item.path));
-          return item ? [{ role, item }] : [];
-        });
-        return files.length ? [{ job, files }] : [];
+    const completed = new Map(jobs.filter(job => matchesSource(job) && job.state === "completed").map(job => [job.id, job]));
+    const groups = new Map<string, Map<StemRole, LibraryItem>>();
+    for (const item of library) {
+      const stem = item.details?.stems;
+      if (!stem || item.missing || item.kind !== "audio" || item.parentId !== libraryId) continue;
+      let group = groups.get(stem.setId);
+      if (!group) {
+        group = new Map();
+        groups.set(stem.setId, group);
+      }
+      if (!group.has(stem.role) || completed.get(stem.setId)?.outputs.includes(item.path)) group.set(stem.role, item);
+    }
+    return [...groups].map(([id, group]) => {
+      const job = completed.get(id);
+      const files = (["Vocals", "Instrumental"] as const).flatMap(role => {
+        const item = group.get(role);
+        return item ? [{ role, item }] : [];
       });
+      return {
+        id, files,
+        createdAt: job?.createdAt ?? Math.min(...files.map(({ item }) => item.addedAt || 0)),
+        folder: job?.folder ?? files[0].item.path.replace(/[\\/][^\\/]+$/, ""),
+      };
+    }).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
   }
 
   function publishedSet(sets = publishedSets()) {
-    return sets.find(({ job }) => job.id === publishedJobId) ?? sets[0];
+    return sets.find(set => set.id === publishedSetId) ?? sets[0];
   }
 
   function choosePublishedSet(id: string) {
     const sets = publishedSets();
-    const next = sets.find(({ job }) => job.id === id);
+    const next = sets.find(set => set.id === id);
     const previous = publishedSet(sets);
     if (!next || next === previous) return;
-    publishedJobId = id;
+    publishedSetId = id;
     const active = hooks.playingId();
     const role = previous?.files.find(({ item }) => item.id === active)?.role;
     const source = selected();
@@ -151,7 +165,7 @@ export function createStemsTool(hooks: Hooks) {
     const sets = publishedSets();
     const set = publishedSet(sets);
     if (!set) return "";
-    const { files, job } = set;
+    const { files } = set;
     const current = hooks.playingId();
     const listen = (id: string, label: string) => action("stems-compare", label, "audio", current === id ? "secondary" : "quiet",
       `id="stems-listen-${h(id)}" data-id="${h(id)}" aria-pressed="${current === id}"`);
@@ -161,8 +175,8 @@ export function createStemsTool(hooks: Hooks) {
     return `<section class="asset-review stems-output" aria-labelledby="stems-output-title">
       <div class="section-heading"><h3 id="stems-output-title">${t("Pistas completas", "Full-length stems")}</h3><span>FLAC · ${bytesLabel(files.reduce((total, { item }) => total + item.size, 0))}</span></div>
       ${sets.length > 1 ? `<label class="stems-set-picker" for="stems-published-set">${t("Exportación", "Export")}
-        <select id="stems-published-set">${sets.map(({ job: entry }) =>
-          option(entry.id, `${new Date(entry.createdAt).toLocaleString(hooks.snapshot().settings.language)} · ${entry.folder}`, job.id)).join("")}</select></label>` : ""}
+        <select id="stems-published-set">${sets.map(entry =>
+          option(entry.id, `${new Date(entry.createdAt).toLocaleString(hooks.snapshot().settings.language)} · ${entry.folder}`, set.id)).join("")}</select></label>` : ""}
       <div class="button-group stems-tracks" role="group" aria-label="${t("Comparar pistas completas", "Compare full-length stems")}">
         ${source ? listen(source.id, original) : ""}${files.map(({ role, item }) => listen(item.id, role === "Vocals" ? vocals : instrumental)).join("")}
       </div>
@@ -392,7 +406,7 @@ export function createStemsTool(hooks: Hooks) {
         if (id !== libraryId) {
           libraryId = id;
           start = 0;
-          publishedJobId = "";
+          publishedSetId = "";
           discard();
           error = "";
           hooks.restoreComparison();
@@ -486,7 +500,7 @@ export function createStemsTool(hooks: Hooks) {
         const set = publishedSet();
         const group = [libraryId, ...(set?.files.map(({ item }) => item.id) ?? [])];
         if (id && group.includes(id)) {
-          publishedJobId = set?.job.id ?? "";
+          publishedSetId = set?.id ?? "";
           const stoppedSample = nodes.length > 0;
           stop();
           hooks.compare(id, group);

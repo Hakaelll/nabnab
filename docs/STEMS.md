@@ -26,6 +26,8 @@ Al pulsar **Exportar pistas**, el formulario muestra el estado y la carpeta de e
 
 Selecciona el archivo original en **Separar pistas** para ver su exportación disponible más reciente. Si quedan pistas de varias exportaciones en Biblioteca, usa **Exportación** para elegir por fecha y destino. Al cambiar de exportación, la comparación conserva la posición y el estado de pausa y busca la misma pista en el nuevo conjunto. Puedes alternar entre Original, Voz e Instrumental y usar la barra inferior para pausar o buscar. Las pistas exportadas siguen disponibles aunque desinstales el modelo.
 
+Si mueves un FLAC, usa **Localizar archivo movido** en Biblioteca. La pista conserva su exportación y vuelve a aparecer en **Pistas completas**. La comparación también funciona si el trabajo ya no figura en Descargas.
+
 Si ya tenías una cola de reproducción, **Volver a mi cola** recupera la pista que escuchabas, su posición y el estado de pausa. Salir de la herramienta también recupera la cola. Si entraste con el reproductor vacío, **Terminar comparación** detiene la escucha.
 
 **Enviar las dos pistas** abre la revisión de KDE Connect con los dos FLAC. Si solo queda uno en Biblioteca, puedes enviar la pista disponible. Revisa la selección y elige el dispositivo antes de confirmar.

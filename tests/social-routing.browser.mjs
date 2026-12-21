@@ -281,9 +281,10 @@ const fixture = `
       const setId = "stems-" + run;
       const folder = "C:/Downloads/" + run;
       const path = folder + "/Vocals.flac";
-      state.jobs.push({id: setId, title: run, state: "completed", createdAt, folder, outputs: [path],
+      if (run === "newer") state.jobs.push({id: setId, title: run, state: "completed", createdAt, folder, outputs: [path],
         source: {kind: "stems", selection: {libraryId: "stems-input"}}});
-      state.library.push({id: "vocals-" + run, path, kind: "audio", name: "Vocals.flac", size: 320044, duration: 20,
+      const localPath = run === "newer" ? "C:/Music/Moved/Vocals.flac" : path;
+      state.library.push({id: "vocals-" + run, path: localPath, addedAt: createdAt, kind: "audio", name: "Vocals.flac", size: 320044, duration: 20,
         parentId: "stems-input", collections: [], tags: [], details: {stems: {setId, role: "Vocals"}}});
     }
     localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
