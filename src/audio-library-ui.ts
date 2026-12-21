@@ -128,12 +128,13 @@ interface TrackView {
   missingOnly: boolean;
   offset: number;
   shelfOffset: number;
+  selectionOffset: number | null;
   selected: Set<string>;
   tags: { patch: Partial<Record<TagField, string>>; preview: boolean; previewId?: string } | null;
 }
 
 function createTrackView(): TrackView {
-  return { query: "", missingOnly: false, offset: 0, shelfOffset: 0, selected: new Set(), tags: null };
+  return { query: "", missingOnly: false, offset: 0, shelfOffset: 0, selectionOffset: null, selected: new Set(), tags: null };
 }
 
 export function createAudioLibrary(hooks: Hooks) {
@@ -484,7 +485,7 @@ export function createAudioLibrary(hooks: Hooks) {
   }
 
   function row(item: LibraryItem) {
-    const { selected, missingOnly } = views[category];
+    const { selected, missingOnly, selectionOffset } = views[category];
     const tags = item.details?.audio;
     const chapter = item.details?.audiobook;
     const title = audioTitle(item);
@@ -502,7 +503,7 @@ export function createAudioLibrary(hooks: Hooks) {
         : `<button class="audio-track" id="${h(playId)}" data-action="audio-play" ${attrs}><strong>${h(title)}</strong><small>${h(description || noMetadata())}</small></button>`}
       <span class="audio-track-duration">${item.duration ? durationLabel(item.duration) : "—"}</span>
       ${item.missing ? action("locate-media", t("Localizar archivo", "Locate file"), "folder", "icon-button",
-        `${attrs} title="${t("Localizar archivo", "Locate file")}" aria-describedby="${h(titleId)}" data-focus-after-locate="${h(missingOnly ? "audio-missing-only" : playId)}"`)
+        `${attrs} title="${t("Localizar archivo", "Locate file")}" aria-describedby="${h(titleId)}" data-focus-after-locate="${h(missingOnly && selectionOffset === null ? "audio-missing-only" : playId)}"`)
         : action("audio-add-queue", t("Añadir a la cola de audio", "Add to audio queue"), "add", "icon-button", attrs)}
       ${action("audio-inspect", t("Detalles del archivo", "File details"), "info", "icon-button", `data-id="${h(item.id)}"`)}</li>`;
   }
@@ -547,7 +548,7 @@ export function createAudioLibrary(hooks: Hooks) {
   }
 
   function selection(next: LibraryItem | undefined, visible: LibraryItem[]) {
-    const { selected } = views[category];
+    const { selected, selectionOffset } = views[category];
     if (!selected.size) return "";
     const hidden = selected.size - visible.filter(item => selected.has(item.id)).length;
     const pending = [...selected].filter(id => !itemFor(id)?.details?.audio && !itemFor(id)?.missing).length;
@@ -560,6 +561,8 @@ export function createAudioLibrary(hooks: Hooks) {
     return `<div class="audio-selection"><div class="audio-selection-heading"><div class="audio-selection-scope"><strong>${selected.size} ${t("en selección", "selected")}</strong>
       ${hidden ? `<span>${hidden} ${t("fuera de esta página", "outside this page")}</span>` : ""}</div>
       ${next ? `<span>${t("Siguiente", "Next")} · <b>${h(audioTitle(next))}</b></span>` : ""}</div><div class="button-group">
+      ${action("audio-review-selection", t("Solo selección", "Selected only"), "list", "secondary",
+        `id="audio-review-selection" aria-pressed="${selectionOffset !== null}" ${disabled()}`)}
       ${category !== "books" && !(current && isAudiobook(current))
         ? action("audio-queue-next", t("Reproducir a continuación", "Play next"), "next", "secondary", busy || !canQueueNext ? "disabled" : "") : ""}
       ${action("audio-edit-tags", t("Editar etiquetas", "Edit tags"), "settings", "quiet", disabled())}
@@ -811,22 +814,26 @@ export function createAudioLibrary(hooks: Hooks) {
       }
       if (!view.selected.size) view.tags = null;
     }
-    view.offset = Math.min(view.offset, Math.max(0, Math.floor((results.length - 1) / PAGE_SIZE) * PAGE_SIZE));
-    const { offset } = view;
-    const visible = results.slice(offset, offset + PAGE_SIZE);
+    if (!view.selected.size) view.selectionOffset = null;
+    const reviewing = view.selectionOffset !== null;
+    const tracks = reviewing ? selectedTracks(byCategory, view.selected) : results;
+    const maxOffset = Math.max(0, Math.floor((tracks.length - 1) / PAGE_SIZE) * PAGE_SIZE);
+    const offset = Math.min(view.selectionOffset ?? view.offset, maxOffset);
+    if (reviewing) view.selectionOffset = offset;
+    else view.offset = offset;
+    const visible = tracks.slice(offset, offset + PAGE_SIZE);
     return `<section class="audio-library"><div class="page-heading"><div><h1>${t("Audio", "Audio")}</h1>
       <p>${t("Música, podcasts y audiolibros de tu biblioteca.", "Music, podcasts and audiobooks from your library.")}</p></div>
       ${action("audio-import-media", t("Importar audio", "Import audio"), "add", "secondary", disabled())}</div>
       <nav class="audio-category-nav" aria-label="${t("Tipo de audio", "Audio type")}">${categories.map(value => `<button type="button" data-action="audio-category" data-id="${value}" ${value === category ? 'aria-current="page"' : ""}>${icon(categoryIcons[value])}${categoryName(value)}</button>`).join("")}</nav>
-      <div class="audio-layout"><div class="audio-content">${category === "playlists" ? imported ? importView(imported) : playlistView() : `${continueBook(byCategory)}${shelf(results, byCategory)}${filters(byCategory)}
-        ${embeddedChapters(chapterFile)}
+      <div class="audio-layout"><div class="audio-content">${category === "playlists" ? imported ? importView(imported) : playlistView() : `${reviewing ? "" : continueBook(byCategory) + shelf(results, byCategory) + filters(byCategory) + embeddedChapters(chapterFile)}
         ${selection(next?.item, visible)}${editTags()}${request ? `<p role="status" class="field-note">${t("Leyendo etiquetas locales…", "Reading local tags…")} ${action("audio-cancel-read", t("Cancelar", "Cancel"), undefined, "quiet")}</p>` : ""}
         ${visible.length ? `<ol class="audio-rows">${visible.map(row).join("")}</ol>`
           : `<div class="empty-state">${icon("audio")}<h2>${view.missingOnly ? t("No hay archivos ausentes con estos filtros", "No missing files match these filters")
             : t("Sin audio en esta vista", "No audio in this view")}</h2><p>${view.missingOnly ? t("Puedes volver a ver todos los archivos.", "You can show all files again.")
             : t("Importa archivos o cambia los filtros.", "Import files or change the filters.")}</p></div>`}
-        ${results.length > PAGE_SIZE ? `<div class="library-pagination"><span>${offset + 1}–${Math.min(offset + PAGE_SIZE, results.length)} / ${results.length}</span>
-          ${action("audio-page-back", t("Anterior", "Previous"), undefined, "quiet", offset === 0 ? "disabled" : "")}${action("audio-page-next", t("Siguiente", "Next"), undefined, "quiet", offset + PAGE_SIZE >= results.length ? "disabled" : "")}</div>` : ""}`}</div>${context(upcoming, next, queue.length - upcoming.length)}</div></section>`;
+        ${tracks.length > PAGE_SIZE ? `<div class="library-pagination"><span>${offset + 1}–${Math.min(offset + PAGE_SIZE, tracks.length)} / ${tracks.length}</span>
+          ${action("audio-page-back", t("Anterior", "Previous"), undefined, "quiet", offset === 0 ? "disabled" : "")}${action("audio-page-next", t("Siguiente", "Next"), undefined, "quiet", offset + PAGE_SIZE >= tracks.length ? "disabled" : "")}</div>` : ""}`}</div>${context(upcoming, next, queue.length - upcoming.length)}</div></section>`;
   }
 
   async function saveList(id: string | null, name: string, entries: AudioPlaylistEntry[]) {
@@ -917,11 +924,21 @@ export function createAudioLibrary(hooks: Hooks) {
     playbackChanged(id, player.timeFor(id) ?? 0);
   }
 
+  function selectedTracks(tracks: LibraryItem[], selected: Set<string>): LibraryItem[] {
+    const byId = new Map(tracks.map(track => [track.id, track]));
+    return [...selected].flatMap(id => {
+      const track = byId.get(id);
+      return track ? [track] : [];
+    });
+  }
+
   function playTrack(id: string) {
     const { byCategory, results } = filterTracks(items());
-    const item = results.find(item => item.id === id);
+    const view = views[category];
+    const tracks = view.selectionOffset !== null ? selectedTracks(byCategory, view.selected) : results;
+    const item = tracks.find(item => item.id === id);
     if (!isPlayable(item)) return;
-    const queue = category === "books" ? adjacentChapters(byCategory.filter(candidate => bookKey(candidate) === bookKey(item)), item) : results;
+    const queue = category === "books" ? adjacentChapters(byCategory.filter(candidate => bookKey(candidate) === bookKey(item)), item) : tracks;
     const ids = queue.map(item => item.id);
     player.play(ids, ids.indexOf(id));
   }
@@ -1003,8 +1020,13 @@ export function createAudioLibrary(hooks: Hooks) {
           : t(`${count} pistas colocadas a continuación.`, `${count} tracks queued next.`));
       } break;
       case "audio-remove-queue": player.remove(index); break;
-      case "audio-page-back": view.offset = Math.max(0, view.offset - PAGE_SIZE); hooks.render(); break;
-      case "audio-page-next": view.offset += PAGE_SIZE; hooks.render(); break;
+      case "audio-page-back":
+      case "audio-page-next": {
+        const offset = Math.max(0, (view.selectionOffset ?? view.offset) + (name === "audio-page-next" ? PAGE_SIZE : -PAGE_SIZE));
+        if (view.selectionOffset === null) view.offset = offset;
+        else view.selectionOffset = offset;
+        hooks.render();
+      } break;
       case "audio-missing-only":
         view.missingOnly = !view.missingOnly;
         view.offset = 0;
@@ -1012,7 +1034,17 @@ export function createAudioLibrary(hooks: Hooks) {
         hooks.render();
         (document.getElementById("audio-missing-only") ?? document.getElementById("audio-query"))?.focus({ preventScroll: true });
         break;
-      case "audio-clear": selected.clear(); view.tags = null; hooks.render(); break;
+      case "audio-review-selection":
+        if (selected.size) {
+          view.selectionOffset = view.selectionOffset === null ? 0 : null;
+          hooks.render();
+          document.getElementById("audio-review-selection")?.focus({ preventScroll: true });
+        }
+        break;
+      case "audio-clear":
+        selected.clear(); view.tags = null; hooks.render();
+        document.getElementById("audio-query")?.focus({ preventScroll: true });
+        break;
       case "audio-edit-tags": view.tags = { patch: {}, preview: false }; hooks.render(); break;
       case "audio-cancel-tags": view.tags = null; hooks.render(); break;
       case "audio-tag-copies": {
@@ -1252,11 +1284,15 @@ export function createAudioLibrary(hooks: Hooks) {
       if (element.id === "audio-query") { view.query = element.value; view.offset = 0; view.shelfOffset = 0; hooks.render(); return true; }
       if (element.id === "audio-playlist-name" && editing) { editing.name = element.value; return true; }
       if (element.dataset.action === "audio-select" && element.dataset.id) {
+        const removingInReview = view.selectionOffset !== null && !element.checked;
         if (!element.checked) selected.delete(element.dataset.id);
         else if (selected.size < 200) selected.add(element.dataset.id);
         if (!selected.size) view.tags = null;
         else if (tags) tags.preview = false;
-        hooks.render(); return true;
+        hooks.render();
+        if (removingInReview) (document.getElementById("audio-review-selection")
+          ?? document.getElementById("audio-query"))?.focus({ preventScroll: true });
+        return true;
       }
       const field = tagFields.find(field => element.dataset.field === field || element.id === `audio-tag-${field}`);
       if (field && tags) {
@@ -1362,6 +1398,7 @@ export function createAudioLibrary(hooks: Hooks) {
     const chapters = items().filter(item => isAudiobook(item) && bookKey(item) === id);
     if (!chapters.some(item => !item.missing && (!chapterId || item.id === chapterId))) return false;
     category = "books";
+    views.books.selectionOffset = null;
     book = id;
     views.books.query = "";
     views.books.offset = chapterId

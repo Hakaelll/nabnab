@@ -10,6 +10,8 @@ Al abrir un álbum, la cabecera muestra su artista, la duración disponible y cu
 
 Al cambiar entre Música, Podcasts y Audiolibros, cada vista recuerda su búsqueda, página y selección mientras nabnab está abierto. El resumen indica cuántas pistas marcadas quedan fuera de la página actual. Las acciones de selección se aplican a la vista activa.
 
+**Solo selección** reúne todas las pistas marcadas en el orden en que las elegiste, incluidas las que quedaron fuera al cambiar un filtro o de página. Puedes quitar pistas antes de ponerlas a continuación, crear una lista o editar etiquetas. Pulsa **Solo selección** otra vez para recuperar tus filtros y la página anterior.
+
 El minirreproductor permanece visible al cambiar de sección. La cola **A continuación** es independiente de Descargas. En música, puedes activar el modo aleatorio y alternar entre repetir toda la cola o repetir una pista. Los controles multimedia de Windows muestran el título, el artista y la carátula disponible. Utilizan la misma cola aunque la ventana principal esté minimizada.
 
 Pulsa **Ctrl + K** y escribe el nombre de una lista guardada para abrirla en **Biblioteca → Audio → Listas**. La pista actual y su cola siguen como estaban. Si estás editando una lista o revisando una importación, termina o cancela esa edición antes de abrir otra desde la búsqueda.
