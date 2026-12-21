@@ -204,10 +204,15 @@ const fixture = `
       assets: [61, 62].map(chapter => ({id: "librivox-fixture-" + chapter, size: 4096, filename: "chapter-" + chapter + ".mp3",
         title: "Capítulo " + chapter, mime: "audio/mpeg", sourceUrl, original: true, audiobook: chapterDetails(chapter)}))};
   }
-  if (location.search === "?volume") {
+  if (location.search === "?volume" || location.search === "?long-queue") {
     state.library.push({id: "volume-track", path: "C:/Downloads/fixture.wav", name: "Volume fixture.wav",
       kind: "audio", size: 320044, duration: 20, collections: []});
-    if (!sessionStorage.getItem("volume-fixture-ready")) {
+    if (location.search === "?long-queue") {
+      state.library.push(...Array.from({length: 33}, (_, index) => ({...state.library[0],
+        id: "queue-track-" + index, name: "Queue track " + index + ".wav"})));
+      const tracks = state.library.map(item => item.id);
+      localStorage.setItem("nabnab.playback.v1", JSON.stringify({queue: {tracks, order: tracks.map((_, index) => index), cursor: 0}}));
+    } else if (!sessionStorage.getItem("volume-fixture-ready")) {
       sessionStorage.setItem("volume-fixture-ready", "yes");
       localStorage.setItem("nabnab.playback.v1", JSON.stringify({preferences: {volume: 0.36},
         queue: {tracks: ["volume-track"], order: [0], cursor: 0}}));
@@ -718,7 +723,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?audio-tags", "?librivox-shelf", "?chapter-timer", "?volume", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?audio-tags", "?librivox-shelf", "?chapter-timer", "?volume", "?long-queue", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -2010,6 +2015,31 @@ try {
   assert.equal(await page.evaluate(() => document.querySelector("#audio-engine") === window.timerMedia), true);
   assert.equal(await page.locator("#audio-engine").evaluate(media => media.currentTime), 8);
   await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "library_playback" && call.args.id === "timer-book" && call.args.position === 8));
+
+  await page.goto(base + "?long-queue");
+  await page.locator("#audio-toggle").press("Enter");
+  await page.waitForFunction(() => {
+    const media = document.getElementById("audio-engine");
+    if (media.paused || media.currentTime <= 0) return false;
+    window.queueFixtureMedia = media;
+    window.queueFixtureTime = media.currentTime;
+    return true;
+  });
+  await page.locator("#audio-queue").press("Enter");
+  await page.locator("#audio-queue-page-next").press("Enter");
+  assert.equal(await page.locator("#audio-queue-panel li").count(), 4);
+  assert.equal(await page.locator("#audio-queue-page-range").innerText(), "31–34 de 34");
+  await page.locator("#audio-queue-30-up").press("Enter");
+  assert.equal(await page.locator("#audio-queue-panel li").count(), 30);
+  assert.equal(await page.locator("#audio-queue-panel li").last().locator("span").innerText(), "Queue track 29");
+  assert.equal(await page.locator("#audio-queue-30-up").evaluate(button => button === document.activeElement), true);
+  await page.locator("#audio-open").press("Enter");
+  await page.locator("#music-queue").press("Enter");
+  await page.locator("#music-queue-page-next").press("Enter");
+  assert.equal(await page.locator("#stage-panel-queue li").first().locator("span").innerText(), "Queue track 28");
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("nabnab.playback.v1")).queue.order.slice(28, 32)), [28, 30, 29, 31]);
+  assert.equal(await page.locator("#audio-engine").evaluate(media => media === window.queueFixtureMedia
+    && media.dataset.localPlayer === "volume-track" && !media.paused && media.currentTime >= window.queueFixtureTime), true);
 
   await page.goto(base + "?volume");
   const volumeSlider = page.locator("#audio-volume");

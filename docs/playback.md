@@ -8,6 +8,8 @@ Abre el **minirreproductor** desde la barra o la vista grande. Se queda en una e
 
 Pulsa **Detener reproducción** para cerrar la sesión de audio o vídeo. Si el mini está flotando, nabnab recupera la ventana principal. **Volver a la barra de reproducción** minimiza los controles y mantiene la sesión.
 
+La **Cola de reproducción** de la barra y de la visualización musical muestra 30 posiciones por página. Puedes recorrer la cola completa y mover una pista al otro lado de un salto de página. El foco acompaña a la pista y el orden se guarda sin interrumpir la reproducción.
+
 Pulsa **Sacar a una ventana** o minimiza nabnab con el mini abierto. La ventana flotante se queda sobre el escritorio y puedes arrastrarla desde el título de la pista. Al volver desde la barra de tareas, el reproductor regresa a la barra compacta. El mismo WebView2 conserva el archivo, la posición y la cola. Los títulos largos se muestran con puntos suspensivos y puedes leerlos completos al colocar el puntero encima.
 
 Para audiolibros, la ventana flotante muestra el capítulo incrustado cuando está disponible y ofrece velocidad, retroceso de 15 segundos y temporizador de descanso. [Minirreproductor de audiolibros](playback/mini-audiobook.png)

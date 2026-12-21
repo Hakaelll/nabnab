@@ -46,6 +46,8 @@ interface Comparison {
   returnFocusId?: string;
 }
 
+const queuePageSize = 30;
+
 function withoutLibraryItem(queue: PlaybackQueue | null, id: string): PlaybackQueue | null {
   if (!queue?.tracks.includes(id)) return queue;
   const tracks: string[] = [];
@@ -82,6 +84,7 @@ export function createAudioPlayer(hooks: Hooks) {
   let detaching: Promise<void> | undefined;
   let restoringWindow = false;
   let queueOpen = false;
+  let queuePage = 0;
   let tracks: string[] = [];
   let order: number[] = [];
   let cursor = -1;
@@ -471,19 +474,34 @@ export function createAudioPlayer(hooks: Hooks) {
 
   function queueMarkup(stageMode: boolean) {
     const prefix = stageMode ? "music" : "audio";
+    const remaining = order.length - cursor;
+    const page = Math.min(queuePage, lastQueuePage());
+    const start = cursor + page * queuePageSize;
+    const end = Math.min(start + queuePageSize, order.length);
     const queueButton = (action: string, label: string, pressed: boolean) => `<button id="${prefix}-${action}" type="button" class="button quiet" data-action="audio-player-${action}" aria-pressed="${pressed}">${label}</button>`;
+    const pageButton = (direction: "previous" | "next", label: string, disabled: boolean) =>
+      `<button id="${prefix}-queue-page-${direction}" type="button" class="icon-button" data-action="audio-player-queue-page-${direction}" aria-label="${h(label)}" title="${h(label)}" ${disabled ? "disabled" : ""}>${icon(direction === "previous" ? "back" : "arrow")}</button>`;
     return `<header><strong>${t("Cola de reproducción", "Playback queue")}</strong>
         <div class="button-group">${queueButton("shuffle", t("Aleatorio", "Shuffle"), preferences.shuffled)}
         ${queueButton("repeat", preferences.repeat === "all" ? t("Repetir todo", "Repeat all") : preferences.repeat === "one" ? t("Repetir pista", "Repeat track") : t("Repetición", "Repeat"), preferences.repeat !== "off")}</div></header>
-      <ol>${order.slice(cursor, cursor + 30).map((index, offset) => {
+      ${remaining > queuePageSize ? `<div class="playback-queue-pagination">
+        <span id="${prefix}-queue-page-range" role="status" tabindex="-1">${t(`${start - cursor + 1}–${end - cursor} de ${remaining}`, `${start - cursor + 1}–${end - cursor} of ${remaining}`)}</span>
+        ${pageButton("previous", t("Página anterior de la cola", "Previous queue page"), page === 0)}
+        ${pageButton("next", t("Página siguiente de la cola", "Next queue page"), page === lastQueuePage())}</div>` : ""}
+      <ol start="${start - cursor + 1}">${order.slice(start, end).map((index, offset) => {
         const queued = hooks.item(tracks[index]);
         if (!queued) return "";
-        const entryButton = (direction: "up" | "down", text: string, disabled: boolean, symbol: string) => `<button id="${prefix}-queue-${index}-${direction}" type="button" class="icon-button" data-action="audio-player-queue-${direction}" data-position="${index}" aria-label="${text}" ${disabled ? "disabled" : ""}>${symbol}</button>`;
-        return `<li><span ${offset === 0 ? 'aria-current="true"' : ""}>${h(audioTitle(queued))}</span>${offset > 0
-          ? entryButton("up", t("Subir en la cola", "Move up in queue"), offset < 2, "↑") +
-            entryButton("down", t("Bajar en la cola", "Move down in queue"), cursor + offset + 1 >= order.length, "↓") : ""}</li>`;
-      }).join("")}</ol>
-      ${order.length - cursor > 30 ? `<p class="field-note">${t("Se muestran los primeros 30 archivos.", "Showing the first 30 files.")}</p>` : ""}`;
+        const position = start + offset;
+        const titleId = `${prefix}-queue-title-${index}`;
+        const entryButton = (direction: "up" | "down", text: string, disabled: boolean) => `<button id="${prefix}-queue-${index}-${direction}" type="button" class="icon-button" data-action="audio-player-queue-${direction}" data-position="${index}" aria-label="${h(text)}" aria-describedby="${titleId}" title="${h(text)}" ${disabled ? "disabled" : ""}>${icon(direction === "up" ? "chevronUp" : "chevronDown")}</button>`;
+        return `<li><span id="${titleId}" ${position === cursor ? 'aria-current="true"' : ""}>${h(audioTitle(queued))}</span>${position > cursor
+          ? entryButton("up", t("Subir en la cola", "Move up in queue"), position <= cursor + 1) +
+            entryButton("down", t("Bajar en la cola", "Move down in queue"), position + 1 >= order.length) : ""}</li>`;
+      }).join("")}</ol>`;
+  }
+
+  function lastQueuePage() {
+    return Math.max(0, Math.ceil((order.length - cursor) / queuePageSize) - 1);
   }
 
   function trackInfo(item: LibraryItem) {
@@ -741,6 +759,7 @@ export function createAudioPlayer(hooks: Hooks) {
     persist();
     comparison = undefined;
     tracks = ids.filter(value => isPlayable(hooks.item(value))).slice(0, 2000);
+    queuePage = 0;
     resumeAudioId = resumeShortAudio && item.kind === "audio" ? item.id : undefined;
     cursor = -1;
     if (isAudiobook(item)) preferences.shuffled = false;
@@ -869,6 +888,7 @@ export function createAudioPlayer(hooks: Hooks) {
     pendingSeek = null;
     resumeChoice = 0;
     queueOpen = false;
+    queuePage = 0;
     trackWheel?.dismiss();
     mini?.hide();
     hideStage();
@@ -1237,13 +1257,30 @@ export function createAudioPlayer(hooks: Hooks) {
         queueOpen = !queueOpen;
         render();
         break;
+      case "audio-player-queue-page-previous": case "audio-player-queue-page-next": {
+        const direction = action.endsWith("-next") ? 1 : -1;
+        const last = lastQueuePage();
+        queuePage = Math.max(0, Math.min(last, Math.min(queuePage, last) + direction));
+        render();
+        const prefix = expanded ? "music" : "audio";
+        const selector = control?.id && `#${CSS.escape(control.id)}:enabled`;
+        const nextControl = selector ? document.querySelector<HTMLElement>(selector) : null;
+        (nextControl ?? document.getElementById(`${prefix}-queue-page-range`))?.focus();
+        break;
+      }
       case "audio-player-queue-up": case "audio-player-queue-down": {
         const position = order.indexOf(Number(control?.dataset.position));
         const target = position + (action.endsWith("-up") ? -1 : 1);
         if (position > cursor && target > cursor && target < order.length) {
           trackWheel?.dismiss();
           [order[position], order[target]] = [order[target], order[position]];
+          queuePage = Math.floor((target - cursor) / queuePageSize);
           saveSession(); render(); hooks.render();
+          if (control?.id) {
+            const alternate = control.id.replace(/-(up|down)$/, action.endsWith("-up") ? "-down" : "-up");
+            (document.querySelector<HTMLElement>(`#${CSS.escape(control.id)}:enabled`)
+              ?? document.getElementById(alternate))?.focus();
+          }
         }
         break;
       }

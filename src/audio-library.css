@@ -198,6 +198,8 @@ body:not([data-page="home"]) #page-content .audio-import-editor > .page-heading 
 .audio-queue-panel li > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .audio-queue-panel li [aria-current] { font-weight: 650; }
 .audio-queue-panel li button { width: 32px; height: 32px; }
+.playback-queue-pagination { display: flex; align-items: center; gap: 4px; padding-block: 4px; border-bottom: 1px solid var(--edge-quiet); }
+.playback-queue-pagination > span { flex: 1; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 @media (max-width: 1080px) {
   .audio-layout { grid-template-columns: minmax(0, 1fr); }
   .audio-context { margin-top: 6px; }
