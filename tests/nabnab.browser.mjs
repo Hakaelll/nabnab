@@ -150,6 +150,13 @@ async function checkPlatformNavigation(){
   await page.locator('.nav-item[data-page="home"]').focus();
   await page.keyboard.press('Control+5');
   await page.locator('#platform-search').waitFor();
+  const search = page.locator('#platform-search');
+  await search.fill('archívos https://www.zenodo.org/records/123');
+  assert.deepEqual(await page.locator('.platform-row').evaluateAll(rows => rows.map(row => row.dataset.id)), ['zenodo']);
+  await search.fill('video x.com');
+  assert.deepEqual(await page.locator('.platform-row').evaluateAll(rows => rows.map(row => row.dataset.id)), ['twitter']);
+  assert.equal(await search.evaluate(field => field === document.activeElement), true);
+  await search.fill('');
   for(const id of ['http','telegram','udemy','torrent','youtube','pinterest']){
     await page.locator(`.platform-row[data-id="${id}"]`).click();
     assert.equal(await page.locator('[data-action="platform-back"]').count(),1,`${id} needs one route back to the catalog`);
