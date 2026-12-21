@@ -1651,8 +1651,35 @@ document.addEventListener('change',event=>{
   }
   if(target instanceof HTMLSelectElement){
     const value=target.value;
-    if(target.id==='quick-preset'){quickPreset=value;quickPrepared=null;const request=++quickRequest;const url=sourceUrls(home.input).urls[0];const media=home.media;quickLoading=Boolean(value&&media);renderHome();void(async()=>{try{const prepared=value&&media?await command<QuickPrepared>('prepare_download',{url,title:media.title,creator:media.uploader??'',presetId:value}):null;if(request!==quickRequest||url!==sourceUrls(home.input).urls[0]||quickPreset!==value)return;quickPrepared=prepared;if(prepared){home.format=prepared.options.values.format;home.quality=String(prepared.options.values.height??'');}}finally{if(request===quickRequest){quickLoading=false;renderHome();}}})().catch(showError);return;}
-    if(target.id==='output-format'&&(value==='mp4'||value==='source'||value==='mp3'||value==='m4a'||value==='audio'||value==='opus')){home.format=value;home.quality="";if(quickPrepared){const options=quickPrepared.options.values;options.format=value;options.height=null;options.audioBitrate=value==='mp3'?192:null;if(value!=='mp4'&&value!=='source'){options.additionalAudio=null;options.subtitleMode='none';options.subtitleLanguages=[];}quickPrepared.options.origins.format=t('Cambio manual','Manual change');}renderHome();}
+    if(target.id==='quick-preset'){
+      const focused=document.activeElement===target;
+      quickPreset=value;quickPrepared=null;
+      const request=++quickRequest,url=sourceUrls(home.input).urls[0],media=home.media;
+      quickLoading=Boolean(value&&media);
+      renderHome();
+      if(focused)document.getElementById("quick-preset")?.focus({preventScroll:true});
+      void(async()=>{
+        try {
+          const prepared=value&&media?await command<QuickPrepared>('prepare_download',{url,title:media.title,creator:media.uploader??'',presetId:value}):null;
+          if(request!==quickRequest||url!==sourceUrls(home.input).urls[0]||quickPreset!==value)return;
+          quickPrepared=prepared;
+          if(prepared){
+            const options=prepared.options.values;
+            home.format=options.format;
+            home.quality=String(options.height??'');
+            if(options.format==="mp3")home.audioBitrate=String(options.audioBitrate??192);
+          }
+        } finally {
+          if(request===quickRequest){
+            const presetFocused=document.activeElement?.id==="quick-preset";
+            quickLoading=false;renderHome();
+            if(presetFocused)document.getElementById("quick-preset")?.focus({preventScroll:true});
+          }
+        }
+      })().catch(showError);
+      return;
+    }
+    if(target.id==='output-format'&&(value==='mp4'||value==='source'||value==='mp3'||value==='m4a'||value==='audio'||value==='opus')){home.format=value;home.quality="";if(quickPrepared){const options=quickPrepared.options.values;options.format=value;options.height=null;options.audioBitrate=value==='mp3'?Number(home.audioBitrate):null;if(value!=='mp4'&&value!=='source'){options.additionalAudio=null;options.subtitleMode='none';options.subtitleLanguages=[];}quickPrepared.options.origins.format=t('Cambio manual','Manual change');}renderHome();}
     else if(target.id==='quality'){home.quality=value;if(quickPrepared)quickPrepared.options.values.height=value?Number(value):null;}
     else if(target.id==='audio-bitrate'){home.audioBitrate=value;if(quickPrepared)quickPrepared.options.values.audioBitrate=Number(value);}
     else if(target.id==='subtitles'){home.subtitleLanguage=value;if(quickPrepared){quickPrepared.options.values.subtitleLanguages=value?[value]:[];quickPrepared.options.values.subtitleMode=value?'embed':'none';quickPrepared.options.values.automaticSubtitles=false;}}

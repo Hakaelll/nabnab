@@ -64,6 +64,8 @@ La entrada inicial mide 60 px de alto con texto de 15 px. Al analizar una fuente
 
 El [selector de archivos](brand/inputs.webp) muestra cada miniatura junto a las dimensiones, duración y tamaño disponibles. La selección permanece a la vista durante la edición. Las miniaturas usan la cola de la biblioteca y solo se solicitan al acercarse a la zona visible.
 
+El selector de salida de Inicio incluye Opus. Al aplicar un ajuste guardado de MP3, el bitrate visible coincide con el que recibirá la cola.
+
 ## Archivo de referencia Graphite
 
 > Luminous terminal lattice. Build dark, bordered product surfaces around precise white typography and sparse bursts of spectral light.

@@ -45,6 +45,9 @@ const fixture = `
   const state = { settings: { folder: "C:/Downloads", language: "es", reducedMotion: true,
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
+  if (location.search === "?quick-presets") {
+    state.presets = [{id: "speech", name: "MP3 a 320"}, {id: "compact", name: "Opus"}];
+  }
   if (location.search === "?palette-ranking") {
     const title = "Observación de corrientes oceánicas y variaciones de temperatura en el Atlántico durante las campañas de invierno.csv";
     for (let index = 0; index < 90; index++) {
@@ -575,6 +578,14 @@ const fixture = `
       }
       return url;
     }
+    if (cmd === "prepare_download" && location.search === "?quick-presets") {
+      const {url, title, presetId} = args;
+      return {url, title, contentId: "preset-fixture", sourceId: null, groupId: null, options: {
+        values: {format: presetId === "speech" ? "mp3" : "opus", height: null,
+          audioBitrate: presetId === "speech" ? 320 : null, relativeFolder: "", additionalAudio: null},
+        origins: {},
+      }};
+    }
     if (cmd === "inspect_media") {
       if (fixture.pending) return new Promise(resolve => { fixture.resolve = resolve; });
       if (fixture.failure) throw fixture.failure;
@@ -724,7 +735,7 @@ try {
     }
     await route.fulfill({contentType: "audio/wav", headers: {"Access-Control-Allow-Origin": "*"}, body: wave});
   });
-  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?audio-tags", "?librivox-shelf", "?chapter-timer", "?volume", "?long-queue", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
+  await page.route(url => url.href === base || ["?thumbnail", "?home-motion", "?palette-ranking", "?quick-presets", "?arxiv", "?zenodo-copy", "?upscale", "?stems-listening", "?translation", "?dubbing", "?followed", "?references", "?audiobook", "?audiobook-gap", "?audio-tags", "?librivox-shelf", "?chapter-timer", "?volume", "?long-queue", "?remove-playing", "?stickers", "?components", "?course-notes", "?course-refresh", "?archive-playlist"].some(query => url.href === base + query), async route => {
     const response = await route.fetch();
     const html = await response.text();
     await route.fulfill({ response, body: html.replace(/<script type="module" src="\/src\/main\.ts[^\"]*"><\/script>/,
@@ -735,6 +746,25 @@ try {
   await page.locator("#download").waitFor();
   assert.equal(await page.locator("#output-format").inputValue(), "mp4");
   assert.equal(await page.locator("#platform-url").count(), 0);
+
+  await page.goto(base + "?quick-presets");
+  await inspect("https://example.org/media");
+  const homePreset = page.locator("#quick-preset");
+  const homeFormat = page.locator("#output-format");
+  await homePreset.focus();
+  await homePreset.selectOption("speech");
+  await page.locator("#audio-bitrate").waitFor();
+  assert.equal(await page.locator("#audio-bitrate").inputValue(), "320");
+  assert.equal(await homePreset.evaluate(select => select === document.activeElement), true);
+  await homePreset.selectOption("compact");
+  await page.waitForFunction(() => document.getElementById("output-format")?.value === "opus");
+  await homeFormat.selectOption("mp3");
+  assert.equal(await page.locator("#audio-bitrate").inputValue(), "320");
+  await page.locator("#download").press("Enter");
+  await page.waitForFunction(() => fixture.calls.some(call => call.cmd === "queue_prepared"));
+  const preparedOutput = await page.evaluate(() => fixture.calls.find(call => call.cmd === "queue_prepared").args.items[0].options.values);
+  assert.equal(preparedOutput.format, "mp3");
+  assert.equal(preparedOutput.audioBitrate, 320);
 
   for (const [fixtureName, input, hint, url] of [
     ["arxiv", "arXiv:2506.08399v1", "arXiv · 2506.08399v1", "https://arxiv.org/abs/2506.08399v1"],

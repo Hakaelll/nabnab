@@ -19,6 +19,7 @@ function outputProfiles(home: HomeState, batch: boolean, t: Copy): string {
     ["source", "file", t("Vídeo original", "Original video"), t("Sin recodificar", "No re-encoding"), video],
     ["mp3", "audio", t("Audio compatible", "Compatible audio"), "MP3", audio],
     ["m4a", "record", t("Audio compatible", "Compatible audio"), "M4A · AAC", audio],
+    ["opus", "wave", t("Audio comprimido", "Compressed audio"), "Opus", audio],
     ["audio", "wave", t("Audio original", "Original audio"), t("Códec de origen", "Source codec"), audio],
   ] as const;
   return profiles.map(([value, glyph, title, detail, enabled]) => {
