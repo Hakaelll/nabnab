@@ -395,8 +395,8 @@ const fixture = `
     }
     if (cmd === "personal_server_copy") {
       if (fixture.staleServerSelection) throw "The server listing changed. Refresh the folder and review your selection.";
-      if (args.referenceId) {
-        const job = {id: "queued-reference-copy", state: "pending", updatedAt: 2, runId: 1,
+      if (args.referenceId || fixture.serverMode === "changed-again") {
+        const job = {id: args.referenceId ? "queued-reference-copy" : "queued-recovery-copy", state: "pending", updatedAt: 2, runId: 1,
           title: "example.pdf", provider: "WebDAV", folder: "C:/Reviewed copies", outputs: [],
           source: {kind: "personalFile", selection: args.selections[0]}};
         state.jobs.push(job);
@@ -1937,6 +1937,9 @@ try {
   assert.equal(await copyStatus.evaluate(status => status === document.activeElement), true);
   await copyVersion.press("Enter");
   await copyStatus.getByText("Copia añadida a Descargas.", {exact: true}).waitFor();
+  const recoveredCopy = page.getByRole("button", {name: "Ver nueva copia en Descargas", exact: true});
+  assert.equal(await recoveredCopy.getAttribute("data-id"), "queued-recovery-copy");
+  await page.locator(".personal-copy-actions").getByText("C:/Reviewed copies", {exact: true}).waitFor();
   const retryVersions = await page.evaluate(() => fixture.calls.filter(call => call.cmd === "personal_server_copy")
     .slice(-2).map(call => call.args.selections[0].stamp.etag));
   assert.deepEqual(retryVersions, ['"second"', '"third"']);

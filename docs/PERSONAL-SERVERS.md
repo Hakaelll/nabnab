@@ -42,7 +42,7 @@ Desde una referencia, **Revisar en servidor** abre su carpeta y compara los meta
 
 Al volver a **Referencias**, la fila conserva el resultado de la última revisión durante la sesión. Si la carpeta estaba inaccesible, faltaba el archivo o había cambiado la versión, vuelve a comprobar la referencia antes de pedir una copia. Puedes abrir la carpeta de una copia que ya tienes en Biblioteca.
 
-Cuando una copia falla porque cambió el archivo, pulsa **Revisar versión** en Descargas. El panel compara la versión solicitada con la actual y muestra el destino local. **Copiar versión actual** crea un trabajo nuevo para ese archivo y muestra la confirmación en el mismo panel. **Volver a Descargas** devuelve el foco al trabajo anterior. Si la conexión se ha retirado, el panel lo indica.
+Cuando una copia falla porque cambió el archivo, pulsa **Revisar versión** en Descargas. El panel compara la versión solicitada con la actual y muestra el destino local. **Copiar versión actual** crea un trabajo nuevo para ese archivo. La confirmación muestra la carpeta asignada y **Ver nueva copia en Descargas** abre los detalles del nuevo trabajo. **Volver a Descargas** devuelve el foco al trabajo anterior. Si la conexión se ha retirado, el panel lo indica.
 
 Si la carpeta cambia después de la comparación, **Volver a revisar** consulta la versión disponible y habilita de nuevo la opción de copiar. La revisión no crea ningún trabajo hasta que confirmas la copia.
 
