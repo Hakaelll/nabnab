@@ -66,6 +66,8 @@ El [selector de archivos](brand/inputs.webp) muestra cada miniatura junto a las 
 
 El selector de salida de Inicio incluye Opus. Al aplicar un ajuste guardado de MP3, el bitrate visible coincide con el que recibirá la cola.
 
+Los ajustes de vídeo muestran la altura solicitada aunque el análisis inicial no la detecte. El selector de subtítulos indica cuándo el ajuste crea archivos separados o descarga solo subtítulos.
+
 ## Archivo de referencia Graphite
 
 > Luminous terminal lattice. Build dark, bordered product surfaces around precise white typography and sparse bursts of spectral light.

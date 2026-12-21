@@ -3,6 +3,7 @@ import { escapeHtml as h, sourceUrls, type Copy, type HomeState, type Snapshot }
 import { action, icon, option, unknownDuration } from "./views-common";
 import { isFullColor } from "./graphics-color";
 import { researchIdentifier } from "./research-origin";
+import type { WorkOptions } from "./options";
 
 export function homeSourceHint(input: string, links = sourceUrls(input)) {
   const research = researchIdentifier(input);
@@ -29,7 +30,26 @@ function outputProfiles(home: HomeState, batch: boolean, t: Copy): string {
   }).join("");
 }
 
-export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, desktop: boolean, t: Copy): string {
+function videoSubtitleOptions(home: HomeState, preset: WorkOptions | null, t: Copy): string {
+  const tracks = home.media?.subtitleLanguages ?? [];
+  const presetMode = preset?.subtitleMode ?? "none";
+  if (!tracks.length && presetMode === "none") return "";
+  const languages = preset?.subtitleLanguages ?? [];
+  const manual = presetMode === "embed" && !preset?.automaticSubtitles && languages.length === 1 && tracks.includes(languages[0]);
+  const advanced = presetMode !== "none" && !manual;
+  const presetLabel = presetMode === "only" ? t("Solo subtítulos", "Subtitles only")
+    : presetMode === "sidecar" ? t("Archivos junto al vídeo", "Files beside video") : t("Dentro del contenedor", "Inside container");
+  const selected = advanced ? "preset-summary" : preset ? manual ? languages[0] : "" : home.subtitleLanguage;
+  const description = [presetLabel, languages.join(", "), preset?.automaticSubtitles ? t("Automáticos incluidos", "Automatic tracks included") : ""].filter(Boolean).join(" · ");
+  return `<label class="full-width">${t("Subtítulos", "Subtitles")}<select id="subtitles" title="${h(advanced ? description :
+    t("Integrar una pista manual en el archivo", "Embed a manual subtitle track in the file"))}">
+    ${advanced ? '<option value="preset-summary" selected disabled>' + h(description) + '</option>' : ""}
+    ${option("", t("Sin subtítulos", "No subtitles"), selected)}
+    ${tracks.map(language => option(language, language, selected)).join("")}
+  </select></label>`;
+}
+
+export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, desktop: boolean, t: Copy, preset: WorkOptions | null = null): string {
   const parsed = sourceUrls(home.input);
   const hint = homeSourceHint(home.input, parsed);
   const research = researchIdentifier(home.input);
@@ -37,6 +57,10 @@ export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, de
   const media = home.media;
   const entries = media?.entries.length ? media.entries : parsed.urls.length > 1 ? parsed.urls.map(url => ({ id: url, url, title: new URL(url).hostname, thumbnail: null, duration: null })) : [];
   const batch = entries.length > 0;
+  const videoOutput = !batch && media?.hasVideo && (home.format === "mp4" || home.format === "source");
+  const subtitlesOnly = preset?.subtitleMode === "only";
+  const extraHeight = videoOutput && home.quality && !media.heights.includes(Number(home.quality))
+    ? option(home.quality, t(`${home.quality}p · No detectada`, `${home.quality}p · Not detected`), home.quality, "video") : "";
   const canSubmit = ready && !home.loading && !home.submitting && !parsed.invalid && (batch ? home.selectedUrls.size > 0 : media !== null);
   return `<div class="home-identity"><button type="button" id="emblem-activate" class="emblem-control" data-action="emblem-activate" aria-pressed="${isFullColor()}" aria-label="${t("Emblema nabnab. Pulsa diez veces para cambiar el color.","nabnab emblem. Activate ten times to change the color.")}"><canvas id="emblem" aria-hidden="true"></canvas></button></div>
     <div class="home-workspace">
@@ -56,10 +80,12 @@ export function homeView(home: HomeState, snapshot: Snapshot, ready: boolean, de
         ${batch ? `<div class="section-heading"><div><h2>${h(media?.title ?? t("Lote de enlaces", "Link batch"))}</h2><p>${entries.length} ${t("elementos", "items")} · ${t("Las calidades se comprueban al iniciar cada elemento.", "Qualities are checked when each item starts.")}</p></div><label class="check-label"><input id="select-all-sources" type="checkbox" ${home.selectedUrls.size === entries.length ? "checked" : ""}>${t("Todos", "All")}</label></div>
           <ul class="source-batch">${entries.map(entry => `<li><label><input type="checkbox" data-source-url="${h(entry.url)}" ${home.selectedUrls.has(entry.url) ? "checked" : ""}><span><strong>${h(entry.title)}</strong><small>${h(new URL(entry.url).hostname)}${entry.duration !== null ? " · " + durationLabel(entry.duration) : ""}</small></span></label></li>`).join("")}</ul>` : media ? `<div class="preview-heading ${media.thumbnail?"with-thumbnail":"is-fallback"}">${media.thumbnail ? `<div class="preview-media"><img class="preview-image" src="${h(media.thumbnail)}" alt="" referrerpolicy="no-referrer">${media.duration!==null?`<span class="preview-duration">${durationLabel(media.duration)}</span>`:""}</div>` : `<div class="preview-placeholder">${icon(media.hasVideo ? "video" : "audio")}</div>`}<div class="video-heading"><h2 id="video-title">${h(media.title)}</h2><p>${h(media.uploader ?? t("Origen", "Source"))}${!media.thumbnail?" · "+unknownDuration(media.duration,t):""} · ${t("Tamaño desconocido", "Size unknown")}</p></div></div>` : ""}
         <div class="output-options"><label>${t("Perfil de salida", "Output profile")}<select id="output-format">${outputProfiles(home, batch, t)}</select></label>
-        ${!batch && media?.hasVideo && (home.format === "mp4" || home.format === "source") ? `<label>${t("Calidad", "Quality")}<select id="quality">${option("", t("Mejor disponible", "Best available"), home.quality, "layers")}${media.heights.map(height => option(String(height), `${height}p`, home.quality, "video")).join("")}</select></label>` : home.format === "mp3" ? `<label>${t("Bitrate", "Bitrate")}<select id="audio-bitrate">${[128,192,256,320].map(rate => option(String(rate), `${rate} kbps`, home.audioBitrate, "wave")).join("")}</select></label>` : ""}${!batch && media?.hasVideo && media.subtitleLanguages?.length && (home.format === "mp4" || home.format === "source") ? `<label class="full-width">${t("Subtítulos", "Subtitles")}<select id="subtitles" title="${t("Integrar una pista manual en el archivo", "Embed a manual subtitle track in the file")}">${option("",t("Sin subtítulos", "No subtitles"),home.subtitleLanguage)}${media.subtitleLanguages.map(language=>option(language,language,home.subtitleLanguage)).join("")}</select></label>` : ""}</div>
-        <p class="field-note">${home.format === "mp4" ? t("Prioriza H.264/AAC. Los streams incompatibles se recodificarán antes de guardar.", "Prefers H.264/AAC. Incompatible streams will be re-encoded before saving.") : home.format === "source" ? t("Conserva los códecs de origen. El contenedor puede ser MP4, WebM o MKV.", "Keeps source codecs. The container may be MP4, WebM or MKV.") : home.format === "audio" ? t("Extrae la pista sin mejorar ni cambiar su códec. La extensión dependerá del original.", "Extracts the track without improving or changing its codec. The extension depends on the source.") : t("Convertir con pérdida no mejora el audio original.", "Lossy conversion does not improve the original audio.")}</p>
+        ${videoOutput && !subtitlesOnly ? `<label>${t("Calidad", "Quality")}<select id="quality">
+          ${option("", t("Mejor disponible", "Best available"), home.quality, "layers")}${extraHeight}
+          ${media.heights.map(height => option(String(height), `${height}p`, home.quality, "video")).join("")}</select></label>` : home.format === "mp3" ? `<label>${t("Bitrate", "Bitrate")}<select id="audio-bitrate">${[128,192,256,320].map(rate => option(String(rate), `${rate} kbps`, home.audioBitrate, "wave")).join("")}</select></label>` : ""}${videoOutput ? videoSubtitleOptions(home, preset, t) : ""}</div>
+        ${subtitlesOnly ? "" : `<p class="field-note">${home.format === "mp4" ? t("Prioriza H.264/AAC. Los streams incompatibles se recodificarán antes de guardar.", "Prefers H.264/AAC. Incompatible streams will be re-encoded before saving.") : home.format === "source" ? t("Conserva los códecs de origen. El contenedor puede ser MP4, WebM o MKV.", "Keeps source codecs. The container may be MP4, WebM or MKV.") : home.format === "audio" ? t("Extrae la pista sin mejorar ni cambiar su códec. La extensión dependerá del original.", "Extracts the track without improving or changing its codec. The extension depends on the source.") : t("Convertir con pérdida no mejora el audio original.", "Lossy conversion does not improve the original audio.")}</p>`}
         <div class="destination-row"><span>${icon("folder")}<span><small>${t("Destino", "Destination")}</small><span title="${h(snapshot.settings.folder)}">${h(snapshot.settings.folder || t("Elige una carpeta", "Choose a folder"))}</span></span></span>${action("choose-folder", t("Cambiar", "Change"), undefined, "quiet")}</div>
-        <div class="preview-submit">${action("queue-download", home.submitting ? t("Añadiendo…", "Adding…") : batch ? t("Añadir a la cola", "Add to queue") : t("Descargar", "Download"), "downloads", "primary", `id="download" ${!canSubmit || parsed.truncated ? "disabled" : ""}`)}</div>
+        <div class="preview-submit">${action("queue-download", home.submitting ? t("Añadiendo…", "Adding…") : batch ? t("Añadir a la cola", "Add to queue") : subtitlesOnly ? t("Descargar subtítulos", "Download subtitles") : t("Descargar", "Download"), "downloads", "primary", `id="download" ${!canSubmit || parsed.truncated ? "disabled" : ""}`)}</div>
       </section>` : ""}
     </div>`;
 }

@@ -46,7 +46,8 @@ const fixture = `
     reducedTransparency: true, trayEnabled: false }, jobs: [], library: [], collections: [] };
   globalThis.fixture = { calls: [], failure: null, pending: false, resolve: null, state };
   if (location.search === "?quick-presets") {
-    state.presets = [{id: "speech", name: "MP3 a 320"}, {id: "compact", name: "Opus"}];
+    state.presets = [{id: "speech", name: "MP3 a 320"}, {id: "compact", name: "Opus"},
+      {id: "separate", name: "Vídeo con subtítulos separados"}, {id: "transcript", name: "Solo subtítulos"}];
   }
   if (location.search === "?palette-ranking") {
     const title = "Observación de corrientes oceánicas y variaciones de temperatura en el Atlántico durante las campañas de invierno.csv";
@@ -580,8 +581,11 @@ const fixture = `
     }
     if (cmd === "prepare_download" && location.search === "?quick-presets") {
       const {url, title, presetId} = args;
+      const subtitleMode = presetId === "separate" ? "sidecar" : presetId === "transcript" ? "only" : "none";
       return {url, title, contentId: "preset-fixture", sourceId: null, groupId: null, options: {
-        values: {format: presetId === "speech" ? "mp3" : "opus", height: null,
+        values: {format: presetId === "speech" ? "mp3" : presetId === "compact" ? "opus" : "mp4",
+          height: presetId === "separate" ? 1440 : null, subtitleMode,
+          subtitleLanguages: subtitleMode === "none" ? [] : ["es", "en"], automaticSubtitles: false,
           audioBitrate: presetId === "speech" ? 320 : null, relativeFolder: "", additionalAudio: null},
         origins: {},
       }};
@@ -751,6 +755,14 @@ try {
   await inspect("https://example.org/media");
   const homePreset = page.locator("#quick-preset");
   const homeFormat = page.locator("#output-format");
+  await homePreset.selectOption("separate");
+  await page.waitForFunction(() => document.getElementById("quality")?.value === "1440");
+  assert.match(await page.locator("#quality option:checked").innerText(), /1440p · No detectada/);
+  assert.match(await page.locator("#subtitles option:checked").innerText(), /Archivos junto al vídeo · es, en/);
+  await homePreset.selectOption("transcript");
+  await page.getByRole("button", {name: "Descargar subtítulos", exact: true}).waitFor();
+  assert.equal(await page.locator("#quality").count(), 0);
+  assert.match(await page.locator("#subtitles option:checked").innerText(), /Solo subtítulos · es, en/);
   await homePreset.focus();
   await homePreset.selectOption("speech");
   await page.locator("#audio-bitrate").waitFor();
