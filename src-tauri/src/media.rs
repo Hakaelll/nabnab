@@ -189,6 +189,12 @@ pub async fn prepare_with_progress(
         std::fs::remove_file(&output)
             .map_err(|e| format!("Could not replace an incomplete conversion: {e}"))?;
     }
+    let partial = output.with_extension("mp4.part");
+    match std::fs::remove_file(&partial) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not replace an incomplete conversion: {error}")),
+    }
     let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm,avi,mp3,aac,ogg,wav,flac,asf,mpeg,mpegts,aiff,flv,mp3,wv,ape,amr,ac3,eac3,dts,tta,alac", "-i"]
         .into_iter()
         .map(str::to_owned)
@@ -236,14 +242,25 @@ pub async fn prepare_with_progress(
     args.extend([
         "-movflags".into(),
         "+faststart".into(),
-        output.to_string_lossy().into_owned(),
+        "-f".into(),
+        "mp4".into(),
+        partial.to_string_lossy().into_owned(),
     ]);
     let duration = info["format"]["duration"].as_str()
         .and_then(|duration| duration.parse::<f64>().ok())
         .filter(|duration| duration.is_finite() && *duration > 0.0);
-    crate::engine::convert_video(root, args, cancel.clone(), duration, request_id, emit).await?;
-    let result = probe(root, &output, cancel).await?;
-    validate(&result, format)?;
-    validate_preserved_subtitles(&info, &result)?;
-    Ok(output)
+    let result = async {
+        crate::engine::convert_video(root, args, cancel.clone(), duration, request_id, emit).await?;
+        let result = probe(root, &partial, cancel).await?;
+        validate(&result, format)?;
+        validate_preserved_subtitles(&info, &result)?;
+        std::fs::rename(&partial, &output)
+            .map_err(|error| format!("Could not finalize the converted file: {error}"))?;
+        Ok(output)
+    }
+    .await;
+    if result.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    result
 }

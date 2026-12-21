@@ -44,6 +44,8 @@ Mientras el trabajo espera que se libere un turno de procesamiento, la fila y **
 
 Si yt-dlp informa de que está uniendo pistas, extrayendo audio o cambiando de contenedor, Descargas muestra la operación en curso. El indicador se mantiene sin porcentaje hasta que el motor comunica un avance medible. [Plantillas de progreso de yt-dlp](https://github.com/yt-dlp/yt-dlp#embedding-yt-dlp)
 
+Si la conversión local a MP4 deja de emitir señales de progreso durante cinco minutos, Descargas muestra un error. Desde los detalles del trabajo puedes reintentar o revisar el enlace para elegir otro perfil.
+
 El 30 de noviembre de 2026, la prueba nativa pegó un enlace público de diez segundos en Inicio y usó los controles de la aplicación para descargar en MP4. **Mejor disponible** terminó en unos 10 segundos y la opción de 1280 píxeles de alto en unos 62 segundos, con avance visible de la conversión. Los dos trabajos llegaron a **Completado**, publicaron archivos H.264/AAC y aparecieron en Biblioteca. Se comparó el SHA-256 de cada archivo con la huella guardada. La prueba se limitó a esa muestra, sin sesiones y con un perfil aislado que se eliminó al salir. [Prueba nativa](../tests/native-social-downloads.browser.mjs)
 
 La prueba de interfaz comprueba Inicio y Plataformas, el paso de una publicación sin vídeo a sus adjuntos, los errores de acceso y la sustitución del enlace durante un análisis. Sus respuestas IPC son simuladas. [Prueba de enrutado](../tests/social-routing.browser.mjs)

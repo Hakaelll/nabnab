@@ -52,6 +52,8 @@ impl Failure {
         let has = |items: &[&str]| items.iter().any(|s| text.contains(s));
         let (code, message, retryable) = if raw == crate::engine::CANCELLED {
             ("cancelled", "Download cancelled.", false)
+        } else if raw == crate::engine::CONVERSION_STALLED {
+            ("conversion_stalled", "Local conversion stopped reporting progress. Retry or review the download profile.", false)
         } else if raw.starts_with(crate::personal_servers::WEBDAV_INTERRUPTED) {
             ("webdav_interrupted", "The WebDAV copy stopped. Retry to continue or discard its partial file.", false)
         } else if raw.starts_with(crate::personal_servers::MOUNTED_INTERRUPTED) {

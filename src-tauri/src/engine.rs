@@ -12,6 +12,8 @@ use tokio::{
 };
 
 pub const CANCELLED: &str = "Cancelled.";
+pub const CONVERSION_STALLED: &str = "FFmpeg stopped reporting conversion progress for five minutes.";
+const CONVERSION_IDLE_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 pub fn engine_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let root = crate::dependencies::engine_root(app)?;
@@ -297,12 +299,22 @@ pub(crate) async fn convert_video(
         return Err(CANCELLED.into());
     }
     let mut command = Command::new(root.join("ffmpeg.exe"));
-    if duration.is_some() {
-        command.args(["-nostats", "-progress", "pipe:1"]);
-    }
+    command.args(["-nostats", "-progress", "pipe:1"]);
     command.args(args);
     emit_phase(&emit, request_id, "converting");
-    observe_process(command, cancel, request_id, false, duration, emit).await
+    observe_process(
+        command,
+        cancel,
+        request_id,
+        false,
+        Some(VideoConversion { duration }),
+        emit,
+    )
+    .await
+}
+
+struct VideoConversion {
+    duration: Option<f64>,
 }
 
 fn conversion_percent(line: &str, duration: f64) -> Option<f64> {
@@ -316,7 +328,7 @@ async fn observe_process(
     mut cancel: watch::Receiver<bool>,
     request_id: u64,
     metadata: bool,
-    conversion_duration: Option<f64>,
+    conversion: Option<VideoConversion>,
     emit: impl Fn(Progress) + Send + Sync + Clone + 'static,
 ) -> Result<String, String> {
     if *cancel.borrow() {
@@ -378,6 +390,9 @@ async fn observe_process(
     });
     let output = async {
         let mut result = String::new();
+        let idle = tokio::time::sleep(CONVERSION_IDLE_LIMIT);
+        tokio::pin!(idle);
+        let conversion_duration = conversion.as_ref().and_then(|video| video.duration);
         if metadata {
             let mut reader = BufReader::new(stdout).take(32 * 1024 * 1024);
             reader
@@ -387,7 +402,17 @@ async fn observe_process(
         } else {
             let mut lines = BufReader::new(stdout).lines();
             let mut last_percent = -1.0;
-            while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
+            loop {
+                let line = tokio::select! {
+                    _ = &mut idle, if conversion.is_some() => return Err(CONVERSION_STALLED.into()),
+                    line = lines.next_line() => line.map_err(|e| e.to_string())?,
+                };
+                let Some(line) = line else { break };
+                if conversion.is_some()
+                    && matches!(line.as_str(), "progress=continue" | "progress=end")
+                {
+                    idle.as_mut().reset(tokio::time::Instant::now() + CONVERSION_IDLE_LIMIT);
+                }
                 if let Some(percent) = conversion_duration.and_then(|seconds| conversion_percent(&line, seconds)) {
                     if percent > last_percent {
                         last_percent = percent;
@@ -411,7 +436,10 @@ async fn observe_process(
                 }
             }
         }
-        let status = child.wait().await.map_err(|e| e.to_string())?;
+        let status = tokio::select! {
+            _ = &mut idle, if conversion.is_some() => return Err(CONVERSION_STALLED.into()),
+            status = child.wait() => status.map_err(|e| e.to_string())?,
+        };
         Ok::<_, String>((status, result))
     };
     // Metadata gets a fixed deadline; downloads allow slow transfers and conversion.
